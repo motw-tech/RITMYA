@@ -9,7 +9,7 @@ import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ACTIVE_ORG_COOKIE, orgGuard, orgOwners, type OrgGuard } from "@/lib/orgs";
 import { adminRecipients, contactNotificationMail, sendEmail, sendEmails, simpleMail } from "@/lib/email";
-import { closeCampaign, decideApplication, extendCampaignBudget, finishCampaign, issueStrike, orgFreeBalance, orgVideoDecisionBlocked, removeCreatorFromCampaign, reverseVideoApproval, reviewVideo, setCampaignPause } from "@/lib/campaign-flow";
+import { closeCampaign, decideApplication, extendCampaignBudget, reduceCampaignBudget, finishCampaign, issueStrike, orgFreeBalance, orgVideoDecisionBlocked, removeCreatorFromCampaign, reverseVideoApproval, reviewVideo, setCampaignPause } from "@/lib/campaign-flow";
 import { briefProblem, campaignContentRow, campaignContentSchema, campaignDiff, campaignRulesProblems, durationProblem, endDateProblem, CHANGE_REQUEST_FIELDS, CAMPAIGN_LIMITS, FIELD_LABEL, firstIssue, firstProblem, formatsProblem, normalizeUrl } from "@/lib/campaign-form";
 import { resolveSoundUrl } from "@/lib/scraping/short-links";
 import { billingPublishProblem, orgBillingStatus, publishRulesProblem } from "@/lib/campaign-publish-rules";
@@ -20,6 +20,7 @@ import { addCreatorNotice, pushCreatorNotice } from "@/lib/creator-notices";
 import { createUserAsAdmin, ensureProfile } from "@/lib/admin-users";
 import { CAMPAIGN_CPM_LIMITS, formatMoney } from "@/lib/pricing";
 import { fromOrgGross, fromOrgPrice, orgInputToNet, orgPriceInputToNet, toOrgGross, toOrgPriceCpm } from "@/lib/economics";
+import { eurAmountSchema, eurToCents } from "@/lib/money-input";
 import { siteUrl } from "@/lib/env";
 import { dbErrorMessage, logActivity, reportError } from "@/lib/db";
 import { campaignServicePct } from "@/lib/campaign-service";
@@ -230,6 +231,43 @@ export async function extendBudgetOrg(input: { campaign_id: string; amount_eur: 
   const r = await extendCampaignBudget(actorOf(g), p.data.campaign_id, fromOrgGross(p.data.amount_eur * 100, pct), p.data.note, p.data.request_id, p.data.extend_days);
   if (!r.ok) return fail(r.error ?? "Error");
   refresh(p.data.campaign_id);
+  return r;
+}
+
+/**
+ * Bajar el presupuesto o pasar parte a otra campaña de la organización (A10 de la auditoría de Joan, 06/12/2026). El
+ * artista escribe lo que quita en bruto (con el % de la campaña dentro); se quita en neto. `expected_budget_cents`: el
+ * presupuesto (neto) que veía, para no aplicar dos veces un doble envío. Una campaña normal no baja del mínimo de
+ * Parámetros (min_budget_eur, en bruto); las de macroinfluencers no tienen mínimo. La base de datos no deja bajar de
+ * lo gastado o comprometido.
+ */
+export async function reduceBudgetOrg(input: { campaign_id: string; amount_eur: number; expected_budget_cents: number; to_campaign_id?: string | null; note?: string }): Promise<Result> {
+  const p = z
+    .object({
+      campaign_id: uuid,
+      amount_eur: z.number({ error: "Indica cuánto quieres quitar en euros" }).int("En euros enteros").min(1, "Mínimo 1 €").max(1_000_000, "Importe demasiado alto"),
+      expected_budget_cents: z.number().int().min(0),
+      to_campaign_id: uuid.nullish(),
+      note: z.string().trim().max(500, "Nota: máximo 500 caracteres").optional(),
+    })
+    .safeParse(input);
+  if (!p.success) return fail(firstIssue(p.error));
+  const g = await orgGuard({ campaignId: p.data.campaign_id }, "money");
+  if (!g.ok) return denied(g);
+  const pct = await campaignPct(p.data.campaign_id, g.orgId);
+  if (pct == null) return fail(NO_PCT);
+  const admin = createAdminClient();
+  const { data: c } = await admin.from("campaigns").select("kind, budget_cents").eq("id", p.data.campaign_id).maybeSingle();
+  if (!c || c.budget_cents == null) return fail("Esta campaña no tiene presupuesto.");
+  const net = fromOrgGross(p.data.amount_eur * 100, pct);
+  const minEur = c.kind === "macro" ? 0 : (await getCampaignFlow()).min_budget_eur;
+  if (minEur > 0 && toOrgGross(c.budget_cents - net, pct) < minEur * 100) {
+    return fail(`Una campaña no puede bajar de ${formatMoney(minEur * 100)} de presupuesto. Si te sobra, termínala o pásalo a otra campaña con menos.`);
+  }
+  const r = await reduceCampaignBudget(actorOf(g), p.data.campaign_id, net, p.data.expected_budget_cents, p.data.to_campaign_id ?? null, p.data.note);
+  if (!r.ok) return fail(r.error ?? "Error");
+  refresh(p.data.campaign_id);
+  if (p.data.to_campaign_id) refresh(p.data.to_campaign_id);
   return r;
 }
 
@@ -705,7 +743,7 @@ export async function requestTeammate(input: { org_id: string; name: string; ema
 /* ---------- Propuestas de creadores (#44, #136, #137, #151, #240) ---------- */
 const proposalSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("accept"), application_id: uuid, expected_cents: z.number().int().nullable().optional() }),
-  z.object({ action: z.literal("counter"), application_id: uuid, expected_cents: z.number().int().nullable().optional(), counter_eur: z.number({ error: "Indica la contraoferta en euros" }).int("La contraoferta va en euros enteros").min(1, "Mínimo 1 €").max(100000, "Máximo 100.000 €"), note: z.string().trim().max(500, "Nota: máximo 500 caracteres").optional() }),
+  z.object({ action: z.literal("counter"), application_id: uuid, expected_cents: z.number().int().nullable().optional(), counter_eur: eurAmountSchema({ min: 1, max: 100000, required: "Indica la contraoferta en euros", minText: "Mínimo 1 €", maxText: "Máximo 100.000 €" }), note: z.string().trim().max(500, "Nota: máximo 500 caracteres").optional() }),
   z.object({ action: z.literal("reject"), application_id: uuid, expected_cents: z.number().int().nullable().optional(), reason: z.string().trim().max(500, "Motivo: máximo 500 caracteres").optional() }),
 ]);
 export type ProposalInput = z.input<typeof proposalSchema>;
@@ -723,9 +761,9 @@ export async function decideProposal(input: ProposalInput): Promise<Result> {
     const pct = await campaignPct(g.campaignId, g.orgId);
     if (pct == null) return fail(NO_PCT);
     // La contraoferta es un precio: el del creador + el % de servicio (docs/precios-y-comisiones.md).
-    counterNet = fromOrgPrice(d.counter_eur * 100, pct);
+    counterNet = fromOrgPrice(eurToCents(d.counter_eur), pct);
   }
-  const r = await decideApplication(g.s.userId, "org", d.application_id, d.action === "counter" ? { action: "counter", counter_cents: counterNet, shown_cents: d.counter_eur * 100, note: d.note } : d.action === "reject" ? { action: "reject", note: d.reason } : { action: "accept" }, d.expected_cents ?? null);
+  const r = await decideApplication(g.s.userId, "org", d.application_id, d.action === "counter" ? { action: "counter", counter_cents: counterNet, shown_cents: eurToCents(d.counter_eur), note: d.note } : d.action === "reject" ? { action: "reject", note: d.reason } : { action: "accept" }, d.expected_cents ?? null);
   if (!r.ok) return fail(r.error ?? "Error");
   refresh(g.campaignId);
   return r;

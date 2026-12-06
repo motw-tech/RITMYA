@@ -4,7 +4,8 @@ import { getAccountAuth, requireRole } from "@/lib/auth";
 import { getCommissions, getPricingParams } from "@/lib/config";
 import { getMyCreator, primaryAccount } from "@/lib/creators";
 import { createClient } from "@/lib/supabase/server";
-import { AccessForms, BasicsForm, DangerZone, ProfileForm } from "./AccountForms";
+import { AccessForms, DangerZone } from "./AccountForms";
+import { ProfileEditor } from "./ProfileEditor";
 import { formatMoney } from "@/lib/pricing";
 import { deletionMoney } from "@/lib/bonus";
 import { formatDateEs } from "@/lib/dates";
@@ -50,8 +51,8 @@ export async function CreatorAccountView({ searchParams, mode }: { searchParams:
   const emailStatus = sp.email === "confirmado" || sp.email === "pendiente" ? sp.email : undefined;
   const reviewKey = rejectedFinal ? "rejected_final" : creator.review_status;
 
-  // Web (rediseño del 26/11/2026, «web creador.pdf»): submenú a la izquierda y una columna de tarjetas. Mismos
-  // formularios y acciones que antes, cada uno con su botón de guardar; los datos de cobro siguen en Mi cartera.
+  // Web (rediseño del 26/11/2026, «web creador.pdf»): submenú a la izquierda y una columna de tarjetas. El perfil, en un
+  // solo formulario con un solo «Guardar» (C13 de la auditoría de Joan); los datos de cobro siguen en Mi cartera.
   if (mode === "web") {
     const tone = reviewKey === "approved" ? "ok" : reviewKey === "pending" || reviewKey === "incomplete" ? "review" : "danger";
     const sections: { id: string; label: string; href?: string }[] = [
@@ -86,22 +87,23 @@ export async function CreatorAccountView({ searchParams, mode }: { searchParams:
             {creator.review_status === "rejected" && !rejectedFinal && <Notice tone="danger" title="Nos faltan cambios para aprobarte">{creator.review_note || "Revisa tu perfil y vuelve a enviarlo."}</Notice>}
             {rejectedFinal && <Notice tone="danger" title="No hemos podido aprobar tu perfil">{creator.review_note ? `Motivo: ${creator.review_note} ` : ""}No puedes cambiar ni reenviar tu perfil. Si crees que es un error, escríbenos desde Ayuda o a hola@ritmya.com.</Notice>}
 
-            {/* Perfil: cabecera (foto, nombre, cuenta y estado) y los dos formularios, cada uno con su «Guardar» (acciones distintas). */}
+            {/* Perfil: cabecera (foto, nombre, cuenta y estado) y un solo formulario con un solo «Guardar» (C13). */}
             <section id="perfil" className={card} aria-labelledby="perfil-titulo">
               <h2 id="perfil-titulo" className="sr-only">Perfil</h2>
               {/* #datos: el aviso «Completa tu ciudad, edad y género» (DemographicsNotice) lleva aquí. */}
               <span id="datos" className="block scroll-mt-6" aria-hidden="true" />
-              <BasicsForm userId={s.userId} identity={identity} initial={{ display_name: creator.display_name ?? s.profile.full_name ?? "", country: s.profile.country ?? "ES", avatar_url: creator.avatar_url, city: creator.city ?? "", birth_date: creator.birth_date ?? "", gender: creator.gender ?? "" }} disabled={creator.review_status === "suspended" || rejectedFinal} />
-              <div id="perfil-creador" className="mt-6 scroll-mt-6 border-t border-border pt-5">
-                <ProfileForm
-                  initial={{ niches: creator.niches, favorite_artists: creator.favorite_artists ?? [], content_language: creator.content_language ?? "es", audience_country: creator.audience_country ?? "ES" }}
-                  params={params}
-                  accounts={accounts.map((a) => ({ platform: a.platform, median_views_30d: a.median_views_30d, verified: a.verified, link_status: a.link_status }))}
-                  priceCents={creator.price_cents}
-                  overrideCents={creator.suggested_override_cents}
-                  reviewStatus={rejectedFinal ? "rejected_final" : creator.review_status}
-                />
-              </div>
+              <span id="perfil-creador" className="block scroll-mt-6" aria-hidden="true" />
+              <ProfileEditor
+                userId={s.userId}
+                identity={identity}
+                initial={{ display_name: creator.display_name ?? s.profile.full_name ?? "", country: s.profile.country ?? "ES", avatar_url: creator.avatar_url, city: creator.city ?? "", birth_date: creator.birth_date ?? "", gender: creator.gender ?? "", niches: creator.niches, favorite_artists: creator.favorite_artists ?? [], content_language: creator.content_language ?? "es", audience_country: creator.audience_country ?? "ES" }}
+                params={params}
+                accounts={accounts.map((a) => ({ platform: a.platform, median_views_30d: a.median_views_30d, verified: a.verified, link_status: a.link_status }))}
+                priceCents={creator.price_cents}
+                overrideCents={creator.suggested_override_cents}
+                reviewStatus={rejectedFinal ? "rejected_final" : creator.review_status}
+                disabled={creator.review_status === "suspended" || rejectedFinal}
+              />
             </section>
 
             <section id="tiktok" className={card} aria-label="TikTok y precios">
@@ -209,7 +211,7 @@ export async function CreatorAccountView({ searchParams, mode }: { searchParams:
   }
 
   // Editar perfil (app, especificación «creador app.pdf», pág. 22): una columna con la foto, los datos y el perfil de
-  // creador (cada formulario con su «Guardar»: son acciones distintas), una lista con «Email y contraseña» y «Borrar mi
+  // creador (un solo formulario con un solo «Guardar», C13), una lista con «Email y contraseña» y «Borrar mi
   // cuenta» que lleva a sus apartados, y debajo los avisos, el acceso y la baja con su confirmación de siempre.
   const sectionCard = "vz-app-card scroll-mt-20 px-4 py-5";
   return (
@@ -224,18 +226,16 @@ export async function CreatorAccountView({ searchParams, mode }: { searchParams:
         {creator.review_status === "rejected" && !rejectedFinal && <Notice tone="danger" title="Nos faltan cambios para aprobarte">{creator.review_note || "Revisa tu perfil y vuelve a enviarlo."}</Notice>}
         {rejectedFinal && <Notice tone="danger" title="No hemos podido aprobar tu perfil">{creator.review_note ? `Motivo: ${creator.review_note} ` : ""}No puedes cambiar ni reenviar tu perfil. Si crees que es un error, escríbenos desde Ayuda o a hola@ritmya.com.</Notice>}
 
-        <section id="datos" className="scroll-mt-20" aria-label="Tus datos">
-          <BasicsForm userId={s.userId} initial={{ display_name: creator.display_name ?? s.profile.full_name ?? "", country: s.profile.country ?? "ES", avatar_url: creator.avatar_url, city: creator.city ?? "", birth_date: creator.birth_date ?? "", gender: creator.gender ?? "" }} disabled={creator.review_status === "suspended" || rejectedFinal} />
-        </section>
-
-        <section className="border-t border-border pt-6" aria-label="Tu perfil de creador">
-          <ProfileForm
-            initial={{ niches: creator.niches, favorite_artists: creator.favorite_artists ?? [], content_language: creator.content_language ?? "es", audience_country: creator.audience_country ?? "ES" }}
-            params={params}
-            accounts={accounts.map((a) => ({ platform: a.platform, median_views_30d: a.median_views_30d, verified: a.verified, link_status: a.link_status }))}
-            priceCents={creator.price_cents}
-            overrideCents={creator.suggested_override_cents}
-            reviewStatus={rejectedFinal ? "rejected_final" : creator.review_status}
+        <section id="datos" className="scroll-mt-20" aria-label="Tu perfil">
+          <ProfileEditor
+                userId={s.userId}
+                initial={{ display_name: creator.display_name ?? s.profile.full_name ?? "", country: s.profile.country ?? "ES", avatar_url: creator.avatar_url, city: creator.city ?? "", birth_date: creator.birth_date ?? "", gender: creator.gender ?? "", niches: creator.niches, favorite_artists: creator.favorite_artists ?? [], content_language: creator.content_language ?? "es", audience_country: creator.audience_country ?? "ES" }}
+                params={params}
+                accounts={accounts.map((a) => ({ platform: a.platform, median_views_30d: a.median_views_30d, verified: a.verified, link_status: a.link_status }))}
+                priceCents={creator.price_cents}
+                overrideCents={creator.suggested_override_cents}
+                reviewStatus={rejectedFinal ? "rejected_final" : creator.review_status}
+                disabled={creator.review_status === "suspended" || rejectedFinal}
           />
         </section>
 

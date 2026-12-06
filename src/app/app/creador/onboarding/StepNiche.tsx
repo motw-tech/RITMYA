@@ -1,6 +1,7 @@
 "use client";
 import { useId, useState } from "react";
-import { FAVORITE_ARTISTS, LANGS, MAX_FAVORITE_ARTISTS, MAX_NICHES, NICHES, knownArtists, knownNiches } from "@/lib/niches";
+import { LANGS, MAX_FAVORITE_ARTISTS, MAX_NICHES, NICHES, knownArtists, knownNiches } from "@/lib/niches";
+import { ArtistPicker } from "@/components/app/creator/ArtistPicker";
 import { saveNiche } from "./actions";
 import { StepError, type StepProps } from "./StepShared";
 
@@ -65,7 +66,7 @@ export function StepSounds({ go, value, onChange }: Pick<StepProps, "go"> & { va
   );
 }
 
-/** Paso 4 (16/11/2026): artistas que suele usar (de 1 a 4). Guarda sonidos, idioma y artistas. */
+/** Paso 4 (16/11/2026): artistas que suele usar (de 1 a 4, de la lista o escritos). Guarda sonidos, idioma y artistas. */
 export function StepArtists({ pending, error, run, go, value, onSaved }: StepProps & { value: NicheValue; onSaved: (v: NicheValue) => void }) {
   const [artists, setArtists] = useState<string[]>(knownArtists(value.artists));
   return (
@@ -75,7 +76,8 @@ export function StepArtists({ pending, error, run, go, value, onSaved }: StepPro
         <p className="au-muted mt-1 text-sm text-white/65">Los que más usas en tus vídeos. Elige al menos uno.</p>
       </div>
       <section className="au-card">
-        <Bubbles legend="¿Qué artistas sueles usar?" options={FAVORITE_ARTISTS} value={artists} max={MAX_FAVORITE_ARTISTS} onChange={setArtists} />
+        {/* Buscador o texto libre (C15 de la auditoría de Joan): la lista de antes se quedaba corta. */}
+        <ArtistPicker legend="¿Qué artistas sueles usar?" variant="auth" value={artists} max={MAX_FAVORITE_ARTISTS} onChange={setArtists} />
       </section>
       <StepError error={error} />
       <div className="flex gap-2 @3xl:justify-end">

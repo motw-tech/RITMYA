@@ -6,10 +6,10 @@ import { clearSessionCookies, reauthenticate } from "@/lib/reauth";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { formatMoney } from "@/lib/pricing";
-import { birthDateSchema, citySchema, countrySchema, displayNameSchema, firstIssue, genderSchema } from "@/lib/creator/validation";
+import { allIssues, audienceSchema, birthDateSchema, citySchema, countrySchema, displayNameSchema, favoriteArtistsSchema, genderSchema, languageSchema, nichesSchema, priceEurSchema } from "@/lib/creator/validation";
 import { saveProfileAndPrice } from "@/lib/creator/profile";
 import { creatorCannot, toUserError, uploadFolder, verifyUpload } from "@/lib/creator/server";
-import { fail, ok, type ActionResult } from "@/lib/creator/result";
+import { fail, failAll, ok, type ActionResult } from "@/lib/creator/result";
 
 /** URL pública de un archivo de avatars/<uid>/ del bucket media. */
 const avatarPublicUrl = (path: string) => createAdminClient().storage.from("media").getPublicUrl(path).data.publicUrl;
@@ -20,12 +20,32 @@ const avatarPathFromUrl = (url: string | null, userId: string) => {
 };
 
 /**
- * Nombre, país y foto (#103, #115). La foto llega como ruta del bucket (no como URL): tiene que estar en
- * media/avatars/<uid>/ y ser una imagen jpg/png/webp/gif de 5 MB como mucho. Al cambiarla o quitarla se borran las
- * anteriores de su carpeta. Ciudad, fecha de nacimiento y género (reunión del 13/11/2026): vacíos = sin cambios (los
- * creadores antiguos pueden guardar su nombre sin rellenarlos); con valor, se validan como en el alta (18 años o más).
+ * Perfil del creador en Cuenta (C13 de la auditoría de Joan, 06/12/2026): nombre, país, foto, ciudad, fecha de
+ * nacimiento y género, y su perfil de creador (sonidos, artistas, idioma, audiencia y precio), con un solo «Guardar».
+ * Antes eran dos formularios con dos botones. Se valida todo a la vez y se devuelven todos los errores (C12) antes de
+ * escribir nada.
+ *
+ * Datos (#103, #115): la foto llega como ruta del bucket (no como URL): tiene que estar en media/avatars/<uid>/ y ser
+ * una imagen jpg/png/webp/gif de 5 MB como mucho. Al cambiarla o quitarla se borran las anteriores de su carpeta.
+ * Ciudad, fecha de nacimiento y género (reunión del 13/11/2026): vacíos = sin cambios (los creadores antiguos pueden
+ * guardar su nombre sin rellenarlos); con valor, se validan como en el alta (18 años o más).
+ *
+ * Perfil y precio, todo o nada (#115, #29, saveProfileAndPrice): si el perfil tenía cambios pendientes, al guardar se
+ * reenvía a revisión. Se guarda antes que los datos: es lo que más puede fallar (rango de precio, mínimo para entrar).
  */
-export async function saveAccountBasics(input: { display_name: string; country: string; avatar_path?: string | null; city?: string; birth_date?: string; gender?: string }): Promise<ActionResult> {
+export async function saveCreatorProfile(input: {
+  display_name: string;
+  country: string;
+  avatar_path?: string | null;
+  city?: string;
+  birth_date?: string;
+  gender?: string;
+  niches: string[];
+  favorite_artists: string[];
+  content_language: string;
+  audience_country: string;
+  price_eur: number;
+}): Promise<ActionResult<{ submitted: boolean }>> {
   const s = await requireRole("creator");
   const p = z
     .object({
@@ -35,16 +55,17 @@ export async function saveAccountBasics(input: { display_name: string; country: 
       city: citySchema.optional(),
       birth_date: birthDateSchema.optional(),
       gender: genderSchema.optional(),
+      niches: nichesSchema,
+      favorite_artists: favoriteArtistsSchema,
+      content_language: languageSchema,
+      audience_country: audienceSchema,
+      price_eur: priceEurSchema,
     })
     .safeParse({ ...input, city: input.city?.trim() || undefined, birth_date: input.birth_date?.trim() || undefined, gender: input.gender || undefined });
-  if (!p.success) {
-    const i = firstIssue(p.error);
-    return fail(i.error, i.field);
-  }
+  if (!p.success) return failAll(allIssues(p.error));
   const blocked = await creatorCannot(s.userId, "profile");
   if (blocked) return fail(blocked);
   const admin = createAdminClient();
-  const { data: current } = await admin.from("creators").select("avatar_url").eq("user_id", s.userId).maybeSingle();
   let avatarUrl: string | null | undefined;
   if (p.data.avatar_path === null) avatarUrl = null;
   else if (p.data.avatar_path) {
@@ -52,6 +73,11 @@ export async function saveAccountBasics(input: { display_name: string; country: 
     if (bad) return fail(bad, "avatar");
     avatarUrl = avatarPublicUrl(p.data.avatar_path);
   }
+
+  const r = await saveProfileAndPrice(s, { niches: p.data.niches, favorite_artists: p.data.favorite_artists, content_language: p.data.content_language, audience_country: p.data.audience_country, price_eur: p.data.price_eur }, { resubmit: true });
+  if (!r.ok) return r.field ? { ...r, fieldErrors: { [r.field]: r.error ?? "Revisa este dato." } } : r;
+
+  const { data: current } = await admin.from("creators").select("avatar_url").eq("user_id", s.userId).maybeSingle();
   const { error } = await admin.from("creators").update({
       display_name: p.data.display_name,
       ...(avatarUrl !== undefined ? { avatar_url: avatarUrl } : {}),
@@ -60,10 +86,10 @@ export async function saveAccountBasics(input: { display_name: string; country: 
       ...(p.data.gender ? { gender: p.data.gender } : {}),
     })
     .eq("user_id", s.userId);
-  if (error) return fail(toUserError(error, "saveAccountBasics"));
+  if (error) return fail(toUserError(error, "saveCreatorProfile", "Se ha guardado tu perfil de creador, pero no tus datos. Inténtalo de nuevo."));
   // El nombre de creador no sustituye al nombre real del registro (profiles.full_name): solo lo rellena si faltaba.
   const { error: e2 } = await admin.from("profiles").update({ country: p.data.country, ...(s.profile.full_name ? {} : { full_name: p.data.display_name }) }).eq("id", s.userId);
-  if (e2) return fail(toUserError(e2, "saveAccountBasics: perfil", "Se ha guardado tu nombre de creador, pero no tu país. Inténtalo de nuevo."));
+  if (e2) return fail(toUserError(e2, "saveCreatorProfile: perfil", "Se ha guardado tu perfil, pero no tu país. Inténtalo de nuevo."));
   // Fotos que ya no se usan (la anterior y las subidas sin guardar).
   const keep = avatarUrl === undefined ? avatarPathFromUrl(current?.avatar_url ?? null, s.userId) : avatarUrl ? p.data.avatar_path : null;
   const folder = uploadFolder("avatar", s.userId).replace(/\/$/, "");
@@ -71,22 +97,9 @@ export async function saveAccountBasics(input: { display_name: string; country: 
   const stale = (files ?? []).map((f) => `${folder}/${f.name}`).filter((f) => f !== keep);
   if (stale.length) {
     const { error: e3 } = await admin.storage.from("media").remove(stale);
-    if (e3) toUserError(e3, "saveAccountBasics: borrar fotos anteriores");
+    if (e3) toUserError(e3, "saveCreatorProfile: borrar fotos anteriores");
   }
   revalidatePath("/app/creador", "layout");
-  return ok();
-}
-
-/**
- * Perfil de creador y precio por vídeo, todo o nada (#115, #29). Si el perfil tenía cambios pendientes, al guardar
- * se reenvía a revisión.
- */
-export async function saveProfile(input: { niches: string[]; favorite_artists?: string[]; content_language: string; audience_country: string; price_eur: number }): Promise<ActionResult<{ submitted: boolean }>> {
-  const s = await requireRole("creator");
-  const blocked = await creatorCannot(s.userId, "profile");
-  if (blocked) return fail(blocked);
-  const r = await saveProfileAndPrice(s, input, { resubmit: true });
-  if (r.ok) revalidatePath("/app/creador", "layout");
   return r;
 }
 

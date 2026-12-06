@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { HandleError, normalizeHandle, parseAnyVideoUrl, parseVideoUrl, profileUrl } from "@/lib/scraping/urls";
 import { cleanIban, cleanRevolutTag, ibanError, ibanFixable, isRevolutIban, isSepaIban, maskIban, spanishTaxIdError } from "@/lib/creator/fiscal";
 import { favoriteArtistsSchema, fiscalSchema, invoiceFree, nichesSchema } from "@/lib/creator/validation";
+import { artistLabel, artistSuggestions, knownArtists } from "@/lib/niches";
 import { campaignAvailability } from "@/lib/creator/rules";
 import { DEFAULT_PRICING, creatorPricing, pickPrimaryAccount, priceBoundsEur, proposalRangeFor, summarizeVideos } from "@/lib/pricing";
 import { POINTS, scoreRow } from "@/lib/ranking-rules";
@@ -107,6 +108,20 @@ describe("datos fiscales (#233)", () => {
     expect(favoriteArtistsSchema.safeParse(["jc", "rosalia", "omar_montes", "judeline"]).success).toBe(true);
     expect(favoriteArtistsSchema.safeParse(["jc", "rosalia", "omar_montes", "judeline", "cyril"]).success).toBe(false);
     expect(favoriteArtistsSchema.safeParse([]).success).toBe(false);
+  });
+  it("artistas escritos a mano (C15): la lista por su clave, los demás por su nombre", () => {
+    expect(favoriteArtistsSchema.parse(["Rosalía", "  Bad   Bunny ", "omar montes"])).toEqual(["rosalia", "Bad Bunny", "omar_montes"]);
+    expect(favoriteArtistsSchema.parse(["bad bunny", "Bad Bunny", "jc"])).toEqual(["bad bunny", "jc"]);
+    expect(favoriteArtistsSchema.safeParse(["x"]).success).toBe(false);
+    expect(favoriteArtistsSchema.safeParse(["a".repeat(41)]).success).toBe(false);
+    expect(favoriteArtistsSchema.safeParse(["Quevedo", "Saiko", "Myke Towers", "Feid", "Eladio"]).error?.issues[0]?.message).toMatch(/Como máximo 4/);
+  });
+  it("knownArtists conserva los escritos a mano y artistSuggestions busca sin tildes", () => {
+    expect(knownArtists(["jc", "Quevedo", "", "quevedo"])).toEqual(["jc", "Quevedo"]);
+    expect(artistSuggestions("rosa", []).map(([k]) => k)).toEqual(["rosalia"]);
+    expect(artistSuggestions("", ["jc"]).some(([k]) => k === "jc")).toBe(false);
+    expect(artistLabel("rosalia")).toBe("Rosalía");
+    expect(artistLabel("Quevedo")).toBe("Quevedo");
   });
 });
 

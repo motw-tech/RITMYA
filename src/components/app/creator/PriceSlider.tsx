@@ -1,11 +1,16 @@
 "use client";
+import { useState } from "react";
 import { formatEur } from "@/lib/pricing";
+import { formatEurInput, parseEurInput } from "@/lib/money-input";
 
 /**
- * Precio por vídeo en euros: campo numérico + deslizador acotado (#237). Lo usan el asistente, Mi cuenta y la
- * propuesta en una campaña. `clampEur` deja el valor dentro de los límites y en múltiplos del paso.
+ * Precio por vídeo en euros: campo de texto + deslizador acotado (#237). Lo usan el asistente, Mi cuenta, la propuesta
+ * en una campaña y la contraoferta del artista. `clampEur` deja el valor dentro de los límites, en céntimos.
+ *
+ * El campo es de texto con `inputMode="decimal"` y su propio analizador (C10 de la auditoría de Joan): con
+ * `type=number`, WebKit en es-ES leía «12.75» como 1.275 €. Acepta «12,50», «12.5» o «12 €» (parseEurInput).
  */
-export const clampEur = (v: number, min: number, max: number) => Math.min(max, Math.max(min, Math.round(Number.isFinite(v) ? v : min)));
+export const clampEur = (v: number, min: number, max: number) => Math.min(max, Math.max(min, Math.round((Number.isFinite(v) ? v : min) * 100) / 100));
 
 export function PriceSlider({
   id,
@@ -44,22 +49,44 @@ export function PriceSlider({
   const typed = clampEur(value, floor, max);
   const pct = max > min ? ((clamped - min) / (max - min)) * 100 : 100;
   const inputClass = variant === "auth" ? "vz-auth-input max-w-32" : "input max-w-28";
+  // Lo que hay escrito: se respeta mientras se teclea («12,» o «12,5») y se rehace si el valor cambia por fuera (la barra).
+  const [text, setText] = useState(() => formatEurInput(Number.isFinite(value) ? value : null));
+  const [bad, setBad] = useState(false);
+  // Valor que ya se ha pintado: si cambia por fuera (la barra, «recomendado»), se rehace el texto en el mismo render.
+  const [seen, setSeen] = useState(value);
+  if (!Object.is(seen, value)) {
+    setSeen(value);
+    const v = Number.isFinite(value) ? value : null;
+    if (parseEurInput(text) !== v) setText(formatEurInput(v));
+  }
   return (
     <div>
       <div className="flex items-center gap-3">
         {showNumber && (
           <input
             id={id}
-            type="number"
-            inputMode="numeric"
+            type="text"
+            inputMode="decimal"
+            autoComplete="off"
             className={inputClass}
-            min={floor}
-            max={max}
-            step={1}
-            value={Number.isFinite(value) ? value : ""}
-            onChange={(e) => onChange(Number(e.target.value))}
-            onBlur={() => onChange(typed)}
-            aria-describedby={`${id}-range`}
+            value={text}
+            placeholder="€"
+            onChange={(e) => {
+              const t = e.target.value;
+              setText(t);
+              const n = parseEurInput(t);
+              setBad(t.trim() !== "" && n == null);
+              // Mientras no se entiende (p. ej. «12,5,»), el precio se queda como estaba; vacío, sin precio.
+              if (n != null) onChange(n);
+              else if (t.trim() === "") onChange(Number.NaN);
+            }}
+            onBlur={() => {
+              setBad(false);
+              setText(formatEurInput(typed));
+              onChange(typed);
+            }}
+            aria-invalid={bad || undefined}
+            aria-describedby={`${id}-range${bad ? ` ${id}-bad` : ""}`}
           />
         )}
         <input
@@ -77,6 +104,7 @@ export function PriceSlider({
           style={{ "--pct": `${pct}%` } as React.CSSProperties}
         />
       </div>
+      {bad && <p id={`${id}-bad`} className="mt-1 text-xs text-danger">Escribe el precio en euros, por ejemplo 12 o 12,50.</p>}
       <div id={`${id}-range`} className={showRange ? "mt-1 flex justify-between text-[11px] text-dim" : "sr-only"}>
         <span>{formatEur(min * 100)}</span>
         {hint && <span>{hint}</span>}

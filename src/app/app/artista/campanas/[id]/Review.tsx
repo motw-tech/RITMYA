@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { Icon } from "@/components/app/icons";
 import { formatMoney } from "@/lib/pricing";
 import { PriceSlider } from "@/components/app/creator/PriceSlider";
+import { eurToCents, formatEurInput, parseEurInput } from "@/lib/money-input";
 import { bonusReserveCents, counterOfferProblem, fitPhrase, MIN_REVIEW_COMMENT, VIDEO_PERMISSION_HINT, videosThatFit, WARNING_REASONS, type WarningCategory } from "@/lib/campaign-rules";
 import { bonusCents } from "@/lib/bonus";
 import { decideProposal, extendDeadlineOrg, removeCreatorOrg, requestBoostCodeOrg, reverseVideoOrg, reviewVideoOrg, warnCreatorOrg, type Result } from "../../actions";
@@ -72,12 +73,16 @@ export function ProposalDecision({ applicationId, status, proposedCents, freeCen
   const rangeCap = range ? Math.floor((freeCents != null ? Math.min(range.maxCents, freeCents) : range.maxCents) / 100) : null;
   const sliderCap = maxEur != null ? Math.min(maxEur, rangeCap ?? maxEur) : rangeCap;
   const sliderMax = sliderCap != null && sliderCap > sliderMin ? sliderCap : null;
-  const counterCents = counterEur === "" ? 0 : Math.round(Number(counterEur) * 100);
+  // Texto con su propio analizador (C10): «12,50», «12.5» o «12 €».
+  const counterParsed = parseEurInput(counterEur);
+  const counterCents = counterParsed == null ? 0 : eurToCents(counterParsed);
   // Dentro del rango del creador guardado al proponer (A2 de la auditoría de Joan): la base de datos lo vuelve a comprobar.
   const problem =
-    counterEur === ""
+    counterEur.trim() === ""
       ? null
-      : counterCents < minEur * 100
+      : counterParsed == null
+        ? "Escribe la contraoferta en euros, por ejemplo 12 o 12,50."
+        : counterCents < minEur * 100
         ? `La contraoferta tiene que ser de al menos ${formatMoney(minEur * 100)} por vídeo.`
         : maxEur != null && counterCents > maxEur * 100
           ? `La contraoferta puede ser como mucho de ${formatMoney(maxEur * 100)} por vídeo (el máximo de este creador).`
@@ -109,7 +114,7 @@ export function ProposalDecision({ applicationId, status, proposedCents, freeCen
         />
       )}
       {mode === "counter" && (
-        <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); if (!problem && counterCents) run(() => decideProposal({ action: "counter", application_id: applicationId, expected_cents: expected, counter_eur: Math.round(counterCents / 100), note: counterNote }), undefined, () => setMode("idle")); }}>
+        <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); if (!problem && counterCents) run(() => decideProposal({ action: "counter", application_id: applicationId, expected_cents: expected, counter_eur: counterCents / 100, note: counterNote }), undefined, () => setMode("idle")); }}>
           {sliderMax != null && range ? (
             // Barra entre el mínimo y el máximo de su rango (19/11/2026): lo que se acuerde es lo que descuenta la bolsa.
             <div className="w-full rounded-lg border border-border bg-background p-3">
@@ -120,12 +125,12 @@ export function ProposalDecision({ applicationId, status, proposedCents, freeCen
                   <button type="button" className="font-semibold text-foreground underline underline-offset-2" onClick={() => setCounterEur(String(Math.round(range.recommendedCents / 100)))}>recomendado {formatMoney(range.recommendedCents)}</button>
                 </span>
               </div>
-              <PriceSlider id={`${ids}-c`} label="Contraoferta en euros por vídeo" value={counterEur === "" ? sliderMin : Number(counterEur)} onChange={(eur) => setCounterEur(Number.isFinite(eur) ? String(eur) : "")} min={sliderMin} max={sliderMax} inputMin={minEur} />
+              <PriceSlider id={`${ids}-c`} label="Contraoferta en euros por vídeo" value={counterParsed ?? sliderMin} onChange={(eur) => setCounterEur(Number.isFinite(eur) ? formatEurInput(eur) : "")} min={sliderMin} max={sliderMax} inputMin={minEur} />
             </div>
           ) : (
             <>
               <label htmlFor={`${ids}-c`} className="sr-only">Contraoferta en euros por vídeo</label>
-              <input id={`${ids}-c`} type="number" min={minEur} step={1} max={100000} inputMode="numeric" className="input max-w-28" value={counterEur} onChange={(e) => setCounterEur(e.target.value)} placeholder="€" aria-describedby={`${ids}-ch`} required autoFocus />
+              <input id={`${ids}-c`} type="text" inputMode="decimal" autoComplete="off" className="input max-w-28" value={counterEur} onChange={(e) => setCounterEur(e.target.value)} placeholder="€" aria-describedby={`${ids}-ch`} required autoFocus />
               <span className="text-muted">€ por vídeo</span>
             </>
           )}
@@ -133,7 +138,7 @@ export function ProposalDecision({ applicationId, status, proposedCents, freeCen
           <input id={`${ids}-n`} className="input max-w-56" placeholder="Nota para el creador (opcional)" value={counterNote} maxLength={500} onChange={(e) => setCounterNote(e.target.value)} />
           <button className="btn-primary min-h-11 text-xs" disabled={pending || !counterCents || !!problem} aria-busy={pending}>{pending ? "Enviando…" : "Enviar contraoferta"}</button>
           <button type="button" className="btn-ghost min-h-11 text-xs" onClick={() => setMode("idle")}>Cancelar</button>
-          <p id={`${ids}-ch`} className={`w-full ${problem ? "text-warn" : "text-muted"}`}>{problem ?? (counterCents && fitCounter != null ? `A este precio, ${fitPhrase(fitCounter, maxPerCreator, counterCents)}${withBonus(counterCents)}.` : "En euros enteros. Lo verá el creador, que puede aceptarla o retirarse.")}</p>
+          <p id={`${ids}-ch`} className={`w-full ${problem ? "text-warn" : "text-muted"}`}>{problem ?? (counterCents && fitCounter != null ? `A este precio, ${fitPhrase(fitCounter, maxPerCreator, counterCents)}${withBonus(counterCents)}.` : "En euros (con céntimos si quieres: 12,50). Lo verá el creador, que puede aceptarla o retirarse.")}</p>
         </form>
       )}
       {mode === "reject" && (

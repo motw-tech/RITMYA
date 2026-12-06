@@ -10,6 +10,7 @@ import { isRejectedFinal, notifyLater, REJECTED_TEXT, toUserError } from "@/lib/
 import { fail, ok, type ActionResult } from "@/lib/creator/result";
 import { minimumStatusFor } from "@/lib/creator-minimum";
 import { canSubmitProfile, minimumSubmitError } from "@/lib/creator/minimum";
+import { eurToCents, formatEurInput } from "@/lib/money-input";
 
 /**
  * Perfil y precio del creador en una sola escritura (#115): se valida todo (listas cerradas y precio dentro de los
@@ -79,7 +80,7 @@ export async function saveProfileAndPrice(
     ...(parsed.favorite_artists?.success ? { favorite_artists: parsed.favorite_artists.data } : {}),
     ...(parsed.content_language?.success ? { content_language: parsed.content_language.data } : {}),
     ...(givenAudience ? { audience_country: givenAudience } : {}),
-    price_cents: price * 100,
+    price_cents: eurToCents(price),
     // El sugerido manual del admin no se pisa al guardar el perfil (#430); el calculado va aparte.
     suggested_price_cents: pricing.manual ?? pricing.confirmed?.cents ?? null,
     suggested_computed_cents: pricing.confirmed?.cents ?? null,
@@ -106,7 +107,7 @@ export async function saveProfileAndPrice(
     notifyLater("perfil enviado a revisión", async () => {
       await sendEmail(creatorSubmittedMail(s.email, name));
       const admins = await adminRecipients();
-      if (admins.length) await sendEmail(contactNotificationMail(admins, { name, email: s.email, kind: "creador para aprobar", message: `${name} ha ${from === "rejected" ? "reenviado" : "enviado"} su perfil (${price} €/vídeo).${belowMinimum ? " No llega al mínimo para entrar: revisa su cuenta a mano." : ""} Revísalo en Admin → Bandeja.` }, `/app/admin/creadores/${s.userId}`));
+      if (admins.length) await sendEmail(contactNotificationMail(admins, { name, email: s.email, kind: "creador para aprobar", message: `${name} ha ${from === "rejected" ? "reenviado" : "enviado"} su perfil (${formatEurInput(price)} €/vídeo).${belowMinimum ? " No llega al mínimo para entrar: revisa su cuenta a mano." : ""} Revísalo en Admin → Bandeja.` }, `/app/admin/creadores/${s.userId}`));
     });
   }
   return ok({ submitted });

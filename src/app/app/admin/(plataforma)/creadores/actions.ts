@@ -545,17 +545,14 @@ export async function requestPayoutForDeleted(_prev: ActionState, formData: Form
  * Datos de cobro de un creador desde el admin (decisiones del 07/11/2026: el admin lo puede todo y se ve). Exige
  * «Pagar cobros». Un cobro abierto pasa al IBAN nuevo (salvo si ya está en una remesa o en Adyen). Se avisa al creador.
  */
-export async function saveCreatorFiscalAdmin(creatorId: string, input: import("@/lib/creator/validation").FiscalInput): Promise<{ ok: boolean; error?: string; field?: string }> {
+export async function saveCreatorFiscalAdmin(creatorId: string, input: import("@/lib/creator/validation").FiscalInput): Promise<{ ok: boolean; error?: string; field?: string; fieldErrors?: Record<string, string> }> {
   const s = await requireRole("admin");
   const denied = permissionError(s.profile, "money.pay");
   if (denied) return { ok: false, error: denied };
   if (!uuid().safeParse(creatorId).success) return { ok: false, error: "Creador no válido." };
-  const { fiscalSchema, fiscalKindOf } = await import("@/lib/creator/validation");
+  const { allIssues, fiscalSchema, fiscalKindOf } = await import("@/lib/creator/validation");
   const p = fiscalSchema.safeParse(input);
-  if (!p.success) {
-    const i = p.error.issues[0];
-    return { ok: false, error: i?.message ?? "Datos no válidos.", field: i?.path?.[0] ? String(i.path[0]) : undefined };
-  }
+  if (!p.success) return { ok: false, ...allIssues(p.error) };
   const kind = fiscalKindOf(p.data);
   const admin = createAdminClient();
   const { data: row, error: readError } = await admin.from("creators").select("fiscal").eq("user_id", creatorId).maybeSingle();

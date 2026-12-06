@@ -1052,7 +1052,9 @@ export type Database = {
           message: string
           name: string
           privacy_version: string | null
+          status: string
           user_agent: string | null
+          user_id: string | null
         }
         Insert: {
           consent_at?: string | null
@@ -1067,7 +1069,9 @@ export type Database = {
           message: string
           name: string
           privacy_version?: string | null
+          status?: string
           user_agent?: string | null
+          user_id?: string | null
         }
         Update: {
           consent_at?: string | null
@@ -1082,12 +1086,21 @@ export type Database = {
           message?: string
           name?: string
           privacy_version?: string | null
+          status?: string
           user_agent?: string | null
+          user_id?: string | null
         }
         Relationships: [
           {
             foreignKeyName: "contact_messages_handled_by_fkey"
             columns: ["handled_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "contact_messages_user_id_fkey"
+            columns: ["user_id"]
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
@@ -4603,6 +4616,17 @@ export type Database = {
           p_issued_at: string
           p_issuer: Json
           p_reason: string
+        }
+        Returns: Json
+      }
+      reduce_campaign_budget: {
+        Args: {
+          p_actor: string
+          p_campaign: string
+          p_cents: number
+          p_expected_budget: number
+          p_note?: string
+          p_to?: string
         }
         Returns: Json
       }

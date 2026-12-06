@@ -16,6 +16,7 @@ import { targetProblem } from "@/lib/campaign-target";
 import { allowed, creatorCannot, creatorDisplayName, notifyLater, toUserError } from "@/lib/creator/server";
 import { fail, ok, type ActionResult } from "@/lib/creator/result";
 import { ageApplyError } from "@/lib/creator/demographics";
+import { eurAmountSchema, eurToCents } from "@/lib/money-input";
 
 /*
  * Propuestas de precio, contraofertas y salida de campañas. Las comprobaciones con carreras posibles (plazas, bolsa,
@@ -38,7 +39,8 @@ export async function applyToCampaign(input: { campaign_id: string; price_eur: n
   const p = z
     .object({
       campaign_id: z.uuid(),
-      price_eur: z.number({ error: "Indica tu precio por vídeo en euros." }).int("Indica tu precio en euros, sin decimales.").min(1, "Indica tu precio por vídeo en euros.").max(100_000, "Ese precio es demasiado alto."),
+      // Con céntimos (C10 de la auditoría de Joan): «12,50 €» es 1.250 céntimos.
+      price_eur: eurAmountSchema({ min: 1, max: 100_000, required: "Indica tu precio por vídeo en euros.", minText: "El precio mínimo por vídeo es 1 €.", maxText: "Ese precio es demasiado alto." }),
       message: z.string().trim().max(500, "El mensaje admite 500 caracteres.").optional(),
       platform: platformSchema,
       format: z.enum(FORMATS, { error: "Elige el formato que harás." }).nullish(),
@@ -67,7 +69,7 @@ export async function applyToCampaign(input: { campaign_id: string; price_eur: n
   // Precio dentro del rango del creador (19/11/2026, sin CPM de campaña): su tramo de views con el formato que hará
   // (cpm-tiers), sin pasar del máximo por vídeo ni de lo libre. Con CPM por formato elige uno de la campaña; en las
   // campañas anteriores, el formato de pricingFormat. La base de datos lo vuelve a comprobar.
-  const cents = p.data.price_eur * 100;
+  const cents = eurToCents(p.data.price_eur);
   const byFormat = parseCpmByFormat(c.cpm_by_format);
   const format = p.data.format ?? null;
   if (byFormat) {

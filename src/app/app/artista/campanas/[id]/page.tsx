@@ -33,7 +33,7 @@ import { primaryAccount } from "@/lib/creators";
 import { ageFromBirthDate } from "@/lib/creator/demographics";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { CreatorAccount, VideoStatus } from "@/lib/database.types";
-import { AppExtendBudget, Decide, ExtendBudget } from "./Decide";
+import { AppExtendBudget, Decide, ExtendBudget, ReduceBudget } from "./Decide";
 import { AppAudioViews } from "./AppAudioViews";
 import { BoostCode, CreatorTools, ProposalDecision, ReverseApproval, VideoDecision } from "./Review";
 import { ReportButton } from "@/components/app/ReportButton";
@@ -147,11 +147,13 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   if (filter.review) videosQ = videosQ.not("verification", "is", null);
   if (creatorFilter) videosQ = videosQ.eq("creator_id", creatorFilter);
   // Bolsa de premios (campañas nuevas): reservado, ranking provisional y premios pagados. Si falla, se dice en su panel.
-  const [{ data: videos, count: videoTotal }, budget, freeOrg, prizes] = await Promise.all([
+  const [{ data: videos, count: videoTotal }, budget, freeOrg, prizes, { data: siblings }] = await Promise.all([
     videosQ.range((page - 1) * PAGE, page * PAGE - 1),
     campaignBudget(c.id),
     orgFreeBalance(bundle.org.id),
     campaignPrizeInfo(c).catch(() => "error" as const),
+    // Otras campañas de la organización a las que se puede pasar presupuesto (A10): aprobadas o en marcha, con presupuesto.
+    createAdminClient().from("campaigns").select("id, name, kind").eq("org_id", bundle.org.id).in("status", ["approved", "active", "paused"]).not("budget_cents", "is", null).neq("id", c.id).order("created_at", { ascending: false }).limit(20),
   ]);
   const legacyBonus = c.prize_pool_pct == null;
   const admin = createAdminClient();
@@ -264,6 +266,13 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   const orgPaused = bundle.org.status !== "active";
   const deadlineFrozen = c.status === "paused" || (orgPaused && (c.status === "approved" || c.status === "active"));
   const extendNo = canExtendBudget(c.status, c.budget_cents);
+  // Bajar o mover presupuesto (A10 de la auditoría de Joan): como mucho lo que no está gastado, comprometido ni
+  // reservado para premios, sin bajar del mínimo de una campaña normal (min_budget_eur, en bruto). En euros enteros y en
+  // bruto, como lo escribe el artista; la base de datos lo vuelve a comprobar.
+  const usedNet = budget.spent_cents + (budget.unpaid_cents ?? 0) + budget.pending_cents + (budget.agreed_reserved_cents ?? 0) + (budget.bonus_reserved_cents ?? 0) + (budget.prize_reserved_cents ?? 0);
+  const minBudgetGross = c.kind === "macro" ? 100 : Math.max(100, flow.min_budget_eur * 100);
+  const reduceMaxCents = c.budget_cents != null ? Math.max(0, Math.floor(Math.min(gn(c.budget_cents - usedNet), gn(c.budget_cents) - minBudgetGross) / 100) * 100) : 0;
+  const reduceTargets = (siblings ?? []).map((x) => ({ id: x.id, name: x.name, macro: x.kind === "macro" }));
   const editMode = campaignEditMode(c.status);
   // Cargos reales por vídeo (lo que se descontó del saldo), con las anulaciones restadas (#134). Los bonus se cargan
   // sin vídeo: se atribuyen al creador por su movimiento, y sus anulaciones (reversal_of) también restan (#329).
@@ -475,6 +484,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
             {editMode && !s.viewingAs ? <Link href={`${base}/editar`} className="vz-app-btn-ghost w-full">Modificar</Link> : <span />}
             {!extendNo && isOwner ? <AppExtendBudget campaignId={c.id} freeOrgCents={gn(freeOrg)} creditCents={gn(bundle.org.credit_limit_cents ?? 0)} pendingRequest={budgetReq ? { ...budgetReq, amount_cents: gn(budgetReq.amount_cents) } : null} initialOpen={sp.ampliar === "1"} endDate={c.end_date} maxEndDate={c.kind === "macro" ? null : maxCampaignEnd(c.start_date)} /> : <span />}
           </div>
+          {!extendNo && isOwner && !budgetReq && c.budget_cents != null && <ReduceBudget app campaignId={c.id} budgetNetCents={c.budget_cents} maxCents={reduceMaxCents} targets={reduceTargets} />}
           {approveOnTop && (
             <section id="decision" className="vz-app-card p-4" aria-labelledby="decision-title">
               <h2 id="decision-title" className="vz-app-h2">Nueva campaña para aprobar</h2>
@@ -510,6 +520,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
               <Link href={`${base}/informe`} className={c.status === "finished" ? "vz-app-btn vz-app-btn-sm !text-sm" : ghostSm}><Icon name="stats" size={14} /> Informe de la campaña</Link>
               <a href={`${base}/export`} className={ghostSm} download><Icon name="invoice" size={14} /> CSV</a>
               {!extendNo && isOwner && <ExtendBudget campaignId={c.id} freeOrgCents={gn(freeOrg)} creditCents={gn(bundle.org.credit_limit_cents ?? 0)} pendingRequest={budgetReq ? { ...budgetReq, amount_cents: gn(budgetReq.amount_cents) } : null} />}
+              {!extendNo && isOwner && !budgetReq && c.budget_cents != null && <ReduceBudget campaignId={c.id} budgetNetCents={c.budget_cents} maxCents={reduceMaxCents} targets={reduceTargets} />}
             </div>
           </header>
           {/* Reunión del 09/11/2026: primero el rendimiento (views, creadores); el dinero, después, en azul noche. */}

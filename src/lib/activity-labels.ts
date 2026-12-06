@@ -108,6 +108,8 @@ const LABELS: [RegExp, string][] = [
   [/^campaign\.budget_extended$/, "Presupuesto ampliado"],
   [/^campaign\.budget_requested$/, "Ampliación de presupuesto pedida"],
   [/^campaign\.budget_request_cancelled$/, "Ampliación de presupuesto anulada"],
+  [/^campaign\.budget_reduced$/, "Presupuesto reducido"],
+  [/^campaign\.budget_moved_in$/, "Presupuesto recibido de otra campaña"],
   [/^campaign\.review_approved$/, "Campaña revisada y publicada"],
   [/^campaign\.review_returned$/, "Campaña devuelta con comentarios"],
   [/^campaign\.changes_approved$/, "Cambios de la campaña aplicados"],

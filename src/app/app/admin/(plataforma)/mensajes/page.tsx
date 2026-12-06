@@ -8,6 +8,8 @@ import { z } from "@/lib/validation";
 import type { ContactReply } from "@/lib/database.types";
 import { HandledButton, InviteFromMessage, ReplyForm } from "./MessageForms";
 import { formatDateTimeEs } from "@/lib/dates";
+import { ADMIN_STATUS_TEXT, incidentStatus } from "@/lib/incidents";
+import Link from "next/link";
 
 const KINDS: [string, string][] = [["", "Todos los tipos"], ["creador", "Creador"], ["artista", "Artista"], ["sello", "Sello"], ["marca", "Marca"], ["otro", "Otro"], ["invitar al equipo", "Invitar al equipo"], ["panel", "Desde el panel"]];
 
@@ -47,7 +49,7 @@ export default async function AdminMessages({ searchParams }: { searchParams: Pr
 
   return (
     <>
-      <PageTitle title="Mensajes de contacto" intro="Responde desde aquí: la respuesta se guarda y el mensaje queda gestionado, con quién y cuándo." />
+      <PageTitle title="Mensajes de contacto" intro="Responde desde aquí: la respuesta se guarda y el mensaje queda respondido, con quién y cuándo. Las incidencias que abren los creadores desde su panel ven la respuesta allí (Ayuda → Tus incidencias)." />
       <div className="mb-4 space-y-2">
         <FilterPills base="/app/admin/mensajes" params={params} name="estado" value={f.estado} options={[["pendientes", "Pendientes"], ["gestionados", "Gestionados"], ["todos", "Todos"]]} label="Estado de los mensajes" />
         <form className="flex flex-wrap gap-2" role="search">
@@ -73,7 +75,9 @@ export default async function AdminMessages({ searchParams }: { searchParams: Pr
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <p className="min-w-0 font-medium [overflow-wrap:anywhere]">
                       {m.name} <span className="text-muted">· {m.email} · {m.kind}</span>
+                      {m.user_id && <> · <Link href={`/app/admin/creadores/${m.user_id}`} className="text-xs font-semibold text-brand-ink hover:underline">ver su ficha</Link></>}
                     </p>
+                    <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${incidentStatus(m.status) === "open" ? "bg-warn/15 text-warn" : incidentStatus(m.status) === "answered" ? "bg-ok/15 text-ok" : "bg-foreground/10 text-muted"}`}>{ADMIN_STATUS_TEXT[incidentStatus(m.status)]}</span>
                     <span className="text-xs text-muted">{formatDateTimeEs(m.created_at)}</span>
                   </div>
                   <p className="mt-2 whitespace-pre-wrap break-words text-sm">{m.message}</p>
@@ -83,7 +87,7 @@ export default async function AdminMessages({ searchParams }: { searchParams: Pr
                       <p className="mt-1 whitespace-pre-wrap">{r.body}</p>
                     </div>
                   ))}
-                  {m.handled && <p className="mt-2 text-xs text-ok">Gestionado{m.handled_by ? ` por ${names.get(m.handled_by) ?? "admin"}` : ""}{m.handled_at ? ` el ${formatDateTimeEs(m.handled_at)}` : ""}.</p>}
+                  {m.handled && <p className="mt-2 text-xs text-ok">{incidentStatus(m.status) === "answered" ? "Respondido" : "Cerrado"}{m.handled_by ? ` por ${names.get(m.handled_by) ?? "admin"}` : ""}{m.handled_at ? ` el ${formatDateTimeEs(m.handled_at)}` : ""}.</p>}
                   <div className="mt-3 flex flex-wrap items-center gap-2">
                     {team && !m.handled && hasPermission(s.profile, "org.delete") && <InviteFromMessage id={m.id} who={team} />}
                     {canManage && <ReplyForm id={m.id} name={m.name} />}

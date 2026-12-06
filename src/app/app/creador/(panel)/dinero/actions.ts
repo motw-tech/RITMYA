@@ -16,9 +16,9 @@ import { payoutHeldText } from "@/lib/publication";
 
 /** IBAN (o, en datos antiguos, email de PayPal) enmascarado para avisos y registros. */
 const maskDest = (v: string) => (v.includes("@") ? `PayPal ${v.replace(/^(.).*(@.*)$/, "$1***$2")}` : maskIban(v));
-import { fiscalSchema, firstIssue, type FiscalInput } from "@/lib/creator/validation";
+import { allIssues, fiscalSchema, type FiscalInput } from "@/lib/creator/validation";
 import { creatorCannot, notifyLater, removeUpload, toUserError, verifyUpload } from "@/lib/creator/server";
-import { fail, ok, type ActionResult } from "@/lib/creator/result";
+import { fail, failAll, ok, type ActionResult } from "@/lib/creator/result";
 
 /**
  * Datos de cobro (#99, #233). El IBAN decide a dónde va el dinero: cambiarlo exige reautenticación, no se puede
@@ -27,10 +27,8 @@ import { fail, ok, type ActionResult } from "@/lib/creator/result";
 export async function saveFiscal(input: FiscalInput & { password?: string }): Promise<ActionResult> {
   const s = await requireRole("creator");
   const p = fiscalSchema.safeParse(input);
-  if (!p.success) {
-    const i = firstIssue(p.error);
-    return fail(i.error, i.field);
-  }
+  // Todos los errores a la vez (C12 de la auditoría de Joan).
+  if (!p.success) return failAll(allIssues(p.error));
   const admin = createAdminClient();
   const { data: row, error: e0 } = await admin.from("creators").select("fiscal").eq("user_id", s.userId).maybeSingle();
   if (e0 || !row) return fail(toUserError(e0, "saveFiscal: leer"));

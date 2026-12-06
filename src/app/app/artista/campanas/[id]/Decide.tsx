@@ -7,7 +7,8 @@ import { formatMoney, formatNumber } from "@/lib/pricing";
 import { addDaysYmd, formatDateEs } from "@/lib/dates";
 import type { CampaignStatus } from "@/lib/database.types";
 import { canFinishCampaign, FINISH_EFFECT_ORG } from "@/lib/campaign-transitions";
-import { cancelBudgetRequestOrg, cancelCampaignOrg, decideCampaign, extendBudgetOrg, finishCampaignOrg, pauseCampaignOrg, type Result } from "../../actions";
+import { cancelBudgetRequestOrg, cancelCampaignOrg, decideCampaign, extendBudgetOrg, finishCampaignOrg, pauseCampaignOrg, reduceBudgetOrg, type Result } from "../../actions";
+import { parseEurInput } from "@/lib/money-input";
 import { READ_ONLY_HINT, ResultMsg, usePanel } from "../../PanelContext";
 import { BottomSheet } from "@/components/app/creator/BottomSheet";
 
@@ -130,13 +131,13 @@ export function ExtendBudget({ campaignId, freeOrgCents, creditCents = 0, pendin
       </div>
     );
   }
-  const cents = eur === "" ? 0 : Math.round(Number(eur)) * 100;
+  const cents = Math.round(parseEurInput(eur) ?? 0) * 100;
   const room = freeOrgCents + creditCents;
   if (!open) return <button id="ampliar-bolsa" type="button" className="vz-app-btn vz-app-btn-sm !min-h-11 !px-4 !text-sm" onClick={() => setOpen(true)}><Icon name="money" size={14} /> Ampliar presupuesto</button>;
   return (
     <form id="ampliar-bolsa" className="flex w-full flex-wrap items-center gap-2 text-xs" onSubmit={(e) => { e.preventDefault(); if (cents) { requestId.current ??= globalThis.crypto?.randomUUID?.() ?? null; const rid = requestId.current ?? undefined; run(() => extendBudgetOrg({ campaign_id: campaignId, amount_eur: cents / 100, request_id: rid }), () => { requestId.current = null; setEur(""); setOpen(false); }); } }} onKeyDown={(e) => e.key === "Escape" && setOpen(false)}>
       <label htmlFor="extend-eur" className="sr-only">Euros que añadir al presupuesto</label>
-      <input id="extend-eur" type="number" min={1} step={1} inputMode="numeric" className="input max-w-32" value={eur} onChange={(e) => setEur(e.target.value)} placeholder="€" autoFocus aria-describedby="extend-help" />
+      <input id="extend-eur" type="text" inputMode="decimal" autoComplete="off" className="input max-w-32" value={eur} onChange={(e) => setEur(e.target.value)} placeholder="€" autoFocus aria-describedby="extend-help" />
       <button className="btn-primary min-h-11 text-xs" disabled={pending || !cents} aria-busy={pending}>{pending ? "Guardando…" : cents && cents > room ? "Pedir ampliación" : "Ampliar"}</button>
       <button type="button" className="btn-ghost min-h-11 text-xs" onClick={() => setOpen(false)}>Cancelar</button>
       <p id="extend-help" className="w-full text-muted">
@@ -165,7 +166,7 @@ export function AppExtendBudget({ campaignId, freeOrgCents, creditCents = 0, pen
   const { pending, msg, run } = useAction();
   const requestId = useRef<string | null>(null);
   if (readOnly) return <span />;
-  const cents = eur === "" ? 0 : Math.round(Number(eur)) * 100;
+  const cents = Math.round(parseEurInput(eur) ?? 0) * 100;
   const room = freeOrgCents + creditCents;
   // Una campaña dura como mucho un mes (A6 de la auditoría de Joan): solo los días que no pasan de ahí.
   const dayOptions = APP_EXTEND_DAYS.filter((d) => !d || !endDate || !maxEndDate || addDaysYmd(endDate, d) <= maxEndDate);
@@ -207,7 +208,7 @@ export function AppExtendBudget({ campaignId, freeOrgCents, creditCents = 0, pen
             </div>
             <div>
               <label htmlFor="extend-eur-app" className="text-sm font-semibold">Otra cantidad (€)</label>
-              <input id="extend-eur-app" type="number" min={1} step={1} inputMode="numeric" className="input mt-1" value={eur} onChange={(e) => setEur(e.target.value)} placeholder="€" />
+              <input id="extend-eur-app" type="text" inputMode="decimal" autoComplete="off" className="input mt-1" value={eur} onChange={(e) => setEur(e.target.value)} placeholder="€" />
             </div>
             {endDate && dayOptions.length > 1 && (
               <fieldset>
@@ -231,5 +232,87 @@ export function AppExtendBudget({ campaignId, freeOrgCents, creditCents = 0, pen
         )
       }
     </BottomSheet>
+  );
+}
+
+/**
+ * «Bajar o mover presupuesto» (A10 de la auditoría de Joan, 06/12/2026): quitar parte del presupuesto (vuelve al saldo
+ * libre) o pasarla a otra campaña de la organización, por ejemplo de la de creadores a la de macroinfluencers. Como
+ * mucho `maxCents` (en bruto: lo no gastado ni comprometido, sin bajar del mínimo); la base de datos lo vuelve a
+ * comprobar. `budgetNetCents`: el presupuesto que se está viendo, para no aplicar dos veces un doble envío. `app`: en una
+ * hoja que sube desde abajo; si no, en línea (web).
+ */
+export function ReduceBudget({ campaignId, budgetNetCents, maxCents, targets, app = false }: { campaignId: string; budgetNetCents: number; maxCents: number; targets: { id: string; name: string; macro: boolean }[]; app?: boolean }) {
+  const { readOnly } = usePanel();
+  const [open, setOpen] = useState(false);
+  const [eur, setEur] = useState("");
+  const [to, setTo] = useState("");
+  const { pending, msg, run } = useAction();
+  if (readOnly) return null;
+  const parsed = parseEurInput(eur);
+  const cents = parsed == null ? 0 : Math.round(parsed) * 100;
+  const tooMuch = cents > maxCents;
+  const bad = eur.trim() !== "" && parsed == null;
+  const target = targets.find((t) => t.id === to);
+  const submit = (done?: () => void) => {
+    if (!cents || tooMuch) return;
+    run(() => reduceBudgetOrg({ campaign_id: campaignId, amount_eur: cents / 100, expected_budget_cents: budgetNetCents, to_campaign_id: to || null }), () => { setEur(""); setTo(""); setOpen(false); done?.(); });
+  };
+  const fields = (idp: string) => (
+    <>
+      <div>
+        <label htmlFor={`${idp}-eur`} className={app ? "text-sm font-semibold" : "sr-only"}>Cuánto quitar (€)</label>
+        <input id={`${idp}-eur`} type="text" inputMode="decimal" autoComplete="off" className={app ? "input mt-1" : "input max-w-32"} value={eur} onChange={(e) => setEur(e.target.value)} placeholder="€" aria-invalid={bad || tooMuch || undefined} aria-describedby={`${idp}-help`} />
+      </div>
+      {targets.length > 0 && (
+        <div>
+          <label htmlFor={`${idp}-to`} className={app ? "text-sm font-semibold" : "sr-only"}>A dónde va</label>
+          <select id={`${idp}-to`} className={app ? "input mt-1" : "input max-w-64"} value={to} onChange={(e) => setTo(e.target.value)}>
+            <option value="">A mi saldo libre</option>
+            {targets.map((t) => (<option key={t.id} value={t.id}>A «{t.name}»{t.macro ? " (macroinfluencers)" : " (creadores)"}</option>))}
+          </select>
+        </div>
+      )}
+      <p id={`${idp}-help`} className={`${app ? "text-sm" : "w-full"} ${bad || tooMuch ? "text-warn" : "text-muted"}`}>
+        {bad
+          ? "Escribe el importe en euros, por ejemplo 250."
+          : maxCents <= 0
+            ? "Ahora no se puede bajar: todo el presupuesto está gastado, comprometido con creadores o reservado para premios (o ya está en el mínimo)."
+            : tooMuch
+              ? `Como mucho puedes quitar ${formatMoney(maxCents)}: el resto está gastado, comprometido con creadores o reservado para premios, o es el mínimo de la campaña.`
+              : `Puedes quitar hasta ${formatMoney(maxCents)}. ${target ? `Pasará a «${target.name}».` : "Volverá a tu saldo libre."}`}
+      </p>
+    </>
+  );
+  const label = target ? `Pasar ${cents ? formatMoney(cents) : ""} a «${target.name}»` : `Quitar ${cents ? formatMoney(cents) : ""}`;
+  if (app) {
+    return (
+      <BottomSheet
+        label="Bajar o mover presupuesto"
+        trigger={({ open: show, expanded }) => (
+          <button type="button" onClick={show} aria-expanded={expanded} aria-haspopup="dialog" className="vz-text-btn w-full text-center text-sm font-semibold text-muted">
+            Bajar o mover presupuesto
+          </button>
+        )}
+      >
+        {(close) => (
+          <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); submit(close); }}>
+            <h2 className="vz-app-h2">Bajar o mover presupuesto</h2>
+            {fields("reduce-app")}
+            <button className="vz-app-btn w-full" disabled={pending || !cents || tooMuch || maxCents <= 0} aria-busy={pending}>{pending ? "Guardando…" : cents ? label.replace(/\s+/g, " ") : "Elige cuánto"}</button>
+            <ResultMsg msg={msg} />
+          </form>
+        )}
+      </BottomSheet>
+    );
+  }
+  if (!open) return <button id="bajar-presupuesto" type="button" className="btn-ghost min-h-11 text-xs" onClick={() => setOpen(true)}>Bajar o mover presupuesto</button>;
+  return (
+    <form id="bajar-presupuesto" className="flex w-full flex-wrap items-center gap-2 text-xs" onSubmit={(e) => { e.preventDefault(); submit(); }} onKeyDown={(e) => e.key === "Escape" && setOpen(false)}>
+      {fields("reduce")}
+      <button className="btn-primary min-h-11 text-xs" disabled={pending || !cents || tooMuch || maxCents <= 0} aria-busy={pending}>{pending ? "Guardando…" : cents ? label.replace(/\s+/g, " ") : "Quitar"}</button>
+      <button type="button" className="btn-ghost min-h-11 text-xs" onClick={() => setOpen(false)}>Cancelar</button>
+      <ResultMsg msg={msg} className="w-full" />
+    </form>
   );
 }

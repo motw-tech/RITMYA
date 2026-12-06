@@ -581,6 +581,35 @@ export async function extendCampaignBudget(actor: { id: string; name: string; em
   return { ok: true, applied: false, info: `No hay saldo libre suficiente (faltan ${balFmt(r.missing_cents ?? cents)}). La ampliación queda pendiente y se aplicará sola en cuanto registremos tu ingreso; ya hemos avisado a Ritmya.` + dateInfo };
 }
 
+/**
+ * Bajar el presupuesto de una campaña o pasar parte a otra de la organización (A10 de la auditoría de Joan, 06/12/2026;
+ * hasta ahora «Ampliar presupuesto» solo subía). `cents` en neto. reduce_campaign_budget no deja bajar de lo gastado,
+ * lo comprometido y su parte de premios (admin_set_campaign_budget); sin `toCampaign`, lo que se quita vuelve al saldo
+ * libre. `expectedBudget`: el presupuesto (neto) que veía quien lo pide: si ha cambiado, no se toca nada.
+ */
+export async function reduceCampaignBudget(actor: { id: string; name: string; email: string }, campaignId: string, cents: number, expectedBudget: number, toCampaign?: string | null, note?: string): Promise<Res> {
+  const admin = createAdminClient();
+  const { data, error } = await admin.rpc("reduce_campaign_budget", { p_campaign: campaignId, p_cents: cents, p_actor: actor.id, p_expected_budget: expectedBudget, ...(toCampaign ? { p_to: toCampaign } : {}), ...(note ? { p_note: note } : {}) });
+  if (error) return { ok: false, error: dbErrorMessage(error) };
+  const r = data as { budget_cents: number; to_campaign: string | null; to_budget_cents: number | null; free_cents: number };
+  const { data: rows } = await admin.from("campaigns").select("id, name, org_id").in("id", [campaignId, ...(toCampaign ? [toCampaign] : [])]);
+  const c = rows?.find((x) => x.id === campaignId);
+  const t = toCampaign ? rows?.find((x) => x.id === toCampaign) : null;
+  // En bruto, con el % de cada campaña (lo que ve el artista); el saldo libre, con el de la organización.
+  const fmt = c ? await campaignMoney(campaignId, c.org_id) : formatMoney;
+  const fmtTo = t && toCampaign ? await campaignMoney(toCampaign, t.org_id) : formatMoney;
+  const balFmt = c ? await orgMoney(c.org_id) : formatMoney;
+  if (c) {
+    const text = t
+      ? `${actor.name} ha pasado ${fmt(cents)} del presupuesto de «${c.name}» a «${t.name}». «${c.name}»: ${fmt(r.budget_cents)}; «${t.name}»: ${fmtTo(r.to_budget_cents ?? 0)}.`
+      : `${actor.name} ha bajado el presupuesto de «${c.name}» en ${fmt(cents)} (ahora ${fmt(r.budget_cents)}).`;
+    await notifyOrg(c.org_id, t ? `Presupuesto movido a ${t.name}` : `Presupuesto reducido en ${c.name}`, text, `/app/artista/campanas/${campaignId}`, { kind: "budget_reduced", email: false });
+    mailAdmins(t ? "presupuesto movido" : "presupuesto reducido", { name: actor.name, email: actor.email }, text + (note ? `\n\n${note}` : ""), `/app/admin/campanas/${campaignId}`);
+  }
+  if (t) return { ok: true, info: `Hecho: ${fmt(cents)} pasan a «${t.name}». Esta campaña se queda con ${fmt(r.budget_cents)} y «${t.name}» sube a ${fmtTo(r.to_budget_cents ?? 0)}.` };
+  return { ok: true, info: `Presupuesto reducido: ahora es de ${fmt(r.budget_cents)}. Lo que has quitado vuelve a tu saldo libre (${balFmt(Math.max(r.free_cents, 0))}).` };
+}
+
 /* ---------- Campaña: pausa y cierre ---------- */
 
 /** Pausar o reanudar (#145): aviso a los creadores dentro y a Ritmya. */
