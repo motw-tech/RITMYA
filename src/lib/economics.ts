@@ -222,22 +222,20 @@ export function orgInputToNet(grossCents: number | null, currentNetCents: number
 }
 
 /**
- * Precio por vídeo tal como lo ve el artista (12/11/2026, docs/precios-y-comisiones.md): el precio del creador + el % de
- * servicio de su organización (propone 100 € → el artista ve 120 € con un 20 %). Distinto del presupuesto y el saldo, que
- * son «el % del total» (toOrgGross: 800 € de campaña se ven como 1.000 €). Para propuestas, contraofertas, precio
- * acordado, máximo por vídeo y CPM.
+ * Precio por vídeo tal como lo ve el artista: el mismo que se descuenta de su presupuesto y de su saldo, «el % del total»
+ * como todo lo demás (toOrgGross): propone 100 € → el artista ve 125 € con un 20 % (100 ÷ 0,80). Hasta el 05/12/2026
+ * era el precio + el % (120 €) y al aprobar se descontaban 125 €: un 4,17 % más de lo que veía (auditoría de Joan).
+ * Para propuestas, contraofertas, precio acordado, máximo por vídeo y CPM.
  */
 export function toOrgPrice(netCents: number, servicePct: number | null | undefined): number;
 export function toOrgPrice(netCents: number | null | undefined, servicePct: number | null | undefined): number | null;
 export function toOrgPrice(netCents: number | null | undefined, servicePct: number | null | undefined): number | null {
-  if (netCents == null) return null;
-  const pct = Math.min(Math.max(Number(servicePct) || 0, 0), 90);
-  return Math.round((netCents * (100 + pct)) / 100);
+  return toOrgGross(netCents, servicePct);
 }
 /**
- * Rango del creador (neto) como lo ve el artista: cada extremo + su % de servicio, sin redondear (1–20 € netos con un
- * 20 % son «de 1,20 a 24 €»; antes, al euro hacia dentro, «de 2 a 24 €» y no parecía el mismo rango: pruebas del
- * 01/12/2026). El recomendado, el centro del rango al euro (la contraoferta se escribe en euros enteros).
+ * Rango del creador (neto) como lo ve el artista: cada extremo con su % de servicio (toOrgPrice), sin redondear (1–20 €
+ * netos con un 20 % son «de 1,25 a 25 €»: pruebas del 01/12/2026). El recomendado, el centro del rango al euro (la
+ * contraoferta se escribe en euros enteros).
  */
 export function toOrgRange(net: { minCents: number; maxCents: number }, servicePct: number | null | undefined): { minCents: number; maxCents: number; recommendedCents: number } {
   const minCents = toOrgPrice(net.minCents, servicePct);
@@ -248,9 +246,9 @@ export function toOrgRange(net: { minCents: number; maxCents: number }, serviceP
 export function minOrgCounterEur(servicePct: number | null | undefined, floorNetCents = 100): number {
   return Math.max(1, Math.ceil(toOrgPrice(floorNetCents, servicePct) / 100));
 }
+/** Precio que escribe el artista (con su % dentro) pasado a neto: la vuelta de toOrgPrice (125 € → 100 € con un 20 %). */
 export function fromOrgPrice(grossCents: number, servicePct: number | null | undefined): number {
-  const pct = Math.min(Math.max(Number(servicePct) || 0, 0), 90);
-  return Math.round((grossCents * 100) / (100 + pct));
+  return fromOrgGross(grossCents, servicePct);
 }
 /** Precio que escribe el artista pasado a neto; reenviar sin tocarlo no lo cambia por el redondeo (como orgInputToNet). */
 export function orgPriceInputToNet(grossCents: number | null, currentNetCents: number | null | undefined, servicePct: number | null | undefined): number | null {
@@ -258,7 +256,7 @@ export function orgPriceInputToNet(grossCents: number | null, currentNetCents: n
   if (currentNetCents != null && toOrgPrice(currentNetCents, servicePct) === grossCents) return currentNetCents;
   return fromOrgPrice(grossCents, servicePct);
 }
-/** CPM tal como lo ve el artista: como un precio, + su % de servicio. */
+/** CPM tal como lo ve el artista: como un precio, con su % de servicio dentro. */
 export function toOrgPriceCpm(netEur: number | null | undefined, servicePct: number | null | undefined): number | null {
   if (netEur == null) return null;
   return toOrgPrice(Math.round(Number(netEur) * 100), servicePct) / 100;
@@ -271,21 +269,37 @@ export function orgPriceCpmToNet(grossEur: number | null, currentNetEur: number 
 }
 
 /**
- * Barra del presupuesto de una campaña (12/11/2026), igual para el artista y el creador: el total que ve el artista,
- * la bolsa de premios ya «completada» desde el inicio (su % del total) y el resto, lo que va a vídeos, que se llena en
- * proporción a lo usado de verdad. Cuando se usa todo lo libre para vídeos, «quedan 0» y la barra está al 100 %.
- * Todo en céntimos; `budgetNet` y lo usado, en neto (como en la base de datos).
+ * Barra del presupuesto de una campaña, igual para el artista y el creador. Todo en la moneda del artista (toOrgGross,
+ * «el % del total»), también los premios: así «Quedan» cuadra con «Saldo y facturas» y con lo que se descuenta en cada
+ * vídeo. Hasta el 05/12/2026 los premios iban en neto y los vídeos se escalaban × (total − premios) / (bolsa − premios):
+ * en NOSVAMOSDEAQUÍ salían 485,13 € donde debían salir 478,75 € (auditoría de Joan).
+ *
+ * - `total`: lo que puso el artista. `prizes`: lo que ocupa la bolsa de premios en su presupuesto (50 € netos para los
+ *   creadores, 62,50 € con un 20 %; `prizesNet` para enseñar lo que se reparte).
+ * - `spent`: vídeos aprobados (gastado). `committed`: perfiles aceptados y vídeos en revisión, aún sin aprobar.
+ * - `left` («Quedan»): solo baja al aprobar; `free` = left − committed, lo que aún se puede comprometer.
+ * `usedVideosNet` es gastado + comprometido; `committedNet`, la parte comprometida (0 si no se distingue: entonces todo
+ * cuenta como gastado, como en los avisos). Todo en céntimos y en neto (como en la base de datos).
  */
-export function campaignBar(budgetNet: number | null | undefined, prizesNet: number, usedVideosNet: number, servicePct: number | null | undefined) {
+export function campaignBar(budgetNet: number | null | undefined, prizesNet: number, usedVideosNet: number, servicePct: number | null | undefined, committedNet = 0) {
   if (budgetNet == null || budgetNet <= 0) return null;
+  const prizesN = Math.min(budgetNet, Math.max(0, prizesNet));
+  const committedN = Math.max(0, Math.min(committedNet, usedVideosNet));
+  const spentN = Math.max(0, usedVideosNet - committedN);
   const total = toOrgGross(budgetNet, servicePct);
-  // Los premios son euros reales del total (el 5 % de 1.000 € = 50 €): se enseñan tal cual.
-  const prizes = Math.min(total, Math.max(0, prizesNet));
-  const forVideosNet = Math.max(0, budgetNet - Math.max(0, prizesNet));
-  const ratio = forVideosNet > 0 ? Math.min(1, Math.max(0, usedVideosNet) / forVideosNet) : 1;
-  const videos = total - prizes;
-  const used = prizes + Math.round(videos * ratio);
-  return { total, prizes, used, left: Math.max(0, total - used), pct: total > 0 ? Math.round((used / total) * 100) : 0, prizesPct: total > 0 ? Math.round((prizes / total) * 100) : 0 };
+  const prizes = toOrgGross(prizesN, servicePct);
+  const leftN = Math.max(0, budgetNet - prizesN - spentN);
+  const left = toOrgGross(leftN, servicePct);
+  const spent = Math.max(0, total - prizes - left);
+  const freeN = Math.max(0, leftN - committedN);
+  const free = toOrgGross(freeN, servicePct);
+  const committed = Math.max(0, left - free);
+  const used = total - free;
+  return {
+    total, prizes, prizesNet: prizesN, spent, committed, left, free, used,
+    pct: total > 0 ? Math.round((used / total) * 100) : 0,
+    prizesPct: total > 0 ? Math.round((prizes / total) * 100) : 0,
+  };
 }
 
 /** CPM (€ por 1.000 views, dos decimales) tal como lo ve el artista: con el % de servicio dentro. */

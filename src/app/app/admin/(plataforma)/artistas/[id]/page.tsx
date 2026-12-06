@@ -16,7 +16,7 @@ import { ViewAsButton } from "@/components/app/ViewAsButton";
 import { OrgCreditForm, OrgInvoiceIssue, OrgInvoiceRectify, OrgInvoiceRowActions, OrgInvoiceUpload, OrgTransactionForm, OrgTxReverse } from "../OrgMoneyForms";
 import { PrivateFileLink } from "../../dinero/AdminMoneyForms";
 import { History } from "../../actividad/History";
-import { orgTxLabel } from "@/lib/economics";
+import { orgTxLabel, toOrgGross } from "@/lib/economics";
 import { earningKinds, orgMoneySummary } from "@/lib/campaign-flow";
 import { z } from "@/lib/validation";
 import { formatDateEs } from "@/lib/dates";
@@ -93,7 +93,7 @@ export default async function AdminOrganizationDetail({ params, searchParams }: 
         back={{ href: "/app/admin/artistas", label: "Artistas" }}
         meta={[
           { label: "Tipo", value: orgTypeLabel(org.type) },
-          { label: "Saldo", value: <span className={balance < 0 ? "text-danger" : ""}>{formatMoney(balance)}</span> },
+          { label: "Saldo (neto para influencers)", value: <span className={balance < 0 ? "text-danger" : ""} title={`El artista lo ve como ${formatMoney(toOrgGross(balance, org.service_pct))} (total del artista, con su ${Number(org.service_pct)} % de servicio).`}>{formatMoney(balance)}</span> },
           { label: "Campañas", value: campaigns.length },
           { label: "Equipo", value: members.filter((m) => m.status === "active").length },
           { label: "Alta", value: formatDateEs(org.created_at) },
@@ -150,7 +150,8 @@ export default async function AdminOrganizationDetail({ params, searchParams }: 
             {!canManage && readOnlyNote("Gestionar campañas, creadores y vinculaciones")}
             <EditOrgForm org={org} internalNote={priv?.internal_note ?? ""} readOnly={!canManage} canMoney={canMoney} />
           </Card>
-          <Card title={`Saldo: ${formatMoney(balance)}`}>
+          <Card title={`Saldo: ${formatMoney(balance)} neto para influencers`}>
+            <p className="mb-1 text-xs text-muted">Total del artista: {formatMoney(toOrgGross(balance, org.service_pct))} (lo que ve en «Saldo y facturas», con su {Number(org.service_pct)} % de servicio). Aquí todo va en neto salvo los ingresos.</p>
             <p className="mb-1 text-xs text-muted">Ingresos que recibes de la organización, devoluciones y ajustes. Cada vídeo aprobado genera su cargo automáticamente. El motivo lo ve la organización en «Saldo y facturas».</p>
             <p className="mb-3 text-xs text-muted">
               Ingresado {formatMoney(money.deposits_cents)} − servicio {formatMoney(money.fees_cents)} − vídeos {formatMoney(money.charges_cents)}

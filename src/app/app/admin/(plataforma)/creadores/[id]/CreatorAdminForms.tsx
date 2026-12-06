@@ -294,7 +294,7 @@ export function CreatorMacroForm({ creatorId, v, generalFeePct, readOnly = false
           <input type="checkbox" name="macro" className="mt-0.5" checked={on} onChange={(e) => setOn(e.target.checked)} />
           <span>
             <span className="font-medium">Es macroinfluencer</span>
-            <span className="block text-xs text-muted">Los artistas lo ven en «Macroinfluencers» y le proponen colaboraciones aparte de las campañas normales (sin premios ni negociación) a este precio fijo por vídeo; él las acepta o las rechaza. El artista lo ve con su servicio dentro (+20 % por defecto). En las campañas normales sigue con su precio normal.</span>
+            <span className="block text-xs text-muted">Los artistas lo ven en «Macroinfluencers» y le proponen colaboraciones aparte de las campañas normales (sin premios ni negociación) a este precio fijo por vídeo; él las acepta o las rechaza. El artista lo ve con su servicio dentro (÷ 0,80 con el 20 % por defecto: 100 € → 125 €). En las campañas normales sigue con su precio normal.</span>
           </span>
         </label>
         {on && (

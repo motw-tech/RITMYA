@@ -94,7 +94,7 @@ export async function orgMoney(orgId: string): Promise<(cents: number | null | u
   return (cents) => formatMoney(toOrgGross(cents, pct));
 }
 
-/** Precios por vídeo como los ve la organización: el del creador + su % de servicio (100 € → 120 €). docs/precios-y-comisiones.md */
+/** Precios por vídeo como los ve la organización: con su % de servicio dentro (100 € → 125 € con un 20 %), lo mismo que se le descuenta. docs/precios-y-comisiones.md */
 export async function orgPriceMoney(orgId: string): Promise<(cents: number | null | undefined) => string> {
   const pct = await orgServicePct(orgId);
   return (cents) => formatMoney(toOrgPrice(cents, pct));

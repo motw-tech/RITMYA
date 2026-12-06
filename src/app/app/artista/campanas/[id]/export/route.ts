@@ -61,7 +61,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
       formatDateTimeEs(v.created_at),
       v.decided_at ? formatDateTimeEs(v.decided_at) : "",
       eur(videoPrice(v, v.application_id ? appById.get(v.application_id) : undefined)),
-      // Lo cargado al saldo, como en Saldo y facturas (÷ 0,80); el precio acordado, con su % (+20 %).
+      // Lo cargado al saldo, como en Saldo y facturas (÷ 0,80); el precio acordado, igual (toOrgPrice).
       eurCell(toOrgGross(charged.get(v.id) ?? 0, bundle.org.service_pct)),
       // Desde el flujo de borrador el enlace es el de la publicación; video_url solo en vídeos antiguos (#353).
       v.published_url ?? v.video_url ?? "",

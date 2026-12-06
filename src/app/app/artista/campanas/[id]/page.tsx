@@ -212,7 +212,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
     const maxCents = Math.min(b.maxCents, c.suggested_max_cents);
     return { minCents: Math.min(b.minCents, maxCents), maxCents };
   };
-  // En el precio que ve el artista (+ su % de servicio), al euro hacia dentro (toOrgRange).
+  // En el precio que ve el artista (con su % de servicio dentro: toOrgRange).
   const grossRange = (uid: string, platform: string, format: string | null) => {
     const b = bandOf(uid, platform, format);
     return b ? toOrgRange(b, pct) : null;
@@ -235,8 +235,10 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   const approvedOf = (uid: string) => lite.filter((v) => v.creator_id === uid && v.status === "approved").length;
   // Antes de publicarla, «Libre» descuenta ya la parte de premios que se reservará al publicar (#424).
   const upcomingPrizes = upcomingPrizeReserveCents(c.status, budget);
-  // La barra («quedan») manda: el aviso al aprobar un vídeo enseña la misma cifra (docs/precios-y-comisiones.md).
-  const bar = campaignBar(c.budget_cents, (budget.prize_reserved_cents ?? 0) + upcomingPrizes, budget.spent_cents + budget.pending_cents + (budget.unpaid_cents ?? 0) + (budget.agreed_reserved_cents ?? 0), pct);
+  // La barra manda: «Quedan» solo baja al aprobar (gastado = pagados + aprobados por pagar) y aparte va lo comprometido
+  // (aceptados sin vídeo y vídeos en revisión). Auditoría de Joan, 05/12/2026.
+  const committedNet = budget.pending_cents + (budget.agreed_reserved_cents ?? 0);
+  const bar = campaignBar(c.budget_cents, (budget.prize_reserved_cents ?? 0) + upcomingPrizes, budget.spent_cents + (budget.unpaid_cents ?? 0) + committedNet, pct, committedNet);
   const free = budget.free_cents != null ? budget.free_cents - upcomingPrizes : null;
   // Terminada o cancelada, lo no usado ya volvió al saldo libre: la tarjeta enseña lo gastado, no «Quedan».
   const closed = c.status === "finished" || c.status === "cancelled";
@@ -458,9 +460,11 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                   </div>
                   <p className="shrink-0 whitespace-nowrap text-xs opacity-75">{closed ? `${spentPct} % usado` : `Completada al ${bar.pct} %`}</p>
                 </div>
-                <div className="mt-2 h-2 overflow-hidden rounded-full bg-navy-2" aria-hidden="true">
-                  <span className="block h-full rounded-full bg-brand" style={{ width: `${Math.max(2, closed ? spentPct : bar.pct)}%` }} />
+                <div className="mt-2 flex h-2 overflow-hidden rounded-full bg-navy-2" aria-hidden="true">
+                  <span className="block h-full bg-brand" style={{ width: `${Math.max(2, closed ? spentPct : bar.total > 0 ? ((bar.prizes + bar.spent) / bar.total) * 100 : 0)}%` }} />
+                  {!closed && bar.committed > 0 && <span className="block h-full bg-brand/40" style={{ width: `${(bar.committed / bar.total) * 100}%` }} />}
                 </div>
+                {!closed && bar.committed > 0 && <p className="mt-1.5 text-xs opacity-75">Comprometido {formatMoney(bar.committed)} · libre para aceptar {formatMoney(bar.free)}</p>}
               </div>
             )}
             <Link href={`${base}/informe`} className="vz-app-btn mt-4 w-full">Ver estadísticas</Link>
@@ -536,10 +540,12 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                   <p className="text-[13px] opacity-80">Presupuesto</p>
                   <p className="mt-1 whitespace-nowrap text-[28px] font-extrabold leading-tight tabular-nums">Quedan {formatMoney(bar.left)}</p>
                   <p className="text-xs opacity-75">de {formatMoney(bar.total)} · Completada al {bar.pct} %</p>
-                  <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-navy-2" role="img" aria-label={`Completada al ${bar.pct} %, quedan ${formatMoney(bar.left)} de ${formatMoney(bar.total)}${bar.prizes > 0 ? `, de los que ${formatMoney(bar.prizes)} son la bolsa de premios` : ""}.`}>
-                    <span className="block h-full rounded-full bg-brand" style={{ width: `${Math.max(2, bar.pct)}%` }} />
+                  <div className="mt-2.5 flex h-1.5 overflow-hidden rounded-full bg-navy-2" role="img" aria-label={`Quedan ${formatMoney(bar.left)} de ${formatMoney(bar.total)}${bar.committed > 0 ? `, ${formatMoney(bar.committed)} comprometidos` : ""}${bar.prizes > 0 ? `; la bolsa de premios ocupa ${formatMoney(bar.prizes)}` : ""}.`}>
+                    <span className="block h-full bg-brand" style={{ width: `${Math.max(2, bar.total > 0 ? ((bar.prizes + bar.spent) / bar.total) * 100 : 0)}%` }} />
+                    {bar.committed > 0 && <span className="block h-full bg-brand/40" style={{ width: `${(bar.committed / bar.total) * 100}%` }} />}
                   </div>
-                  {bar.prizes > 0 && <p className="mt-1.5 text-[11px] opacity-75">Incluye {formatMoney(bar.prizes)} de la bolsa de premios.</p>}
+                  {bar.committed > 0 && <p className="mt-1.5 text-[11px] opacity-75">Comprometido {formatMoney(bar.committed)} (aceptados y vídeos en revisión) · libre para aceptar {formatMoney(bar.free)}.</p>}
+                  {bar.prizes > 0 && <p className="mt-1.5 text-[11px] opacity-75">Incluye {formatMoney(bar.prizes)} de la bolsa de premios{bar.prizesNet !== bar.prizes ? ` (${formatMoney(bar.prizesNet)} en premios para los creadores)` : ""}.</p>}
                 </>
               ) : (
                 <>
@@ -781,7 +787,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                           <PublicationPanel v={v} by="org" servicePct={pct} showStatus={false} readOnly={!!s.viewingAs} canReview={canVideos && !ritmyaReviews} />
                           {!ritmyaReviews && (v.status === "submitted" || v.status === "changes_requested") && (
                             <div className="mt-3">
-                              <VideoDecision videoId={v.id} status={v.status} payOn={flow.pay_on} priceCents={gp(price)} bonusCents={gp(app?.bonus_target_views != null ? app.bonus_cents : null)} bonusPoolLeftCents={gp(poolLeft)} freeCents={gp(free != null ? free + (v.status === "submitted" && price != null ? price : 0) : null)} leftAfterCents={v.status === "submitted" ? bar?.left ?? null : null} blocked={blocked ?? undefined} changesBlocked={canRequestChanges(v.status, c, today) ?? undefined} canDecide={canVideos} app={inApp} />
+                              <VideoDecision videoId={v.id} status={v.status} payOn={flow.pay_on} priceCents={gp(price)} bonusCents={gp(app?.bonus_target_views != null ? app.bonus_cents : null)} bonusPoolLeftCents={gp(poolLeft)} freeCents={gp(free != null ? free + (v.status === "submitted" && price != null ? price : 0) : null)} leftAfterCents={v.status === "submitted" && bar ? Math.max(0, bar.left - (gp(price) ?? 0)) : null} blocked={blocked ?? undefined} changesBlocked={canRequestChanges(v.status, c, today) ?? undefined} canDecide={canVideos} app={inApp} />
                             </div>
                           )}
                           {/* Boost code (especificación de RITMYA): solo en vídeos aprobados. */}

@@ -65,8 +65,10 @@ export default async function ArtistCampaigns({ searchParams }: { searchParams: 
     const k = countsOf(c.id);
     const b = budgetOf(c.id);
     const prizes = b ? (b.prize_reserved_cents ?? 0) + upcomingPrizeReserveCents(c.status, b) : 0;
-    const usedVideos = b ? b.spent_cents + b.pending_cents + (b.unpaid_cents ?? 0) + (b.agreed_reserved_cents ?? 0) : 0;
-    const bar = campaignBar(c.budget_cents, prizes, usedVideos, pct);
+    // Como en la ficha: «Quedan» solo baja al aprobar; lo comprometido (aceptados y vídeos en revisión) va aparte.
+    const committed = b ? b.pending_cents + (b.agreed_reserved_cents ?? 0) : 0;
+    const usedVideos = b ? b.spent_cents + (b.unpaid_cents ?? 0) + committed : 0;
+    const bar = campaignBar(c.budget_cents, prizes, usedVideos, pct, committed);
     const closed = c.status === "finished" || c.status === "cancelled";
     const spentGross = toOrgGross(b?.spent_cents ?? 0, pct);
     // Como en la ficha: cerrada, sigue reservado lo que aún se puede pagar (vídeos aprobados por publicar, bonus y premios).
@@ -108,8 +110,8 @@ export default async function ArtistCampaigns({ searchParams }: { searchParams: 
         )}
         {bar && !closed && (
           <div className="mt-3">
-            <div className="vz-app-track" role="img" aria-label={`${bar.pct} % gastado`}><span style={{ width: `${Math.max(2, bar.pct)}%` }} /></div>
-            <div className="mt-1.5 flex justify-between text-[13px] text-muted"><span>{bar.pct} % gastado</span><span>Quedan {formatMoney(bar.left)} de {formatMoney(bar.total)}</span></div>
+            <div className="vz-app-track" role="img" aria-label={`Quedan ${formatMoney(bar.left)} de ${formatMoney(bar.total)}${bar.committed > 0 ? `, ${formatMoney(bar.committed)} comprometidos` : ""}`}><span style={{ width: `${Math.max(2, bar.total > 0 ? Math.round(((bar.prizes + bar.spent) / bar.total) * 100) : 0)}%` }} /></div>
+            <div className="mt-1.5 flex justify-between gap-2 text-[13px] text-muted"><span>{bar.committed > 0 ? `Comprometido ${formatMoney(bar.committed)}` : `${bar.pct} % usado`}</span><span>Quedan {formatMoney(bar.left)} de {formatMoney(bar.total)}</span></div>
           </div>
         )}
         {/* Sin bolsa no hay barra: el único límite es el saldo; se enseña lo gastado, como en la lista anterior. */}

@@ -10,7 +10,7 @@ son ejemplos: las reglas valen para cualquier cantidad y cualquier % de servicio
 | **Servicio de Ritmya** | **20 % del total** que pone el artista | Cada organización tiene el suyo (Admin → Organización). El de Parámetros es el de las nuevas. Ej.: Grupo Mundo, 10 % acordado. |
 | **Bolsa de premios** | **5 % del total**, como mucho **150 €**: 2,5 % al 1.º, 1,5 % al 2.º y 1 % al 3.º (con el tope, 75 / 45 / 30 €) | Admin → Ajustes → Precios y comisiones |
 | **Comisión del creador** | **10 %** de su precio, al cobrar cada vídeo | Admin → Ajustes → Precios y comisiones |
-| **Precio que ve el artista** | El del creador **+ el % de servicio** de su organización | Se calcula al enseñarlo |
+| **Precio que ve el artista** | El del creador **con el % de servicio dentro** (÷ (1 − s)), lo mismo que se le descuenta (desde el 05/12/2026) | Se calcula al enseñarlo |
 | **Cobro anticipado del creador** | Gratis pasados los días de espera; antes, un % de lo que aún no los cumple | Admin → Ajustes → Precios y comisiones |
 
 En la base de datos todo se guarda **en neto** (lo que es de verdad para campañas y creadores). Al artista se le enseña
@@ -50,16 +50,16 @@ Ejemplo: campaña de **1.000 €** al 20 % y un creador que propone **100 €**.
 | Dónde | Qué ve |
 | --- | --- |
 | Presupuesto de la campaña | **1.000 €** (lo que puso) |
-| Barra de la campaña (ficha y lista) | Empieza en el **5 %**: «quedan 950 €». Al pasar el ratón por ese tramo: «Bolsa de premios». El resto se llena en proporción a lo usado; con los 750 € libres gastados, «quedan 0 €» y 100 %. |
-| Premios | **50 €**: 25 € / 15 € / 10 € por puesto. Euros reales, sin servicio. |
-| Cada propuesta, contraoferta, precio acordado, coste de cada vídeo, máximo por vídeo | **120 €** (100 € + 20 %). El CPM no lo ve (§10, 13/11/2026). |
+| Barra de la campaña (ficha y lista) | La bolsa de premios ocupa **62,50 €** desde el inicio: «quedan 937,50 €». **«Quedan» solo baja al aprobar un vídeo** (125 € por cada vídeo de 100 €). Aparte, **«Comprometido»**: perfiles aceptados y vídeos en revisión, aún sin aprobar; nunca puede pasar de lo que queda. Con los 750 € libres gastados, «quedan 0 €» y 100 %. |
+| Premios | Lo que se reparte: **50 €** (25 € / 15 € / 10 € por puesto). En su presupuesto ocupan **62,50 €** (con el servicio, como todo lo demás); la barra lo aclara: «62,50 € de bolsa de premios (50 € en premios para los creadores)». |
+| Cada propuesta, contraoferta, rango, precio acordado, coste de cada vídeo, máximo por vídeo | **125 €** (100 € ÷ 0,80), lo mismo que se descuenta al aprobar. Hasta el 05/12/2026 se enseñaba 100 € + 20 % = 120 € y se descontaban 125 € (el «+4,17 %» de la auditoría de Joan). El CPM no lo ve (§10, 13/11/2026). |
 | «Quedarán X libres» al aprobar un vídeo, avisos «quedan X en la bolsa» | La misma cifra que la barra |
 | Saldo y facturas | El ingreso, tal como lo pagó (1.000 €). Su saldo y cada cargo, con el servicio dentro: cada vídeo de 100 € se ve a 125 € (100 ÷ 0,80), para que el saldo cuadre con lo pagado. |
-| Informe y CSV de la campaña | Precios a 120 €; premios en euros reales |
+| Informe y CSV de la campaña | Precios a 125 €: «Inversión» del informe = lo cargado en Saldo y facturas; premios, lo que se reparte |
 | Comisiones / % de servicio | **Nunca** (ni en pantallas, ni en avisos, ni en correos) |
 
 Lo que escribe (presupuesto, máximo por vídeo, contraoferta, ampliación) lo escribe como lo ve; al guardarse se pasa a
-neto: el presupuesto × (1 − s); los precios ÷ (1 + s).
+neto: el presupuesto y los precios × (1 − s).
 
 ### Creador
 
@@ -113,9 +113,10 @@ El creador no ve el presupuesto de la campaña en euros: solo el % completado, s
 
 ## 7. Consecuencias conocidas (aceptadas)
 
-- El precio que ve el artista (+20 %) y el reparto del total (20 % del total) son reglas distintas: una propuesta de
-  100 € se ve a **120 €**, pero baja el «quedan» de la barra en unos **127 €** (950 € ÷ 7,5 vídeos que caben) y se
-  carga en Saldo y facturas a **125 €**. La barra y «quedan» mandan: nunca dejan aceptar lo que no cabe.
+- Desde el 05/12/2026 precio, barra y saldo usan la misma regla (÷ (1 − s)): una propuesta de 100 € se ve a **125 €**,
+  baja «quedan» **125 €** al aprobarla y se carga en Saldo y facturas a **125 €**. Antes se veía a 120 €, la barra bajaba
+  unos 127 € y el saldo 125 € (auditoría de Joan: «+4,17 %» y «Quedan 485,13 €» en NOSVAMOSDEAQUÍ).
+- El admin ve cada cifra etiquetada: «total del artista» (con su % de servicio) o «neto para influencers».
 - Algunos mensajes de error que vienen de la base de datos (p. ej. «quedan X libres» al aceptar o aprobar si ya no
   cabe) dan la cifra interna (lo libre para vídeos), no la de la barra.
 

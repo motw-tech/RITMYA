@@ -38,9 +38,9 @@ export interface PrizeReserve {
 export function estimateCampaign(budgetEur: number, servicePct: number, avgPriceEur: number, referenceCpmEur: number, prizes?: PrizeReserve): CampaignEstimate {
   const { fee_cents, net_cents } = serviceFee(Math.round(budgetEur * 100), servicePct);
   const balanceEur = net_cents / 100;
-  // Como lo ve el artista (12/11/2026, docs/precios-y-comisiones.md): el presupuesto total y el precio por vídeo con el
-  // % de servicio encima (el creador pide 100 € → el artista ve 120 €). Lo que de verdad cabe: el total menos el
-  // servicio (% del total) y los premios (% del total), en precios del creador.
+  // Como lo ve el artista (docs/precios-y-comisiones.md): el presupuesto total y el precio por vídeo con el % de servicio
+  // dentro, «el % del total» (el creador pide 100 € → el artista ve 125 € con un 20 %; desde el 05/12/2026). Lo que de
+  // verdad cabe: el total menos el servicio (% del total) y los premios (% del total), en precios del creador.
   const pct = Math.min(Math.max(servicePct, 0), 90);
   const gross = Math.round(budgetEur * 100);
   // Premios: el % del total, como mucho el tope (150 €); con el tope, cada puesto en la misma proporción.
@@ -48,7 +48,7 @@ export function estimateCampaign(budgetEur: number, servicePct: number, avgPrice
   const cap = prizes?.maxEur && prizes.maxEur > 0 ? Math.round(prizes.maxEur * 100) : Infinity;
   const reserved = Math.min(uncapped, cap);
   const scale = uncapped > 0 ? reserved / uncapped : 1;
-  const creatorPriceEur = avgPriceEur * 100 / (100 + pct);
+  const creatorPriceEur = avgPriceEur * (100 - pct) / 100;
   const forVideos = Math.max(0, net_cents - reserved);
   const creatorPrice = Math.round(creatorPriceEur * 100);
   const videos = creatorPrice > 0 ? Math.max(0, Math.floor(forVideos / creatorPrice)) : 0;

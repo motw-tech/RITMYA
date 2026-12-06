@@ -93,7 +93,7 @@ export default async function AdminOrganizations({ searchParams }: { searchParam
         <div className="overflow-x-auto rounded-[var(--radius-card)] border border-border bg-surface">
           <table className="w-full text-sm">
             <thead className="bg-background text-left text-xs uppercase tracking-wide text-muted">
-              <tr><th className="px-4 py-2">Organización</th><th className="px-4 py-2">Tipo</th><th className="px-4 py-2">Estado</th><th className="px-4 py-2 text-right">Saldo</th><th className="px-4 py-2 text-right">Equipo</th><th className="px-4 py-2 text-right">Campañas</th><th className="px-4 py-2">Contacto</th><th className="px-4 py-2">Alta</th></tr>
+              <tr><th className="px-4 py-2">Organización</th><th className="px-4 py-2">Tipo</th><th className="px-4 py-2">Estado</th><th className="px-4 py-2 text-right">Saldo (neto para influencers)</th><th className="px-4 py-2 text-right">Equipo</th><th className="px-4 py-2 text-right">Campañas</th><th className="px-4 py-2">Contacto</th><th className="px-4 py-2">Alta</th></tr>
             </thead>
             <tbody className="divide-y divide-border">
               {orgs.map((o) => {

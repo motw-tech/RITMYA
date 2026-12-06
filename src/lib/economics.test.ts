@@ -128,14 +128,15 @@ describe("premios sobre el total (10/11/2026)", () => {
     expect(e.prizeReservedEur).toBe(50);
     expect(e.prizesEur).toEqual([25, 15, 10]);
   });
-  it("el ejemplo de la web: 1.500 € y 80 € por vídeo (lo que ve el artista) → 16 vídeos (12/11/2026)", async () => {
+  it("el ejemplo de la web: 1.500 € y 80 € por vídeo (lo que ve el artista) → 17 vídeos", async () => {
     const { estimateCampaign } = await import("./site-economics");
     const e = estimateCampaign(1500, 20, 80, 1, { poolPct: 5, split: [2.5, 1.5, 1] });
     expect(e.feeEur).toBe(300);
     expect(e.prizeReservedEur).toBe(75);
-    // Libre para vídeos: 1.500 − 300 − 75 = 1.125 €; 80 € del artista son 66,67 € del creador → 16 vídeos.
-    expect(e.videos).toBe(16);
-    expect(Math.round(e.views / 1000)).toBe(1067);
+    // Libre para vídeos: 1.500 − 300 − 75 = 1.125 €; 80 € del artista son 64 € del creador (80 × 0,80, lo mismo que se
+    // le descontaría; antes 80 ÷ 1,20 = 66,67 €) → 17 vídeos.
+    expect(e.videos).toBe(17);
+    expect(Math.round(e.views / 1000)).toBe(1088);
   });
 });
 
@@ -145,20 +146,36 @@ describe("Precios y comisiones del 12/11/2026 (docs/precios-y-comisiones.md)", (
     expect(fromOrgGross(100_000, 20)).toBe(80_000);
     expect(toOrgGross(80_000, 20)).toBe(100_000);
   });
-  it("precio: el creador propone 100 € → el artista ve 120 € y al creador le llegan 90 €", async () => {
-    const { creatorNetCents, toOrgPrice, fromOrgPrice } = await import("@/lib/economics");
-    expect(toOrgPrice(10_000, 20)).toBe(12_000);
-    expect(fromOrgPrice(12_000, 20)).toBe(10_000);
+  it("precio: el creador propone 100 € → el artista ve 125 €, lo mismo que se le descuenta, y al creador le llegan 90 €", async () => {
+    const { creatorNetCents, toOrgPrice, fromOrgPrice, orgTxShownCents } = await import("@/lib/economics");
+    expect(toOrgPrice(10_000, 20)).toBe(12_500);
+    expect(fromOrgPrice(12_500, 20)).toBe(10_000);
     expect(creatorNetCents(10_000, 0, 10)).toBe(9_000);
-    expect(toOrgPrice(29_500, 20)).toBe(35_400);
+    // Auditoría de Joan (05/12/2026): Biglucasn pidió 50 €; el artista veía 60 € y se le descontaban 62,50 €.
+    expect(toOrgPrice(5_000, 20)).toBe(6_250);
+    expect(orgTxShownCents({ kind: "charge", amount_cents: -5_000 }, null, 20)).toBe(-toOrgPrice(5_000, 20));
+    // Con cualquier %, el precio que ve y el cargo de su saldo son la misma cifra.
+    for (const pct of [0, 10, 15, 20, 25]) for (const net of [100, 2_400, 5_000, 12_000, 33_333]) expect(toOrgPrice(net, pct)).toBe(orgTxShownCents({ kind: "charge", amount_cents: net }, null, pct));
   });
-  it("barra: 1.000 € → empieza al 5 % (50 € de premios), quedan 950 €; con los 750 € libres usados, 100 %", async () => {
+  it("barra: 1.000 € → la bolsa de premios ocupa 62,50 € (50 € para los creadores), quedan 937,50 €; con los 750 € libres usados, 100 %", async () => {
     const { campaignBar } = await import("@/lib/economics");
-    expect(campaignBar(80_000, 5_000, 0, 20)).toEqual({ total: 100_000, prizes: 5_000, used: 5_000, left: 95_000, pct: 5, prizesPct: 5 });
-    expect(campaignBar(80_000, 5_000, 75_000, 20)).toMatchObject({ used: 100_000, left: 0, pct: 100 });
-    // Cualquier importe: 2.500 € → 125 € de premios, quedan 2.375 €.
-    expect(campaignBar(200_000, 12_500, 0, 20)).toMatchObject({ total: 250_000, prizes: 12_500, left: 237_500, pct: 5 });
+    expect(campaignBar(80_000, 5_000, 0, 20)).toEqual({ total: 100_000, prizes: 6_250, prizesNet: 5_000, spent: 0, committed: 0, left: 93_750, free: 93_750, used: 6_250, pct: 6, prizesPct: 6 });
+    expect(campaignBar(80_000, 5_000, 75_000, 20)).toMatchObject({ used: 100_000, left: 0, free: 0, pct: 100 });
+    // Cualquier importe: 2.500 € → 125 € de premios (156,25 € del presupuesto), quedan 2.343,75 €.
+    expect(campaignBar(200_000, 12_500, 0, 20)).toMatchObject({ total: 250_000, prizes: 15_625, prizesNet: 12_500, left: 234_375 });
     expect(campaignBar(null, 0, 0, 20)).toBeNull();
+  });
+  it("barra de NOSVAMOSDEAQUÍ (auditoría de Joan): quedan 478,75 €, no 485,13 €; «Quedan» solo baja al aprobar", async () => {
+    const { campaignBar } = await import("@/lib/economics");
+    // 1.000 € al 20 %: 800 € netos, 50 € de premios, 233,67 € gastados (5 vídeos) y 133,33 € comprometidos (3 aceptados).
+    const all = campaignBar(80_000, 5_000, 23_367 + 13_333, 20);
+    expect(all?.left).toBe(47_875);
+    const split = campaignBar(80_000, 5_000, 23_367 + 13_333, 20, 13_333);
+    expect(split).toMatchObject({ total: 100_000, prizes: 6_250, spent: 29_209, left: 64_541, committed: 16_666, free: 47_875 });
+    // Total = premios + gastado + comprometido + libre, al céntimo.
+    expect(split!.prizes + split!.spent + split!.committed + split!.free).toBe(split!.total);
+    // Lo comprometido nunca pasa de lo que queda.
+    expect(campaignBar(80_000, 5_000, 90_000, 20, 90_000)).toMatchObject({ left: 93_750, free: 0, committed: 93_750 });
   });
   it("las propuestas anteriores conservan lo pactado: sobreprecio del 10 % y sin comisión", async () => {
     const { creatorNetCents } = await import("@/lib/economics");
