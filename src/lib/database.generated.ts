@@ -4759,11 +4759,7 @@ export type Database = {
         Returns: Json
       }
       shift_pause_clocks: {
-        Args: {
-          p_campaigns: string[]
-          p_from: string
-          p_until?: string
-        }
+        Args: { p_campaigns: string[]; p_from: string; p_until?: string }
         Returns: undefined
       }
       storage_cleanup_candidates: {
