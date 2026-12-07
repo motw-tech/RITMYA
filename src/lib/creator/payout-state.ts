@@ -5,6 +5,7 @@ import { isRevolutIban } from "@/lib/creator/fiscal";
 import { invoiceFree, type FiscalInput } from "@/lib/creator/validation";
 import { formatMoney } from "@/lib/pricing";
 import { reportError } from "@/lib/db";
+import { payoutHeldText } from "@/lib/publication";
 import type { Payout } from "@/lib/database.types";
 
 /**
@@ -25,9 +26,13 @@ export async function getPayoutState<P extends Pick<Payout, "status">>(userId: s
   }
   const waitDays = com.payout_wait_days;
   const feePct = com.early_payout_pct;
-  const quoteRaw = (q ?? {}) as { matured_cents?: number; young_cents?: number; next_matures_at?: string | null };
+  // matured y young ya vienen sin lo retenido (vídeos borrados, archivados o de otra cuenta: earning_on_hold), como el
+  // cobro (M3): el botón y «Recibirás X» no cuentan ese dinero. held_cents es lo retenido, para explicarlo.
+  const quoteRaw = (q ?? {}) as { matured_cents?: number; young_cents?: number; held_cents?: number; next_matures_at?: string | null };
   const matured = Number(quoteRaw.matured_cents ?? 0);
   const young = Number(quoteRaw.young_cents ?? 0);
+  const held = Math.max(0, Number(quoteRaw.held_cents ?? 0));
+  const heldCampaigns = held > 0 ? await heldCampaignNames(userId) : [];
   const earlyFee = Math.round((young * feePct) / 100);
   const fiscal = (fiscalRaw ?? null) as Partial<FiscalInput> | null;
   const hasFiscal = !!fiscal?.tax_id && !!fiscal?.iban;
@@ -49,5 +54,25 @@ export async function getPayoutState<P extends Pick<Payout, "status">>(userId: s
   return {
     panel, com, waitDays, feePct, matured, young, earlyFee, fiscal, hasFiscal, revolut, bankFee, bankFeeCents, maturedNet, earlyNet, noInvoice, openPayout,
     minCents, minText, earlyMinCents, earlyMinText, canRequest, canEarly, earlyReason, reason, nextMaturesAt: quoteRaw.next_matures_at ?? null,
+    held, heldCampaigns, heldText: held > 0 ? heldNoticeText(held, heldCampaigns) : null,
   };
+}
+
+/** Campañas cuyo dinero se queda fuera del cobro (payout_held_campaigns). Es un detalle: si falla, sin nombres. */
+async function heldCampaignNames(userId: string): Promise<string[]> {
+  const { data, error } = await createAdminClient().rpc("payout_held_campaigns", { p_creator: userId });
+  if (error) {
+    reportError("payout_held_campaigns", error, { userId });
+    return [];
+  }
+  return ((data ?? []) as string[]).filter(Boolean);
+}
+
+/**
+ * Aviso de Mi cartera con dinero retenido (L-UI1, AD3c): se ve siempre, también con un cobro ya pedido (el mensaje del
+ * botón desaparecía al recargar la página). Con las campañas, el texto de Joan (payoutHeldText).
+ */
+export function heldNoticeText(heldCents: number, campaigns: string[]): string {
+  const head = `${formatMoney(heldCents)} retenidos: no entran en tus cobros.`;
+  return campaigns.length ? `${head} ${payoutHeldText(campaigns)}` : `${head} Son de vídeos que ya no encontramos publicados en tu cuenta: vuelve a publicarlos o escríbenos desde Ayuda.`;
 }

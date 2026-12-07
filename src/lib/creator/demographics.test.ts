@@ -73,4 +73,9 @@ describe("ageCheck y ageApplyError (C3)", () => {
     expect(ageApplyError("2015-01-01")).toMatch(/18 años/);
     expect(ageApplyError(null)).toMatch(/fecha de nacimiento/i);
   });
+  it("también para los eventos (C3c)", () => {
+    expect(ageApplyError("2015-01-01", new Date(), "eventos")).toBe("Tienes que tener 18 años o más para apuntarte a eventos.");
+    expect(ageApplyError(null, new Date(), "eventos")).toMatch(/fecha de nacimiento/i);
+    expect(ageApplyError("1990-05-05", new Date(), "eventos")).toBeNull();
+  });
 });

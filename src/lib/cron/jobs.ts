@@ -11,7 +11,8 @@ import { alertCronProblems } from "@/lib/cron/status";
 import { reportError } from "@/lib/db";
 import { fetchAll, inChunks } from "@/lib/paginate";
 import { todayMadrid } from "@/lib/creator/rules";
-import { autoApproveDueVideos, drainCronNotices, expireDeadlines, finishDueCampaigns, warnExpiringCounters } from "@/lib/campaign-flow";
+import { autoApproveDueVideos, drainCronNotices, expireDeadlines, finishDueCampaigns } from "@/lib/campaign-flow";
+import { warnExpiringCounters } from "@/lib/cron/counter-warnings";
 import { closePastEvents } from "@/lib/event-flow";
 import { settlePrizes } from "@/lib/prize-settle";
 import { outreachJob } from "@/lib/outreach";
@@ -303,16 +304,18 @@ export const CRON_JOBS: Record<string, () => Promise<Record<string, unknown>>> =
    * 05/12/2026): caducan las contraofertas sin respuesta, salen los creadores fuera de plazo (liberando su reserva) y
    * se aprueban solos los vídeos sin revisar. Los avisos de esos cambios quedan en una cola en la misma transacción y
    * se envían con hora límite (drainCronNotices): si la función se corta, lo que falta sale en la siguiente pasada.
-   * Después, el aviso de «te queda 1 h» de las contraofertas y los avisos de plazos (cada uno una sola vez).
+   * El aviso de que se acaba el plazo de una contraoferta (counter_warn_hours antes) va justo después de los plazos
+   * vencidos y antes de la aprobación automática, que puede gastar el tiempo de la pasada (L-P2). Al final, los avisos
+   * de plazos (cada uno una sola vez).
    */
   plazos: async () => {
     const deadline = Date.now() + 240_000;
     return runParts([
       ["campañas terminadas", async () => ({ ...(await finishDueCampaigns()) })],
       ["plazos vencidos", async () => ({ ...(await expireDeadlines()) })],
+      ["contraofertas por caducar", async () => ({ ...(await warnExpiringCounters({ deadline, hours: (await getCampaignFlow()).counter_warn_hours })) })],
       ["aprobación automática", async () => ({ ...(await autoApproveDueVideos({ deadline })) })],
       ["cola de avisos", async () => ({ ...(await drainCronNotices({ deadline })) })],
-      ["contraofertas por caducar", async () => ({ ...(await warnExpiringCounters({ deadline })) })],
       ["avisos de plazos", async () => ({ ...(await deadlineNotices({ deadline })) })],
     ]);
   },

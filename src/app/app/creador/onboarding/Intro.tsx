@@ -60,7 +60,7 @@ export function Intro({ onDone, videoUrl, median, handle, feePct = 10 }: { onDon
     {
       icon: "check",
       title: "Publica y cobra",
-      text: `Publicas el vídeo y pegas el enlace. Cobras un precio fijo por cada vídeo aprobado, haga las views que haga${exampleCents ? `: si pides ${formatEur(exampleCents)} por un baile, te llegan ${formatMoney(creatorGetsCents(exampleCents, feePct))}` : ""}. Y si tu vídeo rinde mucho, entras en la bolsa de premios.`,
+      text: `Publicas el vídeo y pegas el enlace. Cobras el precio que acordaste por cada vídeo aprobado${exampleCents ? `: si pides ${formatEur(exampleCents)} por un baile, te llegan ${formatMoney(creatorGetsCents(exampleCents, feePct))}` : ""}. Y si tu vídeo rinde mucho, entras en la bolsa de premios.`,
     },
   ];
   const s = slides[i];

@@ -71,10 +71,10 @@ export function ageCheck(birth: string | null | undefined, now = new Date()): "o
 }
 
 /** Texto para el creador cuando la edad no le deja apuntarse a una campaña (null si puede). */
-export function ageApplyError(birth: string | null | undefined, now = new Date()): string | null {
+export function ageApplyError(birth: string | null | undefined, now = new Date(), what: "campañas" | "eventos" = "campañas"): string | null {
   const a = ageCheck(birth, now);
   if (a === "missing") return "Antes de apuntarte, añade tu fecha de nacimiento en Cuenta: solo pueden participar mayores de 18 años.";
-  if (a === "minor") return "Tienes que tener 18 años o más para apuntarte a campañas.";
+  if (a === "minor") return `Tienes que tener 18 años o más para apuntarte a ${what}.`;
   return null;
 }
 

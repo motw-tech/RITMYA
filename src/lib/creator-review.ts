@@ -31,7 +31,7 @@ export async function approvalChecklist(creatorId: string): Promise<ChecklistIte
     { label: "Tiene nombre visible", ok: !!c?.display_name?.trim() },
     { label: "Tiene precio por vídeo", ok: (c?.price_cents ?? 0) > 0 },
     { label: "Tiene una cuenta principal con cifras", ok: !!main },
-    { label: "Su cuenta está vinculada (código en la bio) o verificada", ok: (accounts ?? []).some((a) => a.link_status === "linked" || (a.verified && a.link_status !== "unlinked")) },
+    { label: "Su cuenta está vinculada o verificada", ok: (accounts ?? []).some((a) => a.link_status === "linked" || (a.verified && a.link_status !== "unlinked")) },
     { label: minimumCheckLabel(minimum), ok: minimum.status === "ok", key: "minimum" },
     { label: age === "ok" ? "Tiene 18 años o más" : age === "missing" ? "Tiene 18 años o más: falta su fecha de nacimiento (añádela en «Perfil»)" : "Tiene 18 años o más: según su fecha de nacimiento es menor", ok: age === "ok", key: "age" },
   ];

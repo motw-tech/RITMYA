@@ -59,7 +59,7 @@ export default async function CasosPage() {
         </div>
       </Section>
 
-      <CtaBand title="Tu campaña puede ser" accent="la siguiente." primary={{ href: "/contacto", label: "Lanzar una campaña" }} />
+      <CtaBand title="Tu campaña puede ser" accent="la siguiente." primary={{ href: "/contacto", label: "Lanzar mi campaña" }} />
     </>
   );
 }
