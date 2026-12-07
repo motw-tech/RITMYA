@@ -120,6 +120,7 @@ const LABELS: [RegExp, string][] = [
   [/^campaign\./, "Campaña"],
   [/^application\./, "Propuesta de creador"],
   [/^video\.views_manual$/, "Views anotadas a mano"],
+  [/^video\.author_mismatch_cleared$/, "Quitada la marca de «otra cuenta»"],
   [/^video\./, "Vídeo de campaña"],
   [/^config\.recompute_/, "Recálculo de precios sugeridos"],
   [/^config\./, "Configuración cambiada"],
