@@ -115,10 +115,20 @@ export function toStanding(r: Record<string, unknown>): StandingRow {
   };
 }
 
-/** «2,4× su media» (una cifra decimal; dos si hace falta, como 1,15×). */
+/**
+ * «1,65× su media», siempre con dos decimales (A6b de la auditoría de Joan: 27.500 / 16.660 = 1,65×; con una cifra se
+ * leía 1,7× o, con el mínimo, 1,1× aunque el vídeo hiciera 1,14×).
+ */
 export function ratioText(ratio: number): string {
-  const two = Math.round(ratio * 100) % 10 !== 0;
-  return `${new Intl.NumberFormat("es-ES", { maximumFractionDigits: two ? 2 : 1, minimumFractionDigits: 1 }).format(ratio)}×`;
+  return `${new Intl.NumberFormat("es-ES", { maximumFractionDigits: 2, minimumFractionDigits: 2 }).format(ratio)}×`;
+}
+
+/**
+ * La medida de los premios en una frase: «a los 3 días del cierre» (prize_settle_days). Es la misma en el tablero, el
+ * informe y el reparto (A6c de la auditoría de Joan: había «al cerrar», «a 7 días» y las de ahora).
+ */
+export function prizeCloseText(settleDays = DEFAULT_PRIZE_SETTLE_DAYS): string {
+  return settleDays === 1 ? "a 1 día del cierre" : `a los ${settleDays} días del cierre`;
 }
 
 /** Por qué todavía no se han repartido los premios (campaign_prizes_wait), con los días de Parámetros. */

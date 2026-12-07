@@ -126,6 +126,29 @@ export async function recordManualViews(actorId: string, input: { video_id: stri
 }
 
 /**
+ * «No es otra cuenta» (revisión final, A7): el admin quita la marca author_mismatch_at de un vídeo cuando la lectura
+ * de la publicación se equivocó de autor. Su dinero deja de estar retenido (earning_on_hold). Con el motivo en
+ * Actividad (video.author_mismatch_cleared).
+ */
+export async function clearAuthorMismatch(actorId: string, input: { video_id: string; note: string }): Promise<{ ok: boolean; error?: string; info?: string }> {
+  const p = z.object({ video_id: z.string().uuid(), note: z.string().trim().min(3).max(500) }).safeParse(input);
+  if (!p.success) return { ok: false, error: "Escribe por qué no es de otra cuenta (mínimo 3 caracteres)." };
+  const { data, error } = await createAdminClient()
+    .from("campaign_videos")
+    .update({ author_mismatch_at: null })
+    .eq("id", p.data.video_id)
+    .not("author_mismatch_at", "is", null)
+    .select("campaign_id, creator_id")
+    .maybeSingle();
+  if (error) return { ok: false, error: dbErrorMessage(error) };
+  if (!data) return { ok: false, error: "Este vídeo no está marcado como de otra cuenta." };
+  await audit(actorId, "video.author_mismatch_cleared", "campaign_video", p.data.video_id, { note: p.data.note, campaign_id: data.campaign_id, creator_id: data.creator_id });
+  revalidatePath(`/app/admin/campanas/${data.campaign_id}`);
+  revalidatePath("/app/creador", "layout");
+  return { ok: true, info: "Quitada la marca de «otra cuenta»: su dinero deja de estar retenido." };
+}
+
+/**
  * Restaurar una publicación marcada como retirada por error (p. ej. un fallo puntual de la red al medir): vuelve a
  * verificada y, si el bonus se anuló por la retirada y su día no ha pasado, se reabre (verify_publication del admin
  * sobre un vídeo 'removed'; queda en Actividad con el motivo).

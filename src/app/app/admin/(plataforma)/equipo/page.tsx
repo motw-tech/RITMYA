@@ -4,15 +4,14 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { must } from "@/lib/must";
 import { authEmails } from "@/lib/admin-data";
 import { ADMIN_PERMISSIONS, hasPermission } from "@/lib/admin-permissions";
-import { dualApprovalThresholdCents } from "@/lib/money-ops";
-import { DualApprovalForm, PermissionsForm, RevokeAdminForm } from "./TeamForms";
+import { PermissionsForm, RevokeAdminForm } from "./TeamForms";
 
-/** Admins y permisos por capacidad, y doble aprobación de pagos (#264). */
+/** Admins y permisos por capacidad (#264). Sin doble aprobación (AD9): cada operación la hace un admin y queda en Actividad. */
 export default async function AdminTeamPage() {
   const s = await requireRole("admin");
   const canManage = hasPermission(s.profile, "admins.manage");
   const admin = createAdminClient();
-  const [admins, threshold] = await Promise.all([admin.from("profiles").select("id, full_name, status, admin_permissions").eq("role", "admin").order("full_name").then((r) => must(r, "admins") ?? []), dualApprovalThresholdCents()]);
+  const admins = (await admin.from("profiles").select("id, full_name, status, admin_permissions").eq("role", "admin").order("full_name").then((r) => must(r, "admins"))) ?? [];
   const emails = await authEmails(admins.map((a) => a.id));
   return (
     <>
@@ -29,9 +28,8 @@ export default async function AdminTeamPage() {
           ))}
         </div>
         <div className="min-w-0 space-y-4">
-          <Card title="Doble aprobación">
-            <p className="mb-3 text-sm text-muted">Por encima de este importe, marcar un cobro como pagado, añadir o quitar dinero a un creador o registrar un movimiento de una organización queda pendiente hasta que lo apruebe otra persona del equipo (Bandeja → Aprobaciones de dinero). Vacío = desactivada. Para activarla hacen falta al menos dos admins con «Pagar cobros» y dos con «Mover dinero»; desactivarla o subir el importe lo tiene que aprobar otra persona con «Gestionar admins». Con ella activa, quitar a otra persona «Gestionar admins», «Pagar cobros» o «Mover dinero» también lo tiene que aprobar alguien más; darte permisos a ti mismo, siempre.</p>
-            <DualApprovalForm current={threshold != null ? threshold / 100 : null} disabled={!canManage} />
+          <Card title="Registro">
+            <p className="text-sm text-muted">Cada cobro pagado, ajuste, devolución o movimiento lo hace una sola persona y queda en Actividad con quién y cuándo. Darte permisos a ti mismo lo tiene que aprobar otra persona con «Gestionar admins».</p>
           </Card>
           <Card title="Qué permite cada permiso">
             <ul className="space-y-2 text-xs">

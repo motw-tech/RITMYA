@@ -15,7 +15,7 @@ insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, ra
   ('48111111-1111-1111-1111-111111111111', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'q-c@test.local', '{"provider":"email"}', '{"full_name":"Creadora Q"}', now(), now()),
   ('48333333-3333-3333-3333-333333333333', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'q-org@test.local', '{"provider":"email","role":"artist"}', '{"full_name":"Sello Q"}', now(), now());
 update public.profiles set role = 'artist' where id = '48333333-3333-3333-3333-333333333333';
-update public.creators set review_status = 'approved' where user_id = '48111111-1111-1111-1111-111111111111';
+update public.creators set birth_date = coalesce(birth_date, '1990-01-01'), review_status = 'approved' where user_id = '48111111-1111-1111-1111-111111111111';
 insert into public.creator_accounts (creator_id, platform, handle, link_status, linked_at) values
   ('48111111-1111-1111-1111-111111111111', 'tiktok', 'creadora.q', 'linked', now());
 -- Organización sin ningún ingreso: saldo 0.

@@ -573,6 +573,7 @@ export type Database = {
       campaign_videos: {
         Row: {
           application_id: string | null
+          author_mismatch_at: string | null
           bonus_cents: number | null
           bonus_earning_id: string | null
           bonus_evaluated_at: string | null
@@ -625,10 +626,12 @@ export type Database = {
           views: number | null
           views_30d: number | null
           views_7d: number | null
+          views_manual_at: string | null
           views_measured_at: string | null
         }
         Insert: {
           application_id?: string | null
+          author_mismatch_at?: string | null
           bonus_cents?: number | null
           bonus_earning_id?: string | null
           bonus_evaluated_at?: string | null
@@ -681,10 +684,12 @@ export type Database = {
           views?: number | null
           views_30d?: number | null
           views_7d?: number | null
+          views_manual_at?: string | null
           views_measured_at?: string | null
         }
         Update: {
           application_id?: string | null
+          author_mismatch_at?: string | null
           bonus_cents?: number | null
           bonus_earning_id?: string | null
           bonus_evaluated_at?: string | null
@@ -737,6 +742,7 @@ export type Database = {
           views?: number | null
           views_30d?: number | null
           views_7d?: number | null
+          views_manual_at?: string | null
           views_measured_at?: string | null
         }
         Relationships: [
@@ -1168,6 +1174,7 @@ export type Database = {
           link_requested_at: string | null
           link_status: string
           linked_at: string | null
+          manual_read_at: string | null
           mean_views_30d: number | null
           measured_at: string | null
           median_views_30d: number | null
@@ -1190,6 +1197,7 @@ export type Database = {
           link_requested_at?: string | null
           link_status?: string
           linked_at?: string | null
+          manual_read_at?: string | null
           mean_views_30d?: number | null
           measured_at?: string | null
           median_views_30d?: number | null
@@ -1212,6 +1220,7 @@ export type Database = {
           link_requested_at?: string | null
           link_status?: string
           linked_at?: string | null
+          manual_read_at?: string | null
           mean_views_30d?: number | null
           measured_at?: string | null
           median_views_30d?: number | null
@@ -2468,7 +2477,7 @@ export type Database = {
           created_by: string | null
           credit_limit_cents: number
           fiscal_address: string | null
-          fiscal_due_at: string
+          fiscal_due_at: string | null
           fiscal_id: string | null
           fiscal_name: string | null
           id: string
@@ -2499,7 +2508,7 @@ export type Database = {
           created_by?: string | null
           credit_limit_cents?: number
           fiscal_address?: string | null
-          fiscal_due_at?: string
+          fiscal_due_at?: string | null
           fiscal_id?: string | null
           fiscal_name?: string | null
           id?: string
@@ -2530,7 +2539,7 @@ export type Database = {
           created_by?: string | null
           credit_limit_cents?: number
           fiscal_address?: string | null
-          fiscal_due_at?: string
+          fiscal_due_at?: string | null
           fiscal_id?: string | null
           fiscal_name?: string | null
           id?: string
@@ -3749,6 +3758,15 @@ export type Database = {
         Args: { p_actor: string; p_budget?: number; p_campaign: string }
         Returns: Json
       }
+      application_band_for: {
+        Args: {
+          p_campaign: string
+          p_creator: string
+          p_format: string
+          p_platform: Database["public"]["Enums"]["platform"]
+        }
+        Returns: Record<string, unknown>
+      }
       application_overdue: {
         Args: {
           a: Database["public"]["Tables"]["campaign_applications"]["Row"]
@@ -4741,7 +4759,7 @@ export type Database = {
         Returns: Json
       }
       shift_pause_clocks: {
-        Args: { p_campaigns: string[]; p_paused_at: string }
+        Args: { p_campaigns: string[]; p_from: string; p_until?: string }
         Returns: undefined
       }
       storage_cleanup_candidates: {

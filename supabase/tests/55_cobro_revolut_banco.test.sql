@@ -8,7 +8,7 @@ select plan(12);
 
 insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, raw_user_meta_data, created_at, updated_at) values
   ('55111111-1111-1111-1111-111111111111', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'rv-c@test.local', '{"provider":"email"}', '{"full_name":"Creadora Revolut"}', now(), now());
-update public.creators set review_status = 'approved',
+update public.creators set birth_date = coalesce(birth_date, '1990-01-01'), review_status = 'approved',
   fiscal = '{"kind":"autonomo","fiscal_name":"Creadora R","tax_id":"X1234567L","address":"Calle 1","city":"Madrid","postal_code":"28001","country":"ES","iban":"LT12 3250 0123 4567 8901"}'
   where user_id = '55111111-1111-1111-1111-111111111111';
 

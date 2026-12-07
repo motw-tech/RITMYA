@@ -23,7 +23,7 @@ insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, ra
   ('52111111-1111-1111-1111-111111111111', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'fmt-c1@test.local', '{"provider":"email"}', '{"full_name":"Uno Formato"}', now(), now()),
   ('52222222-2222-2222-2222-222222222222', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'fmt-c2@test.local', '{"provider":"email"}', '{"full_name":"Dos Formato"}', now(), now()),
   ('52333333-3333-3333-3333-333333333333', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'fmt-c3@test.local', '{"provider":"email"}', '{"full_name":"Tres Formato"}', now(), now());
-update public.creators set review_status = 'approved'
+update public.creators set birth_date = coalesce(birth_date, '1990-01-01'), review_status = 'approved'
  where user_id in ('52111111-1111-1111-1111-111111111111', '52222222-2222-2222-2222-222222222222', '52333333-3333-3333-3333-333333333333');
 insert into public.creator_accounts (creator_id, platform, handle, median_views_30d, verified, link_status, linked_at) values
   ('52111111-1111-1111-1111-111111111111', 'tiktok', 'fmtuno', 20000, true, 'linked', now()),

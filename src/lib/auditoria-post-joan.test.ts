@@ -19,7 +19,8 @@ describe("auditoría post-Joan", () => {
   it("S1: el presupuesto neto no viaja al navegador (se deduciría el % de servicio)", () => {
     const page = read("app/app/artista/campanas/[id]/page.tsx");
     expect(page).not.toMatch(/budgetNetCents/);
-    expect(page).toMatch(/<ReduceBudget[^>]*budgetGrossCents=\{gn\(c\.budget_cents\)\}/);
+    // Desde A10c, «Bajar o mover» va dentro de «Ampliar presupuesto» (reduce={reduceOption}).
+    expect(page).toMatch(/reduceOption = [^\n]*budgetGrossCents: gn\(c\.budget_cents\)/);
     const action = body(read("app/app/artista/actions.ts"), "reduceBudgetOrg");
     expect(action).toMatch(/toOrgGross\(c\.budget_cents, pct\) !== p\.data\.expected_budget_gross_cents/);
     expect(action).toMatch(/reduceCampaignBudget\(actorOf\(g\), p\.data\.campaign_id, net, c\.budget_cents,/);

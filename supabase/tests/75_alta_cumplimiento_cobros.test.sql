@@ -24,11 +24,11 @@ insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, ra
 update public.creators set birth_date = ((now() at time zone 'Europe/Madrid')::date - interval '16 years')::date where user_id = '75111111-1111-1111-1111-111111111111';
 update public.creators set birth_date = '1999-05-20' where user_id = '75222222-2222-2222-2222-222222222222';
 
-select throws_like($$ update public.creators set review_status = 'approved' where user_id = '75111111-1111-1111-1111-111111111111' $$,
+select throws_like($$ update public.creators set birth_date = coalesce(birth_date, '1990-01-01'), review_status = 'approved' where user_id = '75111111-1111-1111-1111-111111111111' $$,
   '%menos de 18 años%', 'un menor no se aprueba (ni forzándolo)');
-select lives_ok($$ update public.creators set review_status = 'approved' where user_id = '75222222-2222-2222-2222-222222222222' $$, 'un mayor de edad sí');
-select lives_ok($$ update public.creators set review_status = 'approved' where user_id = '75333333-3333-3333-3333-333333333333' $$,
-  'sin fecha la base de datos no lo para: se la pide la aplicación (cuentas antiguas)');
+select lives_ok($$ update public.creators set birth_date = coalesce(birth_date, '1990-01-01'), review_status = 'approved' where user_id = '75222222-2222-2222-2222-222222222222' $$, 'un mayor de edad sí');
+select throws_like($$ update public.creators set review_status = 'approved' where user_id = '75333333-3333-3333-3333-333333333333' $$,
+  '%sin fecha de nacimiento%', 'sin fecha tampoco se aprueba (C3b: «no aprobar a nadie sin ella»)');
 select lives_ok($$ update public.creators set city = 'Madrid' where user_id = '75111111-1111-1111-1111-111111111111' $$,
   'a un menor sin aprobar se le pueden cambiar otros datos');
 
@@ -51,8 +51,8 @@ insert into public.organizations (id, name, service_pct) values
 update public.organizations set fiscal_name = 'Sello SL', fiscal_id = 'B12345678', fiscal_address = 'Calle Mayor 1, Madrid'
  where id in ('75bbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb2', '75bbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb3', '75bbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb4');
 
-select ok((select fiscal_due_at between now() + interval '6 days 23 hours' and now() + interval '7 days 1 hour'
-             from public.organizations where id = '75bbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb1'), 'una organización nueva tiene 7 días para sus datos fiscales');
+select ok((select fiscal_due_at is null from public.organizations where id = '75bbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb1'),
+  'una organización nueva sin campañas aún no tiene plazo para sus datos fiscales (A17a: cuenta desde que lanza)');
 select is(public.org_billing_status('75bbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb1') - 'fiscal_due_at',
   '{"fiscal": false, "paid": false, "contract": false, "can_publish": false, "fiscal_overdue": false}'::jsonb, 'sin datos fiscales ni pago: no publica');
 update public.organizations set fiscal_due_at = now() - interval '1 day' where id = '75bbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb1';

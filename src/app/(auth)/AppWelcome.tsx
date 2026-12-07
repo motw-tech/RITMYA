@@ -5,7 +5,7 @@ import type { AuthContent } from "@/lib/auth-providers";
 
 const COPY = {
   creator: {
-    tag: "Para creadores e influencers",
+    tag: "Para influencers",
     lead: "Ahora tú decides ",
     accent: "cuánto ganas por tus TikToks.",
     sub: "Pon tu precio, publica con canciones nuevas y cobra por cada vídeo verificado.",
@@ -16,7 +16,7 @@ const COPY = {
     lead: "Tu música merece moverse ",
     accent: "sin pagar de más.",
     sub: "Ahora tú decides a qué influencer pagas y cuánto le pagas a cada uno.",
-    switchText: "¿Eres creador o influencer?",
+    switchText: "¿Eres influencer?",
   },
 } as const;
 

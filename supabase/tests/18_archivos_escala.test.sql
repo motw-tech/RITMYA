@@ -23,7 +23,7 @@ insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, ra
   ('a1822222-2222-2222-2222-222222222222', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'escala-b@test.local', '{"provider":"email"}', '{"full_name":"Creador Escala"}', now(), now()),
   ('a1833333-3333-3333-3333-333333333333', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'escala-org@test.local', '{"provider":"email","role":"artist"}', '{"full_name":"Sello Escala"}', now(), now()),
   ('a1844444-4444-4444-4444-444444444444', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'escala-nueva@test.local', '{"provider":"email"}', '{"full_name":"Creadora Nueva"}', now(), now());
-update public.creators set review_status = 'approved', fiscal = '{"fiscal_name":"Creadora Escala","tax_id":"X1234567Z","iban":"ES9121000418450200051332"}'
+update public.creators set birth_date = coalesce(birth_date, '1990-01-01'), review_status = 'approved', fiscal = '{"fiscal_name":"Creadora Escala","tax_id":"X1234567Z","iban":"ES9121000418450200051332"}'
   where user_id in ('a1811111-1111-1111-1111-111111111111', 'a1822222-2222-2222-2222-222222222222');
 insert into public.creator_accounts (creator_id, platform, handle, median_views_30d, verified, link_status, linked_at) values
   ('a1811111-1111-1111-1111-111111111111', 'tiktok', 'creadoraescala', 10000, true, 'linked', now()),

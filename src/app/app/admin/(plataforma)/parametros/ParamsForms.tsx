@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useId, useState, useTransition } from "react";
 import type { Commissions } from "@/lib/config";
 import { formatEur, type PricingParams } from "@/lib/pricing";
+import { toOrgGross, toOrgPrice } from "@/lib/economics";
 import type { ActionState } from "@/lib/action-state";
 import type { RecomputePlan } from "@/lib/price-recompute";
 import { FormMsg } from "@/components/app/FormMsg";
@@ -94,6 +95,10 @@ export function CommissionsForm({ initial, version }: { initial: Commissions; ve
   const e = state.fieldErrors ?? {};
   const budget = 1000;
   const net = budget * (1 - (Number(v.artist_pct) || 0) / 100);
+  // Lo que ve el artista es neto ÷ (1 − %), «el % del total» (A14e: no × (1 + %), que con un 20 % daba 120 € y no 125 €).
+  const costCents = Math.round(10000 * (1 + (Number(v.creator_markup_pct) || 0) / 100));
+  const eur2 = (cents: number) => (cents / 100).toLocaleString("es-ES", { maximumFractionDigits: 2 });
+  const prizesNetCents = Math.round(1000 * (Number(v.prize_pool_pct) || 0));
   return (
     <div>
       <div className="grid gap-4 sm:grid-cols-2">
@@ -122,8 +127,8 @@ export function CommissionsForm({ initial, version }: { initial: Commissions; ve
         <NumberField v={v} k="referral_artist_months_3" label="…hasta el mes" help="12/11: 12." step="1" set={set} error={e.referral_artist_months_3} />
       </div>
       <p className="mt-4 rounded-lg bg-brand-soft/60 px-3 py-2 text-sm">
-        Ejemplo: en una campaña de <strong>1.000 €</strong> (con un servicio del {Number(v.artist_pct) || 0} %), {Math.round(1000 * (1 - (Number(v.artist_pct) || 0) / 100) - 10 * (Number(v.prize_pool_pct) || 0))} € pagan vídeos y {Math.round(10 * (Number(v.prize_pool_pct) || 0))} € son premios ({Math.round(10 * (Number(v.prize_first_pct) || 0))} €, {Math.round(10 * (Number(v.prize_second_pct) || 0))} € y {Math.round(10 * (Number(v.prize_third_pct) || 0))} €).
-        {" "}Un ingreso de <strong>1.000 €</strong> deja <strong>{Math.round(net)} €</strong> de saldo para campañas ({Math.round(budget - net)} € de servicio). Un creador que propone 100 € por vídeo le cuesta al presupuesto <strong>{Math.round(100 * (1 + (Number(v.creator_markup_pct) || 0) / 100))} €</strong>, el artista lo ve a <strong>{(Math.round(10000 * (1 + (Number(v.creator_markup_pct) || 0) / 100) * (1 + (Number(v.artist_pct) || 0) / 100)) / 100).toLocaleString("es-ES")} €</strong> y al creador le llegan <strong>{(Math.round(100 * (100 - (Number(v.creator_fee_pct) || 0)) / 100 * 100) / 100).toLocaleString("es-ES")} €</strong>. Si cobra 200 € antes de {Number(v.payout_wait_days) || 0} días recibe <strong>{Math.round(200 * (1 - (Number(v.early_payout_pct) || 0) / 100))} €</strong>; después, 200 € (el anticipado, solo desde {Number(v.early_payout_min_eur) || 0} €). A Revolut, gratis; a otro banco, {(Number(v.bank_transfer_fee_eur) || 0).toLocaleString("es-ES")} € menos por cobro.
+        Ejemplo: en una campaña de <strong>1.000 €</strong> (con un servicio del {Number(v.artist_pct) || 0} %), {Math.round(1000 * (1 - (Number(v.artist_pct) || 0) / 100) - 10 * (Number(v.prize_pool_pct) || 0))} € pagan vídeos y {Math.round(10 * (Number(v.prize_pool_pct) || 0))} € son premios para los creadores ({Math.round(10 * (Number(v.prize_first_pct) || 0))} €, {Math.round(10 * (Number(v.prize_second_pct) || 0))} € y {Math.round(10 * (Number(v.prize_third_pct) || 0))} €), que el artista ve como <strong>{eur2(toOrgGross(prizesNetCents, Number(v.artist_pct) || 0))} €</strong>.
+        {" "}Un ingreso de <strong>1.000 €</strong> deja <strong>{Math.round(net)} €</strong> de saldo para campañas ({Math.round(budget - net)} € de servicio). Un creador que propone 100 € por vídeo le cuesta al presupuesto <strong>{eur2(costCents)} €</strong> en neto, el artista lo ve a <strong>{eur2(toOrgPrice(costCents, Number(v.artist_pct) || 0))} €</strong> (neto ÷ (1 − {Number(v.artist_pct) || 0} %), lo mismo que se le descuenta) y al creador le llegan <strong>{(Math.round(100 * (100 - (Number(v.creator_fee_pct) || 0)) / 100 * 100) / 100).toLocaleString("es-ES")} €</strong>. Si cobra 200 € antes de {Number(v.payout_wait_days) || 0} días recibe <strong>{Math.round(200 * (1 - (Number(v.early_payout_pct) || 0) / 100))} €</strong>; después, 200 € (el anticipado, solo desde {Number(v.early_payout_min_eur) || 0} €). A Revolut, gratis; a otro banco, {(Number(v.bank_transfer_fee_eur) || 0).toLocaleString("es-ES")} € menos por cobro.
       </p>
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <ConfirmButton label="Guardar comisiones" className="btn-primary" pending={pending} confirmLabel="Sí, guardar" effect="Desde ahora: el sobreprecio y la comisión al creador se aplican a las propuestas nuevas, el plazo y el cobro anticipado a los cobros que se pidan, los referidos a las ganancias nuevas y la bolsa de premios y su reparto a las campañas que se creen (las existentes conservan los suyos). El servicio al artista solo es el de las organizaciones nuevas (cada una conserva el suyo). Si cambias el servicio, el sobreprecio, la comisión al creador, el cobro, los referidos o la bolsa de premios, que salen en los términos, se publica una versión nueva y creadores y artistas tendrán que aceptarlos de nuevo. Queda registrado con el valor anterior." onConfirm={() => save(fromDraft(v))} />

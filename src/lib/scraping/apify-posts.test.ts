@@ -27,8 +27,13 @@ describe("fetchPosts", () => {
     const r = await fetchPosts("tiktok", [link("1"), link("2"), link("3")]);
     expect(r.get(link("1").url)?.found).toBe(true);
     expect(r.get(link("2").url)).toEqual({ found: false, error: "Timeout while loading" });
-    // Sin error para él: sí es «no encontrado».
-    expect(r.get(link("3").url)).toEqual({ found: false });
+    // Sin datos ni error para él en un lote (L-V3): fallo pasajero, no «no encontrado».
+    expect(r.get(link("3").url)).toEqual({ found: false, error: "La lectura no devolvió este enlace." });
+  });
+  it("M7: «unavailable», «restricted» o un 404 suelto son fallos pasajeros; «deleted» o «private», no encontrado", async () => {
+    const { parseItemError } = await import("@/lib/scraping/apify-posts");
+    for (const e of ["Service Unavailable", "This content is temporarily unavailable", "restricted_page", "HTTP 404"]) expect(parseItemError({ error: e })?.gone).toBe(false);
+    for (const e of ["Post was deleted", "Video removed", "Page does not exist", "This account is private", "No longer available"]) expect(parseItemError({ error: e })?.gone).toBe(true);
   });
   it("un error que no dice de qué enlace es no deja ningún enlace como «no encontrado»", async () => {
     const { fetchApifyPosts: fetchPosts } = await import("@/lib/scraping/apify-posts");
@@ -71,5 +76,29 @@ describe("fetchPosts por red", () => {
     fetchTikTokPosts.mockClear();
     await fetchPosts("tiktok", [link("1")], { maxSecs: 42 });
     expect(fetchTikTokPosts).toHaveBeenCalledWith([link("1")], { maxSecs: 42 });
+  });
+  it("A1: una publicación de fotos que Chartex no lista se lee con Apify por la URL", async () => {
+    const { fetchPosts } = await import("@/lib/scraping/apify-posts");
+    const { CHARTEX_PHOTO_MISSING } = await import("@/lib/scraping/chartex-parse");
+    const { runActor } = await import("@/lib/scraping/apify");
+    const photo = { ...link("9"), url: "https://www.tiktok.com/@lucia/photo/9", kind: "photo" as const };
+    fetchTikTokPosts.mockResolvedValueOnce(new Map([[photo.url, { found: false, error: CHARTEX_PHOTO_MISSING }]]) as never);
+    vi.mocked(runActor).mockClear();
+    vi.stubEnv("APIFY_TOKEN", "x");
+    items = [{ ...ok("9"), webVideoUrl: photo.url, authorMeta: { name: "lucia", id: "55" } }];
+    const r = await fetchPosts("tiktok", [photo]);
+    vi.unstubAllEnvs();
+    expect(runActor).toHaveBeenCalledTimes(1);
+    expect(r.get(photo.url)).toMatchObject({ found: true, views: 1000, authorId: "55" });
+  });
+  it("A1: sin APIFY_TOKEN se queda el error de Chartex (fallo pasajero)", async () => {
+    const { fetchPosts } = await import("@/lib/scraping/apify-posts");
+    const { CHARTEX_PHOTO_MISSING } = await import("@/lib/scraping/chartex-parse");
+    const photo = { ...link("9"), kind: "photo" as const };
+    fetchTikTokPosts.mockResolvedValueOnce(new Map([[photo.url, { found: false, error: CHARTEX_PHOTO_MISSING }]]) as never);
+    vi.stubEnv("APIFY_TOKEN", "");
+    const r = await fetchPosts("tiktok", [photo]);
+    vi.unstubAllEnvs();
+    expect(r.get(photo.url)).toEqual({ found: false, error: CHARTEX_PHOTO_MISSING });
   });
 });

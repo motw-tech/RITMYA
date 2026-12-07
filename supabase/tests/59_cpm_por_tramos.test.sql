@@ -33,7 +33,7 @@ select ok(not exists (
 -- ---------- En una campaña ----------
 insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, raw_user_meta_data, created_at, updated_at) values
   ('58111111-1111-1111-1111-111111111111', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'tramo-c1@test.local', '{"provider":"email"}', '{"full_name":"Uno Tramo"}', now(), now());
-update public.creators set review_status = 'approved' where user_id = '58111111-1111-1111-1111-111111111111';
+update public.creators set birth_date = coalesce(birth_date, '1990-01-01'), review_status = 'approved' where user_id = '58111111-1111-1111-1111-111111111111';
 insert into public.creator_accounts (creator_id, platform, handle, median_views_30d, verified, link_status, linked_at) values
   ('58111111-1111-1111-1111-111111111111', 'tiktok', 'tramouno', 100000, true, 'linked', now());
 insert into public.organizations (id, name, service_pct) values ('58aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Sello Tramos', 20);

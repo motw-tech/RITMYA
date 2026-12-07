@@ -5,7 +5,7 @@ import { ENABLED_PLATFORMS } from "@/lib/platforms";
 import { isRejectedFinal, REJECTED_TEXT, SUSPENDED_TEXT } from "@/lib/creator/server";
 import { LinkCard } from "./LinkCard";
 import { getCampaignFlow } from "@/lib/campaign-settings";
-import { nextStatsRefresh, statsEveryText } from "@/lib/creator-stats";
+import { manualReadBase, nextStatsRefresh, statsEveryText } from "@/lib/creator-stats";
 
 export const metadata = { title: "Cuenta de TikTok" };
 
@@ -27,7 +27,7 @@ export default async function LinkedAccounts() {
       {suspended && <div className="mb-4">{rejectedFinal ? <Notice tone="danger" title="Tu perfil no ha sido aprobado">{REJECTED_TEXT}</Notice> : <Notice tone="danger" title="Tu perfil está suspendido">{SUSPENDED_TEXT}</Notice>}</div>}
       <div className={`grid grid-cols-1 gap-4 ${ENABLED_PLATFORMS.length > 1 ? "md:grid-cols-2" : "md:max-w-[560px]"}`}>
         {ENABLED_PLATFORMS.map((p) => (
-          <LinkCard key={p.value} platform={p} account={accounts.find((a) => a.platform === p.value) ?? null} disabled={suspended} nextRefresh={nextStatsRefresh(accounts.find((a) => a.platform === p.value)?.measured_at, refreshDays)} every={statsEveryText(refreshDays)} />
+          <LinkCard key={p.value} platform={p} account={accounts.find((a) => a.platform === p.value) ?? null} disabled={suspended} nextRefresh={nextStatsRefresh(manualReadBase(accounts.find((a) => a.platform === p.value), true), refreshDays)} every={statsEveryText(refreshDays)} />
         ))}
       </div>
     </>

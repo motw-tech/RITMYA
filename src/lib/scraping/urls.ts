@@ -1,5 +1,5 @@
 import { platformLabel, type ProductPlatform } from "@/lib/platforms";
-import { parseVideoLink, type PostKind } from "@/lib/video-links";
+import { parseVideoLink, tiktokEmbedId, tiktokPostUrl, type PostKind } from "@/lib/video-links";
 
 /**
  * Lectura de usuarios y enlaces de TikTok, Instagram y YouTube (#113, #37, #290). Sin dependencias de servidor:
@@ -24,7 +24,9 @@ const RULES: Record<ProductPlatform, { re: RegExp; text: string }> = {
 /** Identificador de canal de YouTube (UC + 22 caracteres): distingue mayúsculas. */
 export const YT_CHANNEL_ID = /^UC[A-Za-z0-9_-]{22}$/;
 
-const INSTAGRAM_RESERVED = new Set(["p", "reel", "reels", "tv", "stories", "explore", "accounts", "direct"]);
+const INSTAGRAM_RESERVED = new Set(["p", "reel", "reels", "tv", "stories", "explore", "accounts", "direct", "share"]);
+
+const INSTAGRAM_SHARE_ERROR = "No hemos podido abrir ese enlace de Instagram. Vuelve a intentarlo o pega la dirección completa del reel (instagram.com/reel/…).";
 
 function toUrl(raw: string): URL | null {
   const s = raw.trim();
@@ -118,14 +120,23 @@ export function parseVideoUrl(raw: string): VideoLink {
   if (HOSTS.tiktok.test(host)) {
     if (/^(vm|vt)\./.test(host) || parts[0] === "t") return { ok: false, error: "No hemos podido abrir ese enlace corto de TikTok. Vuelve a intentarlo o pega la dirección completa (tiktok.com/@usuario/video/…)." };
     const at = parts[0] ?? "";
+    const lower = parts.map((p) => p.toLowerCase());
+    // Formas sin usuario del mismo vídeo (M6): /v/<id>.html, /embed/v2/<id>, /embed/<id>. Con su clave (si no, el mismo
+    // vídeo se podía cobrar dos veces pegándolo de otra forma); el usuario lo pone la cuenta vinculada al enviarlo.
+    const embedId = tiktokEmbedId(lower, parts);
+    if (embedId) return { ok: true, platform: "tiktok", key: `tiktok:${embedId}`, url: tiktokPostUrl(null, null, embedId), handle: null, kind: null };
     // …/video/… o …/photo/… (carruseles de fotos, 06/12/2026): la clave es el id de la publicación en los dos casos (TikTok
     // usa la misma numeración), así una publicación no se puede usar dos veces aunque se pegue con la otra forma (N2).
-    if (!at.startsWith("@") || (parts[1] !== "video" && parts[1] !== "photo") || !/^\d{6,25}$/.test(parts[2] ?? "")) return { ok: false, error: "Pega el enlace de un vídeo o una publicación de fotos de TikTok (tiktok.com/@usuario/video/… o …/photo/…)." };
+    // Sin distinguir mayúsculas (M6) y con el usuario escrito (L-V4: «@» solo no es un usuario).
+    if (!at.startsWith("@") || at.length < 2 || (lower[1] !== "video" && lower[1] !== "photo") || !/^\d{6,25}$/.test(parts[2] ?? "")) return { ok: false, error: "Pega el enlace de un vídeo o una publicación de fotos de TikTok (tiktok.com/@usuario/video/… o …/photo/…)." };
     const handle = at.slice(1).toLowerCase();
-    const kind: PostKind = parts[1] === "photo" ? "photo" : "video";
+    const kind: PostKind = lower[1] === "photo" ? "photo" : "video";
     return { ok: true, platform: "tiktok", key: `tiktok:${parts[2]}`, url: `https://www.tiktok.com/@${handle}/${kind}/${parts[2]}`, handle, kind };
   }
   if (HOSTS.instagram.test(host)) {
+    // instagram.com/share/reel/<token>/ («Copiar enlace» de la app, M5): el token no es el shortcode. Se abre al pegarlo
+    // (expandShortVideoUrl); si llega aquí es que no se ha podido abrir.
+    if ((parts[0] ?? "").toLowerCase() === "share") return { ok: false, error: INSTAGRAM_SHARE_ERROR };
     // /reel/CODE, /reels/CODE, /p/CODE o /usuario/reel/CODE
     const i = parts.findIndex((p) => p === "reel" || p === "reels" || p === "p");
     const code = i >= 0 ? parts[i + 1] : undefined;
@@ -153,11 +164,11 @@ export type AnyVideoLink =
   | { ok: false; error: string };
 
 /**
- * Enlace del vídeo publicado que pega el creador (20/11/2026): cualquier enlace https vale, porque no todas las
- * publicaciones siguen la forma …/video/… Si es un vídeo reconocible de TikTok, Instagram o YouTube se normaliza como
- * siempre (clave única para no repetir vídeo y usuario para compararlo con su cuenta); si no, se guarda tal cual con la
- * red de su participación, sin clave, y la verificación lo deja en revisión manual (views.ts, «Enlace que no sabemos
- * leer»). Un enlace de otra red (su dominio) no vale.
+ * Enlace del vídeo publicado que pega el creador: la forma habitual (parseVideoUrl) o cualquier otra que la
+ * verificación sepa leer (Instagram /tv/, YouTube /embed/, TikTok /embed/ o /v/…), siempre con su clave única para no
+ * repetir vídeo. Desde la auditoría final (M6) lo que no se sabe leer se rechaza: antes se guardaba sin clave y, si el
+ * artista lo aprobaba, se pagaba sin comprobar duplicado, cuenta ni formato. `key` siempre viene; `recognized` siempre
+ * es true (se mantienen por compatibilidad).
  */
 export function parseAnyVideoUrl(raw: string, platform: ProductPlatform): AnyVideoLink {
   const known = parseVideoUrl(raw);
@@ -181,10 +192,9 @@ export function parseAnyVideoUrl(raw: string, platform: ProductPlatform): AnyVid
   if (read?.externalId && read.platform === platform) {
     return { ok: true, platform, key: `${platform}:${read.externalId}`, url: read.url, handle: read.handle, recognized: true, kind: read.kind ?? null };
   }
-  const other = (Object.keys(HOSTS) as ProductPlatform[]).find((p) => p !== platform && HOSTS[p].test(host));
-  if (other) return { ok: false, error: `El enlace tiene que ser de un vídeo de ${platformLabel(platform)}.` };
-  u.protocol = "https:";
-  const url = u.toString();
-  if (url.length > 400) return { ok: false, error: "Ese enlace es demasiado largo." };
-  return { ok: true, platform, key: null, url, handle: null, recognized: false };
+  // Lo que no se sabe leer ya no se guarda sin clave (M6, auditoría final): sin el id no se puede evitar que el mismo
+  // vídeo se cobre dos veces ni comprobar la cuenta o el formato. En TikTok, Instagram o YouTube, el mensaje de la forma
+  // que esperamos; de otra web, no vale.
+  if (HOSTS[platform].test(host)) return known;
+  return { ok: false, error: `El enlace tiene que ser de un vídeo de ${platformLabel(platform)}.` };
 }

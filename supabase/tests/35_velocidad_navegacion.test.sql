@@ -25,7 +25,7 @@ insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, ra
   ('e5333333-3333-3333-3333-333333333333', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'vel-c@test.local', '{"provider":"email"}', '{"full_name":"Sin pendientes"}', now(), now()),
   ('e5555555-5555-5555-5555-555555555555', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'vel-org@test.local', '{"provider":"email","role":"artist"}', '{"full_name":"Sello Velocidad"}', now(), now());
 update public.profiles set role = 'artist' where id = 'e5555555-5555-5555-5555-555555555555';
-update public.creators set review_status = 'approved' where user_id in ('e5111111-1111-1111-1111-111111111111', 'e5333333-3333-3333-3333-333333333333');
+update public.creators set birth_date = coalesce(birth_date, '1990-01-01'), review_status = 'approved' where user_id in ('e5111111-1111-1111-1111-111111111111', 'e5333333-3333-3333-3333-333333333333');
 update public.creators set review_status = 'pending' where user_id = 'e5222222-2222-2222-2222-222222222222';
 insert into public.organizations (id, name, service_pct) values ('e5aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Sello Velocidad', 0);
 insert into public.organizations (id, name, service_pct, status) values ('e5bbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'Sello en pausa', 0, 'paused');
@@ -106,7 +106,7 @@ select results_eq($$ select campaigns, videos from public.creator_pending_counts
 update public.creators set review_status = 'suspended' where user_id = 'e5111111-1111-1111-1111-111111111111';
 select results_eq($$ select campaigns, videos from public.creator_pending_counts('e5111111-1111-1111-1111-111111111111') $$,
   $$ values (1, 0) $$, 'perfil suspendido: solo las contraofertas');
-update public.creators set review_status = 'approved' where user_id = 'e5111111-1111-1111-1111-111111111111';
+update public.creators set birth_date = coalesce(birth_date, '1990-01-01'), review_status = 'approved' where user_id = 'e5111111-1111-1111-1111-111111111111';
 -- La organización de la campaña llena se pausa: deja de poder subir allí (cerrada), el primer vídeo de esa no cuenta.
 update public.organizations set status = 'paused' where id = 'e5aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
 select results_eq($$ select campaigns, videos from public.creator_pending_counts('e5111111-1111-1111-1111-111111111111') $$,

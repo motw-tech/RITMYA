@@ -10,7 +10,7 @@ update public.config set value = value || '{"creator_markup_pct": 0, "creator_fe
 insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, raw_user_meta_data, created_at, updated_at) values
   ('54111111-1111-1111-1111-111111111111', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'macro@test.local', '{"provider":"email"}', '{"full_name":"Macro"}', now(), now()),
   ('54222222-2222-2222-2222-222222222222', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'normal@test.local', '{"provider":"email"}', '{"full_name":"Normal"}', now(), now());
-update public.creators set review_status = 'approved' where user_id in ('54111111-1111-1111-1111-111111111111', '54222222-2222-2222-2222-222222222222');
+update public.creators set birth_date = coalesce(birth_date, '1990-01-01'), review_status = 'approved' where user_id in ('54111111-1111-1111-1111-111111111111', '54222222-2222-2222-2222-222222222222');
 insert into public.creator_accounts (creator_id, platform, handle, verified, link_status, linked_at) values
   ('54111111-1111-1111-1111-111111111111', 'tiktok', 'macro', true, 'linked', now()),
   ('54222222-2222-2222-2222-222222222222', 'tiktok', 'normal', true, 'linked', now());

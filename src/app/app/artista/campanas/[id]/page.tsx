@@ -16,7 +16,7 @@ import { nicheLabel } from "@/lib/niches";
 import { requireRole } from "@/lib/auth";
 import { getMyOrg, getOrgForCampaign } from "@/lib/orgs";
 import { CAMPAIGN_STATUS } from "@/lib/org-types";
-import { applicationStatusOf, VIDEO_STATUS, campaignBar, deliveryLabel, minOrgCounterEur, toOrgGross, toOrgPrice, toOrgRange, videoPrice } from "@/lib/economics";
+import { applicationStatusOf, VIDEO_STATUS, campaignBar, deliveryLabel, toOrgGross, toOrgPrice, toOrgRange, videoPrice } from "@/lib/economics";
 import { campaignBudget, orgFreeBalance } from "@/lib/campaign-flow";
 import { countsForMax } from "@/lib/creator/rules";
 import { acceptBudgetProblem, bonusPoolLeft, budgetUsedCents, campaignEditMode, campaignOpenForCreators, canApproveVideo, countsForDeadline, canExtendBudget, canRequestChanges, canReverseApproval, fitPhrase, isOverdue, memberCan, overdueExit, upcomingPrizeReserveCents, videosThatFit } from "@/lib/campaign-rules";
@@ -33,7 +33,7 @@ import { primaryAccount } from "@/lib/creators";
 import { ageFromBirthDate } from "@/lib/creator/demographics";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { CreatorAccount, VideoStatus } from "@/lib/database.types";
-import { AppExtendBudget, Decide, ExtendBudget, ReduceBudget } from "./Decide";
+import { AppExtendBudget, Decide, ExtendBudget } from "./Decide";
 import { AppAudioViews } from "./AppAudioViews";
 import { BoostCode, CreatorTools, ProposalDecision, ReverseApproval, VideoDecision } from "./Review";
 import { ReportButton } from "@/components/app/ReportButton";
@@ -41,10 +41,13 @@ import { CampaignPerformance } from "@/components/app/CampaignPerformance";
 import { PublicationPanel } from "@/components/app/PublicationPanel";
 import { reviewLink, videoStage, type PublicationStatus } from "@/lib/publication";
 import { getCampaignFlow } from "@/lib/campaign-settings";
+import { counterExpired } from "@/lib/campaign-flow-limits";
 import { fetchAll, inChunks } from "@/lib/paginate";
 import { after } from "next/server";
 import { reportError } from "@/lib/db";
 import { campaignServicePct } from "@/lib/campaign-service";
+import { SOUND_NOT_RESOLVED } from "@/lib/campaign-publish-rules";
+import { isShortTikTok } from "@/lib/scraping/short-links";
 import { profileSummaryText, summarizeTikTokProfile, type ProfileSummary } from "@/lib/profile-summary";
 import { deciderName, deciderOf } from "@/lib/decided-by";
 
@@ -58,8 +61,6 @@ const TABS: { key: Tab; label: string; icon: IconName; countLabel: string }[] = 
   { key: "videos", label: "Vídeos", icon: "videos", countLabel: "por revisar" },
   { key: "dinero", label: "Dinero por creador", icon: "money", countLabel: "" },
 ];
-/** Nombres de los apartados en la app (especificación de RITMYA). */
-const APP_TAB_LABEL: Record<Tab, string> = { propuestas: "Solicitudes", creadores: "Pendientes de publicar", videos: "Aprobaciones", dinero: "Dinero" };
 const PAGE = 25;
 // Vídeos de la pestaña: todos los estados (sin subfiltros desde el 05/12/2026).
 const VIDEO_FILTER: { key: string; statuses: VideoStatus[]; pub?: PublicationStatus[]; review?: boolean } = { key: "todos", statuses: ["submitted", "changes_requested", "approved", "rejected", "cancelled"] };
@@ -72,7 +73,7 @@ function platformOf(url: string): { label: string; icon: IconName } {
   return { label: "Ver vídeo", icon: "external" };
 }
 
-export default async function ArtistCampaignDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ t?: string; estado?: string; creador?: string; p?: string; creada?: string; ampliar?: string }> }) {
+export default async function ArtistCampaignDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ t?: string; estado?: string; creador?: string; p?: string; creada?: string; ampliar?: string; sound?: string }> }) {
   const s = await requireRole("artist");
   const { id } = await params;
   const sp = await searchParams;
@@ -115,8 +116,8 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   const g = (cents: number | null | undefined) => toOrgGross(cents, pct);
   const gn = (cents: number) => toOrgGross(cents, pct);
   const money = (cents: number | null | undefined) => formatMoney(g(cents));
-  // Precios por vídeo (propuestas, contraofertas, precio acordado, coste de cada vídeo, CPM): el del creador + el % de
-  // servicio. El presupuesto y el saldo, con g()/money() (el % es del total). docs/precios-y-comisiones.md
+  // Precios por vídeo (propuestas, contraofertas, precio acordado, coste de cada vídeo, CPM): el del creador ÷ (1 − %
+  // de servicio), como todo. El presupuesto y el saldo, con g()/money() (el % es del total). docs/precios-y-comisiones.md
   const gp = (cents: number | null | undefined) => toOrgPrice(cents, pct);
   const price$ = (cents: number | null | undefined) => formatMoney(gp(cents));
   const isOwner = memberCan(bundle.membership.role, "money");
@@ -128,7 +129,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   const inApp = await isAppRequest();
   const iosApp = await isIosAppRequest();
   // Sin filtros de estado ni en la app (RITMYA, 24/11/2026) ni en la web (auditoría de Joan, 05/12/2026): la pestaña
-  // Vídeos enseña todos, separados en apartados (videoSections). Solo queda el filtro por creador.
+  // Vídeos enseña todos en una sola lista (videoList). Solo queda el filtro por creador.
   const filter = VIDEO_FILTER;
   let videosQ = supabase.from("campaign_videos").select("*", { count: "exact" }).eq("campaign_id", c.id).in("status", filter.statuses).order("created_at", { ascending: filter.key === "pendientes" || filter.key === "publicacion" }).order("id");
   if (filter.pub) videosQ = videosQ.in("publication_status", filter.pub);
@@ -219,7 +220,8 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   const pendingProps = all.filter((a) => a.status === "requested");
   const countered = all.filter((a) => a.status === "countered");
   const accepted = all.filter((a) => a.status === "accepted");
-  const closedApps = all.filter((a) => ["rejected", "withdrawn", "removed"].includes(a.status));
+  // A3a: las que caducaron por no responder a la contraoferta salen de la campaña y no se listan en Propuestas.
+  const closedApps = all.filter((a) => ["rejected", "withdrawn", "removed"].includes(a.status) && !counterExpired(a));
   const pendingCount = lite.filter((v) => v.status === "submitted").length;
   // Publicaciones que la verificación automática no pudo confirmar: las revisa la organización (#326).
   const pubReview = approvedFull.filter((v) => v.publication_status === "submitted" && v.verification != null).length;
@@ -262,6 +264,8 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   const minBudgetGross = c.kind === "macro" ? 100 : Math.max(100, flow.min_budget_eur * 100);
   const reduceMaxCents = c.budget_cents != null ? Math.max(0, Math.floor(Math.min(gn(c.budget_cents - usedNet), gn(c.budget_cents) - minBudgetGross) / 100) * 100) : 0;
   const reduceTargets = (siblings ?? []).map((x) => ({ id: x.id, name: x.name, macro: x.kind === "macro" }));
+  // A10c: bajar o mover va dentro de la hoja de «Ampliar presupuesto» (no con una ampliación pendiente ni sin tope).
+  const reduceOption = !budgetReq && c.budget_cents != null ? { budgetGrossCents: gn(c.budget_cents), maxCents: reduceMaxCents, targets: reduceTargets } : null;
   const editMode = campaignEditMode(c.status);
   // Cargos reales por vídeo (lo que se descontó del saldo), con las anulaciones restadas (#134). Los bonus se cargan
   // sin vídeo: se atribuyen al creador por su movimiento, y sus anulaciones (reversal_of) también restan (#329).
@@ -295,6 +299,9 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
     const uid = creatorOfVideo.get(vid);
     if (uid) chargedByCreator.set(uid, (chargedByCreator.get(uid) ?? 0) + n);
   }
+  // Dinero por creador: el total es la suma de lo que enseñan las filas (L-D6), no la suma de netos convertida de una vez.
+  const moneyUids = [...new Set([...accepted.map((a) => a.creator_id), ...lite.filter((v) => v.status === "approved").map((v) => v.creator_id), ...bonusOf.keys()])];
+  const moneyTotalShown = moneyUids.reduce((n, uid) => n + gn((chargedByCreator.get(uid) ?? 0) + (bonusOf.get(uid) ?? 0)), 0) + (otherCharges !== 0 ? gn(otherCharges) : 0);
   const overdueOf = (a: (typeof all)[number]) => !orgPaused && isOverdue(a, lite.filter((v) => v.application_id === a.id), undefined, c.status);
   const overdue = accepted.filter(overdueOf);
   // «N creadores dentro grabando»: solo quien aún puede subir vídeos (no ha llegado al máximo) o tiene uno aprobado por
@@ -313,17 +320,17 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
     return `${base}?${u.toString()}`;
   };
   const pages = Math.max(1, Math.ceil((videoTotal ?? 0) / PAGE));
-  // Aprobaciones en apartados (diseño, págs. 10 y P.14): los mismos vídeos de la página (y del filtro, en la web),
-  // separados en «Por revisar» (borradores y publicaciones que revisar), «Cambios pedidos» (aún se pueden aprobar o
-  // rechazar: van justo después, no al final), «Aprobados» y el resto.
+  // Una sola lista (A5, auditoría de Joan): el estado va en la etiqueta de cada vídeo, sin apartados con título. El orden
+  // sigue poniendo arriba lo que hay que hacer: por revisar (borradores y publicaciones), cambios pedidos (aún se pueden
+  // aprobar o rechazar), aprobados y el resto.
   const toReview = (v: (typeof vids)[number]) => v.status === "submitted" || (v.status === "approved" && v.publication_status === "submitted" && v.verification != null);
   const closedVids = vids.filter((v) => v.status !== "approved" && v.status !== "changes_requested" && !toReview(v));
-  const videoSections = [
-    { key: "revisar", title: "Por revisar", items: vids.filter(toReview) },
-    { key: "cambios", title: "Cambios pedidos", items: vids.filter((v) => v.status === "changes_requested") },
-    { key: "aprobados", title: "Aprobados", items: vids.filter((v) => v.status === "approved" && !toReview(v)) },
-    { key: "otros", title: closedVids.some((v) => v.status === "replaced") ? "Rechazados, anulados y sustituidos" : "Rechazados y anulados", items: closedVids },
-  ].filter((sec) => sec.items.length > 0);
+  const videoList = [
+    ...vids.filter(toReview),
+    ...vids.filter((v) => v.status === "changes_requested"),
+    ...vids.filter((v) => v.status === "approved" && !toReview(v)),
+    ...closedVids,
+  ];
   const decide = <Decide campaignId={c.id} status={c.status} pausedBy={c.paused_by} note={c.org_note ?? ""} isOwner={isOwner} hasBudget={c.budget_cents != null} hasServices={c.service_fee_cents > 0} pendingVideos={pendingCount} impact={{ proposals: pendingProps.length + countered.length, creators: accepted.length }} />;
   // App (fase 4, «Nueva campaña para aprobar»): si Ritmya la ha preparado y espera al artista, la decisión va arriba, bajo
   // la cabecera, y no al final de la página.
@@ -430,6 +437,8 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
       )}
 
       {sp.creada === "1" && c.status === "pending_review" && <div className="mb-4"><Notice tone="ok" title="Campaña enviada a Ritmya">La revisamos y te avisamos por email. Mientras está en revisión puedes seguir editándola; los creadores no la ven hasta que la publiquemos.</Notice></div>}
+      {/* A13: el enlace corto del sound no se pudo abrir al crearla. */}
+      {sp.sound === "corto" && c.sound_url && isShortTikTok(c.sound_url) && <div className="mb-4"><Notice tone="warn" title="Revisa el enlace del sound">{SOUND_NOT_RESOLVED}</Notice></div>}
 
       {/* Cabecera. En la app (especificación de RITMYA, Campaña): portada, título, artista · formato · fin; tarjeta azul con
           las views, lo que queda de la bolsa y «Ver estadísticas»; Modificar y Ampliar. */}
@@ -471,9 +480,8 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
           {c.status !== "pending_review" && <Suspense fallback={null}><AppAudioViews c={c} /></Suspense>}
           <div className="grid grid-cols-2 gap-3">
             {editMode && !s.viewingAs ? <Link href={`${base}/editar`} className="vz-app-btn-ghost w-full">Modificar</Link> : <span />}
-            {!extendNo && isOwner ? <AppExtendBudget campaignId={c.id} freeOrgCents={gn(freeOrg)} creditCents={gn(bundle.org.credit_limit_cents ?? 0)} pendingRequest={budgetReq ? { ...budgetReq, amount_cents: gn(budgetReq.amount_cents) } : null} initialOpen={sp.ampliar === "1"} endDate={c.end_date} maxEndDate={c.kind === "macro" ? null : maxCampaignEnd(c.start_date)} /> : <span />}
+            {!extendNo && isOwner ? <AppExtendBudget campaignId={c.id} freeOrgCents={gn(freeOrg)} creditCents={gn(bundle.org.credit_limit_cents ?? 0)} pendingRequest={budgetReq ? { ...budgetReq, amount_cents: gn(budgetReq.amount_cents) } : null} initialOpen={sp.ampliar === "1"} endDate={c.end_date} maxEndDate={c.kind === "macro" ? null : maxCampaignEnd(c.start_date)} reduce={reduceOption} /> : <span />}
           </div>
-          {!extendNo && isOwner && !budgetReq && c.budget_cents != null && <ReduceBudget app campaignId={c.id} budgetGrossCents={gn(c.budget_cents)} maxCents={reduceMaxCents} targets={reduceTargets} />}
           {approveOnTop && (
             <section id="decision" className="vz-app-card p-4" aria-labelledby="decision-title">
               <h2 id="decision-title" className="vz-app-h2">Nueva campaña para aprobar</h2>
@@ -508,8 +516,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
               {/* Informe imprimible (reunión del 06/11/2026): resaltado cuando la campaña ha terminado. */}
               <Link href={`${base}/informe`} className={c.status === "finished" ? "vz-app-btn vz-app-btn-sm !text-sm" : ghostSm}><Icon name="stats" size={14} /> Informe de la campaña</Link>
               <a href={`${base}/export`} className={ghostSm} download><Icon name="invoice" size={14} /> CSV</a>
-              {!extendNo && isOwner && <ExtendBudget campaignId={c.id} freeOrgCents={gn(freeOrg)} creditCents={gn(bundle.org.credit_limit_cents ?? 0)} pendingRequest={budgetReq ? { ...budgetReq, amount_cents: gn(budgetReq.amount_cents) } : null} />}
-              {!extendNo && isOwner && !budgetReq && c.budget_cents != null && <ReduceBudget campaignId={c.id} budgetGrossCents={gn(c.budget_cents)} maxCents={reduceMaxCents} targets={reduceTargets} />}
+              {!extendNo && isOwner && <ExtendBudget campaignId={c.id} freeOrgCents={gn(freeOrg)} creditCents={gn(bundle.org.credit_limit_cents ?? 0)} pendingRequest={budgetReq ? { ...budgetReq, amount_cents: gn(budgetReq.amount_cents) } : null} reduce={reduceOption} />}
             </div>
           </header>
           {/* Reunión del 09/11/2026: primero el rendimiento (views, creadores); el dinero, después, en azul noche. */}
@@ -567,12 +574,13 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
         <section className={inApp ? "order-2 rounded-[var(--radius-card)] border border-border bg-surface shadow-[0_1px_2px_rgba(16,17,20,0.04)]" : "order-2 min-w-0 md:order-none"}>
           <ClientTabs initial={inApp && tab === "dinero" ? "propuestas" : tab}>
           {inApp ? (
-            // App (especificación): Solicitudes · Pendientes de publicar · Aprobaciones; el ranking, con un botón aparte.
+            // App: los mismos nombres que en la web (A5, auditoría de Joan): Propuestas · Creadores dentro · Vídeos; el ranking,
+            // con un botón aparte.
             <>
             <nav aria-label="Apartados de la campaña" className="vz-seg mx-3 mt-3">
               {TABS.filter((tb) => tb.key !== "dinero").map((tb) => (
                 <TabLink key={tb.key} k={tb.key} href={`${base}?t=${tb.key}`} className="vz-seg-tab aria-[current=page]:bg-surface aria-[current=page]:text-foreground aria-[current=page]:shadow-sm" activeClassName="" idleClassName="">
-                  <span className={tb.key === "creadores" ? "text-[12px] leading-tight" : ""}>{APP_TAB_LABEL[tb.key]}</span>
+                  <span className="text-[12px] leading-tight">{tb.label}</span>
                   {counts[tb.key] > 0 && tb.key !== "creadores" && <span className="vz-seg-dot" aria-hidden="true" />}
                 </TabLink>
               ))}
@@ -638,7 +646,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                           </p>
                           {/* Solo en la app de iOS, un «Reportar» discreto (App Store 1.2; C8 / A12 de la auditoría de Joan). */}
                           {iosApp && <div className="mt-2"><ReportButton target="creator" id={a.creator_id} /></div>}
-                          {!ritmyaPicks && <div className="mt-3"><ProposalDecision applicationId={a.id} status={a.status} range={grossRange(a.creator_id, a.platform, a.format)} rangeLabel={rangeLabel(a.format)} proposedCents={gp(a.proposed_cents)} freeCents={gp(free)} blocked={openNo ?? fullNo} acceptBlocked={acceptBudgetProblem(free, a.proposed_cents)} suggestedCents={gp(suggested)} bonusPct={legacyBonus && commissions ? LEGACY_BONUS_PCT : null} bonusPoolLeftCents={gp(poolLeft)} maxPerCreator={c.max_videos_per_creator} minEur={minOrgCounterEur(pct, flow.block_below_range && a.band_min_cents != null ? Math.max(MIN_PRICE_CENTS, a.band_min_cents) : MIN_PRICE_CENTS)} maxEur={a.band_max_cents != null ? Math.floor(toOrgPrice(a.band_max_cents, pct) / 100) : null} /></div>}
+                          {!ritmyaPicks && <div className="mt-3"><ProposalDecision applicationId={a.id} status={a.status} range={grossRange(a.creator_id, a.platform, a.format)} rangeLabel={rangeLabel(a.format)} proposedCents={gp(a.proposed_cents)} freeCents={gp(free)} blocked={openNo ?? fullNo} acceptBlocked={acceptBudgetProblem(free, a.proposed_cents)} suggestedCents={gp(suggested)} bonusPct={legacyBonus && commissions ? LEGACY_BONUS_PCT : null} bonusPoolLeftCents={gp(poolLeft)} maxPerCreator={c.max_videos_per_creator} minCents={toOrgPrice(flow.block_below_range && a.band_min_cents != null ? Math.max(MIN_PRICE_CENTS, a.band_min_cents) : MIN_PRICE_CENTS, pct)} maxCents={a.band_max_cents != null ? toOrgPrice(a.band_max_cents, pct) : null} /></div>}
                         </li>
                       );
                     })}
@@ -727,12 +735,8 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                   )}
                 </div>}
                 {vids.length ? (
-                  <div className="space-y-6">
-                  {videoSections.map((sec) => (
-                  <section key={sec.key} aria-labelledby={`videos-${sec.key}`}>
-                  <h3 id={`videos-${sec.key}`} className="mb-2 flex items-baseline gap-2 text-base font-extrabold tracking-tight">{sec.title} <span className="text-xs font-semibold text-muted">{sec.items.length}</span></h3>
                   <ul className={appList}>
-                    {sec.items.map((v) => {
+                    {videoList.map((v) => {
                       const vs = VIDEO_STATUS[v.status];
                       const app = all.find((a) => a.id === v.application_id);
                       // Mismo importe que cobrará la aprobación (propuesta aceptada) o el congelado al aprobar (#42).
@@ -750,8 +754,9 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                             <div className="min-w-0 flex-1 basis-40">
                               <p className="font-semibold">{cr(v.creator_id)?.display_name ?? "Creador"} <span className={`ml-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${videoStage(v).tone || vs.tone}`}>{videoStage(v).label || vs.label}</span></p>
                               <p className="text-xs text-muted">{formatDateTimeEs(v.created_at)}{v.caption ? ` · «${v.caption}»` : ""}</p>
-                              {/* Plazo de revisión (especificación de RITMYA): 48 h desde que se sube. */}
-                              {v.status === "submitted" && !ritmyaReviews && <p className="mt-0.5 flex items-center gap-1 text-xs font-semibold text-brand-ink"><Icon name="clock" size={12} /> {reviewHoursText(v.created_at)}</p>}
+                              {/* Plazo de revisión (M8): review_hours de Parámetros (72 h por defecto) desde review_from, que se mueve
+                                  con las pausas, como la aprobación automática. Con 0 horas no hay plazo. */}
+                              {v.status === "submitted" && !ritmyaReviews && reviewHoursText(v.review_from ?? v.created_at, flow.review_hours) && <p className="mt-0.5 flex items-center gap-1 text-xs font-semibold text-brand-ink"><Icon name="clock" size={12} /> {reviewHoursText(v.review_from ?? v.created_at, flow.review_hours)}</p>}
                             </div>
                             <div className="flex w-full flex-wrap gap-2 text-xs sm:w-auto sm:shrink-0">
                               {reviewLink(v) && (() => { const url = reviewLink(v)!; const pl = platformOf(url); return <a href={url} target="_blank" rel="noreferrer" className="btn-secondary min-h-11 text-xs"><Icon name={pl.icon} size={12} /> {pl.label}</a>; })()}
@@ -797,9 +802,6 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                       );
                     })}
                   </ul>
-                  </section>
-                  ))}
-                  </div>
                 ) : (
                   <div className="rounded-xl border border-dashed border-border px-5 py-8 text-center text-sm text-muted">{inApp && !creatorFilter ? "Todavía no hay vídeos. Llegan cuando los creadores aceptados los suben; te avisamos." : filter.key === "pendientes" && !creatorFilter ? "No hay vídeos por revisar. Llegan cuando los creadores aceptados los suben; te avisamos." : filter.key === "publicacion" && !creatorFilter ? "No hay publicaciones por revisar. Si la comprobación automática no puede confirmar un enlace, aparece aquí y te avisamos." : "No hay vídeos con este filtro."}</div>
                 )}
@@ -824,7 +826,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                         <tr><th scope="col" className="py-2">Creador</th><th scope="col" className="text-right">€/vídeo</th><th scope="col" className="text-right">Aprobados</th><th scope="col" className="text-right">Cobrado</th><th scope="col" className="text-right">% del presupuesto</th></tr>
                       </thead>
                       <tbody className="divide-y divide-border">
-                        {[...new Set([...accepted.map((a) => a.creator_id), ...lite.filter((v) => v.status === "approved").map((v) => v.creator_id), ...bonusOf.keys()])].map((uid) => {
+                        {moneyUids.map((uid) => {
                           const app = all.find((a) => a.creator_id === uid && a.status === "accepted") ?? all.find((a) => a.creator_id === uid);
                           const bonus = bonusOf.get(uid) ?? 0;
                           const total = (chargedByCreator.get(uid) ?? 0) + bonus;
@@ -850,7 +852,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                         <tr>
                           <td className="py-2">Total</td><td /><td className="text-right">{lite.filter((v) => v.status === "approved").length}</td>
                           {/* Lo cargado al saldo, como en Saldo y facturas (÷ 0,80), también los premios y bonus (orgTxShownCents). */}
-                          <td className="text-right text-ok">{formatMoney(g([...charged.values()].reduce((x, n) => x + n, 0) + otherCharges + [...bonusOf.values()].reduce((x, n) => x + n, 0)) ?? 0)}</td>
+                          <td className="text-right text-ok">{formatMoney(moneyTotalShown)}</td>
                           <td className="text-right text-muted">{c.budget_cents ? `${Math.round((budget.spent_cents / c.budget_cents) * 100)} % del presupuesto` : "—"}</td>
                         </tr>
                       </tfoot>
@@ -884,7 +886,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                 <h2 id="premios-title" className="text-[15px] font-extrabold tracking-tight">{inApp ? "Ranking de la bolsa de premios" : "Bolsa de premios"}</h2>
               </div>
               <div className="p-5">
-                {prizes === "error" ? <p className="text-sm text-muted">No hemos podido cargar la bolsa de premios. Inténtalo de nuevo en unos minutos.</p> : <PrizeBoard info={prizes} audience="org" />}
+                {prizes === "error" ? <p className="text-sm text-muted">No hemos podido cargar la bolsa de premios. Inténtalo de nuevo en unos minutos.</p> : <PrizeBoard info={prizes} audience="org" servicePct={pct} />}
               </div>
             </section>
           )}
@@ -940,10 +942,14 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   );
 }
 
-/** «Te quedan 31 h para aprobar o rechazar» (48 h desde la subida); pasado el plazo, «Plazo de revisión vencido». */
-function reviewHoursText(createdAt: string): string {
-  const h = Math.ceil((new Date(createdAt).getTime() + 48 * 3_600_000 - Date.now()) / 3_600_000);
-  return h > 0 ? `Te quedan ${h} h para aprobar o rechazar` : "Plazo de revisión de 48 h vencido";
+/**
+ * «Te quedan 31 h para aprobar o rechazar; si no, se aprueba solo» (review_hours desde review_from, como
+ * review_due_videos); pasado el plazo, que se aprobará en la próxima pasada. Sin plazo (0 horas), null.
+ */
+function reviewHoursText(from: string, reviewHours: number): string | null {
+  if (!(reviewHours > 0)) return null;
+  const h = Math.ceil((new Date(from).getTime() + reviewHours * 3_600_000 - Date.now()) / 3_600_000);
+  return h > 0 ? `Te quedan ${h} h para aprobar o rechazar; si no, se aprueba solo` : `Plazo de revisión de ${reviewHours} h vencido: se aprueba solo en la próxima revisión automática`;
 }
 
 /**

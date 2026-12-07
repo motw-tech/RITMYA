@@ -6,10 +6,10 @@ import { Testimonials } from "@/components/site/Testimonials";
 import { Stories } from "@/components/site/Stories";
 import { GoodbyeNotice } from "@/components/site/GoodbyeNotice";
 import { StepTabs } from "@/components/site/StepTabs";
-import { fillVars, getClosing, getCommissions, getCreatorMinimum, getFaq, getHero, getHomeStats, getSteps, getStories, getTestimonials } from "@/lib/config";
+import { fillVars, getClosing, getCommissions, getCreatorMinimum, getFaq, getHero, getSteps, getStories, getTestimonials } from "@/lib/config";
 import { getCampaignFlow } from "@/lib/campaign-settings";
-import { formatCompact, formatEur, formatInt, formatPct } from "@/lib/format";
-import { ARTIST_MAX_CPM_EUR } from "@/lib/site-content";
+import { formatEur, formatInt, formatPct } from "@/lib/format";
+import { cpmEurText } from "@/lib/site-content";
 import { HOME_DESCRIPTION, HOME_KEYWORDS, homeTitle, jsonLd, pageMetadata } from "@/lib/seo";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -36,8 +36,7 @@ const money = (eur: number) => formatEur(eur, eur % 1 ? 2 : 0);
   preguntas frecuentes y cierre. Las cifras (comisiones, plazos, premios, referidos) salen de Parámetros.
 */
 export default async function HomePage() {
-  const [stats, faq, testimonials, hero, steps, stories, closing, commissions, minimum, flow, active] = await Promise.all([
-    getHomeStats(),
+  const [faq, testimonials, hero, steps, stories, closing, commissions, minimum, flow, active] = await Promise.all([
     getFaq(),
     getTestimonials(),
     getHero(),
@@ -59,7 +58,7 @@ export default async function HomePage() {
     cobro_100: formatPct(100 - commissions.creator_fee_pct).replace(" %", ""),
     minimo_seguidores: formatInt(minimum.min_followers),
     minimo_views: formatInt(minimum.min_avg_views),
-    cpm_maximo: money(ARTIST_MAX_CPM_EUR),
+    cpm_maximo: cpmEurText(),
     plazo_respuesta: String(flow.counter_hours),
     plazo_publicar: String(flow.publish_days * 24),
     plazo_revision: String(flow.review_hours),
@@ -69,13 +68,9 @@ export default async function HomePage() {
     ? { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: faqItems.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } })) }
     : null;
 
-  // Franja bajo los botones: cifras reales si las hay; si no, las reglas del juego.
-  const proof = [
-    stats.creators > 0 && `${formatInt(stats.creators)} influencers`,
-    stats.videos > 0 && `${formatInt(stats.videos)} vídeos publicados`,
-    stats.views > 0 && `${formatCompact(stats.views)} views`,
-  ].filter(Boolean) as string[];
-  const rules = [active > 0 && `+${formatInt(active)} campañas activas`, "Tú pones el precio", `Retiro gratis a ${commissions.payout_wait_days} días`].filter(Boolean) as string[];
+  // Franja bajo los botones: siempre la de Joan (L8b), «+N campañas activas · Tú pones el precio · Retiro gratis a N
+  // días»; las cifras de Admin → Web (influencers, vídeos, views) ya no la sustituyen.
+  const rules =[active > 0 && `+${formatInt(active)} campañas activas`, "Tú pones el precio", `Retiro gratis a ${commissions.payout_wait_days} días`].filter(Boolean) as string[];
   const accentWord = hero.words[0] ?? "";
   const pool = formatPct(commissions.prize_pool_pct);
   const poolMax = Number(commissions.prize_pool_max_eur) > 0 ? ` (hasta ${Number(commissions.prize_pool_max_eur).toLocaleString("es-ES")} €)` : "";
@@ -122,7 +117,7 @@ export default async function HomePage() {
               </SiteLink>
             )}
           </div>
-          <p className="r-mono mt-8 text-[11px] leading-relaxed text-muted">{(proof.length ? proof : rules).join(" · ")}</p>
+          <p className="r-mono mt-8 text-[11px] leading-relaxed text-muted">{rules.join(" · ")}</p>
         </Container>
       </section>
 
@@ -154,7 +149,7 @@ export default async function HomePage() {
             {
               tag: "Artistas, sellos y managers",
               title: "Agiliza tus campañas y deja de pagar de más.",
-              points: ["Tú decides a qué influencer quieres pagar y cuánto quieres pagarle a cada uno.", `CPM máximo estimado de ${money(ARTIST_MAX_CPM_EUR)}.`, "Tu dinero no sale hasta que apruebas el vídeo.", `El ${pool} premia a los 3 vídeos que más rinden.`],
+              points: ["Tú decides a qué influencer quieres pagar y cuánto quieres pagarle a cada uno.", `CPM máximo estimado de ${cpmEurText()}.`, "Tu dinero no sale hasta que apruebas el vídeo.", `El ${pool} premia a los 3 vídeos que más rinden.`],
               href: "/artistas",
               cta: "Lanzar mi campaña",
             },
@@ -218,7 +213,7 @@ export default async function HomePage() {
         eyebrow="Retiradas"
         title="Retira tu dinero"
         accent="cuando quieras."
-        intro={`Entero a los ${commissions.payout_wait_days} días o con un ${pct(commissions.early_payout_pct)} si lo quieres antes. A Revolut, gratis; a otro banco, ${money(commissions.bank_transfer_fee_eur)}.`}
+        intro={`Entero a los ${commissions.payout_wait_days} días o con un ${pct(commissions.early_payout_pct)} si lo quieres antes. A Revolut, gratis.`}
       />
 
       {/* Historias y testimonios: solo con contenido real (Admin → Web). */}

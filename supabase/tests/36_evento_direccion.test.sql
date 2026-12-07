@@ -14,7 +14,7 @@ insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, ra
   ('e6111111-1111-1111-1111-111111111111', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'e6-c1@test.local', '{"provider":"email"}', '{"full_name":"Creadora D"}', now(), now()),
   ('e6333333-3333-3333-3333-333333333333', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'e6-org@test.local', '{"provider":"email","role":"artist"}', '{"full_name":"Responsable D"}', now(), now());
 update public.profiles set role = 'artist' where id = 'e6333333-3333-3333-3333-333333333333';
-update public.creators set review_status = 'approved' where user_id = 'e6111111-1111-1111-1111-111111111111';
+update public.creators set birth_date = coalesce(birth_date, '1990-01-01'), review_status = 'approved' where user_id = 'e6111111-1111-1111-1111-111111111111';
 insert into public.organizations (id, name) values ('e6aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Sello D');
 insert into public.organization_members (org_id, user_id, email, role, status) values
   ('e6aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'e6333333-3333-3333-3333-333333333333', 'e6-org@test.local', 'owner', 'active');

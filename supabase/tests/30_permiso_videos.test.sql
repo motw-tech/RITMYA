@@ -29,7 +29,7 @@ insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, ra
 update public.profiles set role = 'artist'
   where id in ('e3022222-2222-2222-2222-222222222222', 'e3033333-3333-3333-3333-333333333333', 'e3044444-4444-4444-4444-444444444444', 'e3066666-6666-6666-6666-666666666666');
 update public.profiles set role = 'admin' where id = 'e3055555-5555-5555-5555-555555555555';
-update public.creators set review_status = 'approved', fiscal = '{"fiscal_name":"Creadora PV","tax_id":"X1234567Z","iban":"ES9121000418450200051332"}'
+update public.creators set birth_date = coalesce(birth_date, '1990-01-01'), review_status = 'approved', fiscal = '{"fiscal_name":"Creadora PV","tax_id":"X1234567Z","iban":"ES9121000418450200051332"}'
   where user_id = 'e3011111-1111-1111-1111-111111111111';
 insert into public.creator_accounts (creator_id, platform, handle, median_views_30d, verified, link_status, linked_at)
   values ('e3011111-1111-1111-1111-111111111111', 'tiktok', 'creadorapv', 10000, true, 'linked', now());

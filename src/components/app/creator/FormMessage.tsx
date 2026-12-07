@@ -8,7 +8,7 @@ export function FormMessage({ msg, className = "text-sm", tone = "panel" }: { ms
   if (!msg) return <span aria-live="polite" className="sr-only" />;
   const color = msg.ok ? "text-ok" : tone === "auth" ? "text-[#ff8a73]" : "text-danger";
   return (
-    <p role={msg.ok ? "status" : "alert"} aria-live={msg.ok ? "polite" : "assertive"} className={`${className} ${color}`}>
+    <p role={msg.ok ? "status" : "alert"} aria-live={msg.ok ? "polite" : "assertive"} className={`whitespace-pre-line ${className} ${color}`}>
       {msg.text}
     </p>
   );

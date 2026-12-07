@@ -23,7 +23,7 @@ insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, ra
   ('39111111-1111-1111-1111-111111111111', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 't-c@test.local', '{"provider":"email"}', '{"full_name":"Creadora T"}', now(), now()),
   ('39333333-3333-3333-3333-333333333333', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 't-org@test.local', '{"provider":"email","role":"artist"}', '{"full_name":"Sello T"}', now(), now());
 update public.profiles set role = 'artist' where id = '39333333-3333-3333-3333-333333333333';
-update public.creators set review_status = 'approved', fiscal = '{"tax_id":"X1234567Z","iban":"ES9121000418450200051332"}'
+update public.creators set birth_date = coalesce(birth_date, '1990-01-01'), review_status = 'approved', fiscal = '{"tax_id":"X1234567Z","iban":"ES9121000418450200051332"}'
   where user_id = '39111111-1111-1111-1111-111111111111';
 insert into public.creator_accounts (creator_id, platform, handle, link_status, linked_at) values
   ('39111111-1111-1111-1111-111111111111', 'tiktok', 'creadora.t', 'linked', now());
@@ -56,11 +56,11 @@ select is((public.approve_video((select id from public.campaign_videos where cre
   '39333333-3333-3333-3333-333333333333', 'admin', null) ->> 'price_cents')::int, 10000, 'Ritmya (admin) lo aprueba');
 
 -- ---------- 3. Cuota de los servicios al publicar ----------
-insert into public.campaigns (id, org_id, name, status, content_type, selection_mode, review_mode, trend_by_ritmya, service_fee_cents, service_fees) values
+insert into public.campaigns (id, org_id, name, status, content_type, selection_mode, review_mode, trend_by_ritmya, service_fee_cents, service_fees, budget_cents, end_date) values
   ('39dddddd-dddd-dddd-dddd-dddddddddddd', '39aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Campaña con servicios', 'pending_review', 'lipsync', 'ritmya', 'ritmya', true, 30000,
-   '{"select": 10000, "trend": 10000, "review": 10000}'),
+   '{"select": 10000, "trend": 10000, "review": 10000}', 40000, current_date + 20),
   ('39eeeeee-eeee-eeee-eeee-eeeeeeeeeeee', '39bbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'Campaña sin saldo', 'pending_review', 'other', 'artist', 'ritmya', false, 10000,
-   '{"review": 10000}');
+   '{"review": 10000}', 40000, current_date + 20);
 select is((select count(*) from public.org_transactions where campaign_id = '39dddddd-dddd-dddd-dddd-dddddddddddd'), 0::bigint, 'en revisión no se cobra nada');
 update public.campaigns set status = 'approved' where id = '39dddddd-dddd-dddd-dddd-dddddddddddd';
 select is((select -sum(amount_cents) from public.org_transactions where campaign_id = '39dddddd-dddd-dddd-dddd-dddddddddddd' and kind = 'service_fee')::bigint, 24000::bigint,

@@ -38,7 +38,8 @@ vi.mock("@/lib/scraping/apify-posts", () => ({
 vi.mock("@/lib/email", () => ({ adminRecipients: async () => [], mailDone: () => true, sendEmail: async () => ({ ok: true }), sendEmails: async () => ({}), simpleMail: () => ({}) }));
 vi.mock("@/lib/campaign-flow", () => ({}));
 vi.mock("@/lib/campaign-settings", () => ({ getCampaignFlow: async () => ({}) }));
-vi.mock("@/lib/cron/run", () => ({ sendOnce: async () => true }));
+const onceKeys: string[] = [];
+vi.mock("@/lib/cron/run", () => ({ sendOnce: async (key: string) => (onceKeys.push(key), true) }));
 vi.mock("@/lib/notify", () => ({ userEmail: async () => null, deliverableEmail: () => null }));
 vi.mock("@/lib/db", () => ({ reportError: vi.fn(), toJson: (v: unknown) => v }));
 
@@ -47,6 +48,27 @@ describe("recheckPublicationsBeforePayout", () => {
     const { recheckPublicationsBeforePayout } = await import("@/lib/views");
     const r = await recheckPublicationsBeforePayout("u1");
     expect(rpcCalls).toEqual([{ name: "record_video_metrics", video: "v2" }]);
-    expect(r).toEqual({ checked: 1, missing: 1, restored: 0 });
+    expect(r).toEqual({ checked: 1, missing: 1, restored: 0, unchecked: 0 });
+    expect(onceKeys).toEqual([]);
+  });
+  it("AD3d: si la lectura falla no retiene nada, pero avisa a Ritmya", async () => {
+    const { recheckPublicationsBeforePayout } = await import("@/lib/views");
+    const { fetchPosts } = await import("@/lib/scraping/apify-posts");
+    vi.mocked(fetchPosts).mockRejectedValueOnce(new Error("Apify caído"));
+    rpcCalls.length = 0;
+    onceKeys.length = 0;
+    const r = await recheckPublicationsBeforePayout("u1");
+    expect(rpcCalls).toEqual([]);
+    expect(r).toEqual({ checked: 0, missing: 0, restored: 0, unchecked: 2 });
+    expect(onceKeys).toEqual([expect.stringMatching(/^payout-recheck-failed:u1:\d{4}-\d{2}-\d{2}$/)]);
+  });
+  it("AD3d: un error pasajero de un vídeo también se avisa", async () => {
+    const { recheckPublicationsBeforePayout } = await import("@/lib/views");
+    const { fetchPosts } = await import("@/lib/scraping/apify-posts");
+    vi.mocked(fetchPosts).mockImplementationOnce(async (_p, links) => new Map(links.map((l) => [l.url, { found: false, error: "Rate limited" }])));
+    onceKeys.length = 0;
+    const r = await recheckPublicationsBeforePayout("u1");
+    expect(r.unchecked).toBe(2);
+    expect(onceKeys).toHaveLength(1);
   });
 });

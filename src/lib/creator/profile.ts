@@ -56,7 +56,7 @@ export async function saveProfileAndPrice(
   if (price < min || price > max) {
     const basis = pricing.manual ? "según el precio sugerido que ha fijado Ritmya" : pricing.confirmed ? "según las views de tu cuenta vinculada" : pricing.estimated ? "según las views que hemos medido" : "mientras no tengamos tus views medidas";
     // Al creador solo se le dice el mínimo, nunca el tope (16/11/2026).
-    return fail(price < min ? `Tu precio no puede bajar de tu mínimo asegurado: ${min} € (${basis}).` : `Ese precio es más alto de lo que te podemos poner ${basis}: prueba con uno más bajo.`, "price");
+    return fail(price < min ? `Tu precio no puede bajar de ${min} € (${basis}).` : `Ese precio es más alto de lo que te podemos poner ${basis}: prueba con uno más bajo.`, "price");
   }
 
   const from: ReviewStatus = creator.review_status;
