@@ -250,6 +250,28 @@ export function minOrgCounterEur(servicePct: number | null | undefined, floorNet
 export function fromOrgPrice(grossCents: number, servicePct: number | null | undefined): number {
   return fromOrgGross(grossCents, servicePct);
 }
+/**
+ * Precio con céntimos que escribe el artista (contraoferta) pasado a neto de forma que, al enseñárselo otra vez
+ * (toOrgPrice), salga lo mismo que escribió (A14b de la auditoría de Joan: 61,02 € daban 48,82 € netos, que se veían
+ * como 61,03 €). Entre los netos cercanos se elige el que da exactamente lo escrito; si ninguno lo da (con un 20 % cada
+ * céntimo neto son 1,25 céntimos brutos y hay importes que no existen), el más cercano y, a igual distancia, el menor
+ * (nunca se cobra más de lo escrito).
+ */
+export function fromOrgPriceExact(grossCents: number, servicePct: number | null | undefined): number {
+  const base = fromOrgPrice(grossCents, servicePct);
+  let best = base;
+  let bestDiff = Math.abs(toOrgPrice(base, servicePct) - grossCents);
+  for (const n of [base - 2, base - 1, base + 1, base + 2]) {
+    if (n < 0) continue;
+    const g = toOrgPrice(n, servicePct);
+    const diff = Math.abs(g - grossCents);
+    if (diff < bestDiff || (diff === bestDiff && g < toOrgPrice(best, servicePct))) {
+      best = n;
+      bestDiff = diff;
+    }
+  }
+  return best;
+}
 /** Precio que escribe el artista pasado a neto; reenviar sin tocarlo no lo cambia por el redondeo (como orgInputToNet). */
 export function orgPriceInputToNet(grossCents: number | null, currentNetCents: number | null | undefined, servicePct: number | null | undefined): number | null {
   if (grossCents == null) return null;
@@ -335,4 +357,36 @@ export function orgTxShownCents(t: { kind: string; amount_cents: number; reversa
   if (t.kind === "fee" || kind === "fee") return null;
   if (kind === "deposit") return t.amount_cents;
   return toOrgGross(t.amount_cents, servicePct);
+}
+
+/**
+ * Saldo de la organización como lo ve el artista sin recalcularlo con el % actual (AD10 de la auditoría de Joan: al bajar
+ * el % de la organización del 20 al 15 %, el saldo de GOLD MUSIC pasaba de 3.172,91 a 2.986,27 € sin ningún movimiento).
+ *  · `balance`: la suma de lo que enseña cada movimiento (orgTxShownCents): los ingresos por lo que se pagó y cada cargo
+ *    con el % de su campaña. Con un % que no cambia es lo mismo que pasar el saldo neto a bruto.
+ *  · `paidInPct`: el % con que se ingresó el saldo (servicio cobrado ÷ ingresos); sin ingresos, `orgPct`. Con él se pasan
+ *    a bruto lo que no es de ninguna campaña (ajustes sin campaña, saldo libre y reservado, crédito).
+ * `pctOf(campaignId)`: el % de cada campaña (campaign_service).
+ */
+export function orgBalanceShown(
+  txs: { id: string; kind: string; amount_cents: number; reversal_of?: string | null; campaign_id?: string | null }[],
+  pctOf: (campaignId: string) => number | null | undefined,
+  orgPct: number | null | undefined,
+): { balance: number; paidInPct: number } {
+  const kindById = new Map(txs.map((t) => [t.id, t.kind] as const));
+  const kindOf = (t: (typeof txs)[number]) => (t.reversal_of ? kindById.get(t.reversal_of) ?? t.kind : t.kind);
+  let deposits = 0;
+  let fees = 0;
+  for (const t of txs) {
+    const k = kindOf(t);
+    if (k === "deposit") deposits += t.amount_cents;
+    else if (k === "fee") fees += t.amount_cents;
+  }
+  const paidInPct = deposits > 0 ? Math.min(90, Math.max(0, (-fees / deposits) * 100)) : Math.min(90, Math.max(0, Number(orgPct) || 0));
+  let balance = 0;
+  for (const t of txs) {
+    const shown = orgTxShownCents(t, t.reversal_of ? kindById.get(t.reversal_of) ?? null : null, (t.campaign_id ? pctOf(t.campaign_id) : null) ?? paidInPct);
+    if (shown != null) balance += shown;
+  }
+  return { balance, paidInPct };
 }

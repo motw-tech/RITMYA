@@ -1,5 +1,5 @@
 "use server";
-import { fromOrgPrice, orgInputToNet, orgPriceInputToNet } from "@/lib/economics";
+import { fromOrgPrice, fromOrgPriceExact, orgInputToNet, orgPriceInputToNet } from "@/lib/economics";
 import { campaignServicePct } from "@/lib/campaign-service";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
@@ -13,8 +13,8 @@ import { formatMoney } from "@/lib/pricing";
 import { siteUrl } from "@/lib/env";
 import { checked, dbErrorMessage, reportError } from "@/lib/db";
 import { audit } from "@/lib/audit";
-import { deliverableEmail, notifyOrg, userContact } from "@/lib/notify";
-import { execStrikePenalty, maybeRequireApproval } from "@/lib/money-ops";
+import { deliverableEmail, notifyOrg } from "@/lib/notify";
+import { execStrikePenalty } from "@/lib/money-ops";
 import { canTransition } from "@/lib/campaign-transitions";
 import { CAMPAIGN_STATUS } from "@/lib/org-types";
 import { invalid, optionalHttpUrl, optionalInt, optionalNumber, requiredNumber, uuid, z } from "@/lib/validation";
@@ -23,8 +23,8 @@ import type { CampaignStatus, Json, VideoStatus } from "@/lib/database.types";
 import { hasPermission, permissionError } from "@/lib/admin-permissions";
 import { briefProblem, campaignRulesProblems, cpmField, durationProblem, firstProblem, formatBriefsField, formatBriefsRow, formatsField, formatsProblem, hashtagsField, isTikTokPostUrl, platformsField, SOUND_IS_POST, targetCitiesField, targetGenderField, type FormatBriefs } from "@/lib/campaign-form";
 import { getCampaignFlow } from "@/lib/campaign-settings";
-import { resolveSoundUrl } from "@/lib/scraping/short-links";
-import { billingPublishProblem, publishRulesProblem } from "@/lib/campaign-publish-rules";
+import { isShortTikTok, resolveSoundUrl } from "@/lib/scraping/short-links";
+import { billingPublishProblem, publishRulesProblem, SOUND_NOT_RESOLVED } from "@/lib/campaign-publish-rules";
 import { servicesFromForm, servicesRow } from "@/lib/campaign-services";
 import { contentTypeForFormats, cpmsForFormats, FORMATS, parseCpmByFormat, type Format } from "@/lib/campaign-formats";
 import { getPricingParams } from "@/lib/config";
@@ -228,6 +228,8 @@ export async function createCampaign(_prev: ActionState, formData: FormData): Pr
     const r = await notifyOrg(p.data.org_id, `Nueva campaña para aprobar: ${p.data.name}`, `hemos preparado la campaña «${p.data.name}». Entra en tu panel, revisa el brief y apruébala para que los creadores empiecen.`, orgHref(data.id), { wait: true, label: "Ver la campaña", template: "campaign.to_approve", context: { campaign_id: data.id } });
     aviso = `Campaña creada. ${mailsInfo(r, "persona(s) de la organización")}`;
   }
+  // A13: si TikTok no abrió el enlace corto del sound, se dice en la ficha.
+  if (p.data.sound_url && isShortTikTok(p.data.sound_url)) aviso = `${aviso ? `${aviso} ` : ""}${SOUND_NOT_RESOLVED}`;
   redirect(`/app/admin/campanas/${data.id}${aviso ? `?aviso=${encodeURIComponent(aviso)}` : ""}`);
 }
 
@@ -250,6 +252,8 @@ export async function updateCampaign(_prev: ActionState, formData: FormData): Pr
     p.data.sound_url = (await resolveSoundUrl(p.data.sound_url)) || undefined;
     if (isTikTokPostUrl(p.data.sound_url)) return { error: SOUND_IS_POST, fieldErrors: { sound_url: SOUND_IS_POST } };
   }
+  // A13: enlace corto del sound nuevo que TikTok no ha abierto: se guarda tal cual y se avisa.
+  const soundShort = !!p.data.sound_url && p.data.sound_url !== before.sound_url && isShortTikTok(p.data.sound_url);
   let next = clean(p.data, await getPricingParams());
   try {
     next = await moneyToNet(next, before);
@@ -341,6 +345,7 @@ export async function updateCampaign(_prev: ActionState, formData: FormData): Pr
   revalidatePath("/app/admin/campanas");
   revalidatePath("/app/artista", "layout");
   revalidatePath("/app/creador/campanas");
+  if (soundShort) info = `${info ? `${info} ` : ""}${SOUND_NOT_RESOLVED}`;
   return { ok: true, info };
 }
 
@@ -575,7 +580,7 @@ export async function decideApplicationAdmin(_prev: ActionState, formData: FormD
   // La contraoferta se escribe como la ve el artista (con su % de servicio) y se guarda en neto, como la suya.
   const shown = Math.round((d.counter_eur ?? 0) * 100);
   const pct = await campaignServicePct(app.campaign_id, Number(app.campaigns?.organizations?.service_pct ?? 0));
-  const r = await decideApplication(s.userId, "admin", d.id, d.action === "counter" ? { action: "counter", counter_cents: fromOrgPrice(shown, pct), shown_cents: shown, note: d.note } : d.action === "reject" ? { action: "reject", note: d.note } : { action: "accept" }, d.action === "accept" ? (d.expected_cents ?? null) : null);
+  const r = await decideApplication(s.userId, "admin", d.id, d.action === "counter" ? { action: "counter", counter_cents: fromOrgPriceExact(shown, pct), shown_cents: shown, note: d.note } : d.action === "reject" ? { action: "reject", note: d.note } : { action: "accept" }, d.action === "accept" ? (d.expected_cents ?? null) : null);
   if (!r.ok) return { error: r.error };
   revalidatePath(`/app/admin/campanas/${d.campaign_id}`);
   revalidatePath("/app/artista", "layout");
@@ -648,8 +653,8 @@ export async function removeCreatorAdmin(_prev: ActionState, formData: FormData)
 }
 
 /**
- * Aviso o penalización a un creador. La penalización resta dinero: exige «Mover dinero», pasa por la doble aprobación
- * como un ajuste negativo y lleva el request_id del formulario, así que un doble clic no resta dos veces.
+ * Aviso o penalización a un creador. La penalización resta dinero: exige «Mover dinero», lo hace un admin y queda en Actividad (sin doble aprobación, AD9),
+ * y lleva el request_id del formulario, así que un doble clic no resta dos veces.
  */
 export async function strikeAdmin(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
@@ -664,9 +669,6 @@ export async function strikeAdmin(_prev: ActionState, formData: FormData): Promi
     const cents = d.amount_eur != null ? Math.round(d.amount_eur * 100) : 0;
     if (cents <= 0) return { error: "Indica el importe de la penalización.", fieldErrors: { amount_eur: "Obligatorio." } };
     const input = { creator_id: d.creator_id, campaign_id: d.campaign_id || null, reason: d.reason, cents, request_id: d.request_id ?? null };
-    const { name } = await userContact(d.creator_id);
-    const pending = await maybeRequireApproval(s.userId, "strike_penalty", -cents, input, `Penalización de ${formatMoney(cents)} a ${name} (${d.reason})`, d.request_id);
-    if (pending) return pending;
     return execStrikePenalty(s.userId, input);
   }
   const r = await issueStrike(s.userId, "admin", { creator_id: d.creator_id, campaign_id: d.campaign_id || null, kind: "warning", reason: d.reason });

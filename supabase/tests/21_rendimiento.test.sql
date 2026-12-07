@@ -22,7 +22,7 @@ insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, ra
   ('d2222222-2222-2222-2222-222222222222', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'rend-c2@test.local', '{"provider":"email"}', '{"full_name":"Creador Rendimiento"}', now(), now()),
   ('d2333333-3333-3333-3333-333333333333', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'rend-org@test.local', '{"provider":"email","role":"artist"}', '{"full_name":"Sello Rendimiento"}', now(), now());
 update public.profiles set role = 'artist' where id = 'd2333333-3333-3333-3333-333333333333';
-update public.creators set review_status = 'approved' where user_id in ('d2111111-1111-1111-1111-111111111111', 'd2222222-2222-2222-2222-222222222222');
+update public.creators set birth_date = coalesce(birth_date, '1990-01-01'), review_status = 'approved' where user_id in ('d2111111-1111-1111-1111-111111111111', 'd2222222-2222-2222-2222-222222222222');
 insert into public.organizations (id, name, service_pct) values ('d2aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Sello Rendimiento', 0);
 insert into public.organization_members (org_id, user_id, email, role, status) values
   ('d2aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'd2333333-3333-3333-3333-333333333333', 'rend-org@test.local', 'owner', 'active');

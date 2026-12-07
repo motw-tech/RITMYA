@@ -29,7 +29,7 @@ insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, ra
   ('f3555555-5555-5555-5555-555555555555', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'br-org@test.local', '{"provider":"email","role":"artist"}', '{"full_name":"Sello BR"}', now(), now()),
   ('f3666666-6666-6666-6666-666666666666', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'br-admin@test.local', '{"provider":"email"}', '{"full_name":"Admin BR"}', now(), now());
 update public.profiles set role = 'admin' where id = 'f3666666-6666-6666-6666-666666666666';
-update public.creators set review_status = 'approved', display_name = 'Creador ' || substr(user_id::text, 1, 3)
+update public.creators set birth_date = coalesce(birth_date, '1990-01-01'), review_status = 'approved', display_name = 'Creador ' || substr(user_id::text, 1, 3)
  where user_id in ('f3111111-1111-1111-1111-111111111111', 'f3222222-2222-2222-2222-222222222222', 'f3333333-3333-3333-3333-333333333333', 'f3444444-4444-4444-4444-444444444444');
 insert into public.creator_accounts (creator_id, platform, handle, median_views_30d, verified, link_status, linked_at) values
   ('f3111111-1111-1111-1111-111111111111', 'tiktok', 'bruno', 10000, true, 'linked', now()),

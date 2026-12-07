@@ -504,7 +504,7 @@ export async function deleteCreator(id: string, force = false): Promise<ActionSt
 /**
  * Cobro de un creador dado de baja (ya no puede entrar a pedirlo): crea el cobro de todo su disponible en su nombre
  * (función admin_request_payout → request_payout, con el admin como actor). Exige «Pagar cobros». No mueve dinero:
- * pagarlo sigue el flujo de Dinero → Cobros (factura o pago sin factura, y la doble aprobación por encima del umbral).
+ * pagarlo sigue el flujo de Dinero → Cobros (factura o pago sin factura).
  */
 export async function requestPayoutForDeleted(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");

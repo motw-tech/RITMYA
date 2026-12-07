@@ -60,3 +60,22 @@ export async function billingPublishProblem(orgId: string, who: "admin" | "org")
   }
   return billingProblemText(b, who);
 }
+
+/** «500 €», «1.000 €». */
+const eurPlain = (eur: number) => `${new Intl.NumberFormat("es-ES", { maximumFractionDigits: 2, useGrouping: true }).format(eur)} €`;
+
+/**
+ * A4b de la auditoría de Joan: una campaña normal no se envía a revisión sin presupuesto (como mínimo min_budget_eur, en
+ * lo que ve el artista: neto ÷ (1 − % de la campaña)) («Se envió una sin presupuesto ("Sin tope")…»). La fecha no se
+ * exige: al publicarla sin fecha, campaigns_one_month pone inicio = hoy y fin = un mes después. `budgetNetCents` en
+ * neto, como se guarda. La base de datos vuelve a comprobar el presupuesto. null si se puede enviar.
+ */
+export function sendToReviewProblem(c: { budgetNetCents: number | null | undefined }, pct: number, minBudgetEur: number): { field: "budget_eur"; error: string } | null {
+  if (c.budgetNetCents == null) return { field: "budget_eur", error: minBudgetEur > 0 ? `Escribe el presupuesto: mínimo ${eurPlain(minBudgetEur)}.` : "Escribe el presupuesto de la campaña." };
+  // Un céntimo de margen por el redondeo de ida y vuelta (500 € en bruto → neto → bruto), como publishRulesProblem.
+  if (minBudgetEur > 0 && toOrgGross(c.budgetNetCents, pct) + 1 < minBudgetEur * 100) return { field: "budget_eur", error: `El presupuesto mínimo de una campaña es ${eurPlain(minBudgetEur)}.` };
+  return null;
+}
+
+/** A13: TikTok no ha abierto el enlace corto del sound (vm.tiktok.com) al guardar la campaña: se guarda tal cual y se avisa. */
+export const SOUND_NOT_RESOLVED = "No hemos podido abrir el enlace corto del sound (vm.tiktok.com): lo hemos guardado tal cual. Si puedes, pega el enlace completo del sound (tiktok.com/music/…).";

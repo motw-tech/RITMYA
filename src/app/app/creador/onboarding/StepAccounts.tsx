@@ -45,7 +45,7 @@ export function StepAccounts({ pending, error, run, go, accounts, setAccounts, s
     <div className="space-y-5 @3xl:space-y-6">
       <div>
         <h1 className="au-title font-display text-2xl font-extrabold uppercase tracking-tight">Tu cuenta de TikTok</h1>
-        <p className="au-muted mt-1 text-sm text-white/65">{scrapingEnabled ? "Escribe tu usuario: leemos las views públicas de tus vídeos con canción de los últimos 30 días para calcular tu mínimo asegurado por vídeo." : "Introduce tu usuario y tus cifras aproximadas; las comprobaremos antes de aprobar tu perfil."}</p>
+        <p className="au-muted mt-1 text-sm text-white/65">{scrapingEnabled ? "Escribe tu usuario: leemos las views públicas de tus vídeos con canción de los últimos 30 días para calcular tu rango de precio por vídeo." : "Introduce tu usuario y tus cifras aproximadas; las comprobaremos antes de aprobar tu perfil."}</p>
       </div>
 
       {/* Web ancha: cuentas y formulario a la izquierda, el mínimo para entrar a la derecha. En la app, en columna. */}

@@ -12,7 +12,7 @@ import { reportError } from "@/lib/db";
  * ingresos de la organización siguen con el % de la organización.
  */
 
-/** % de varias campañas. La que no tenga (no debería pasar) usa `fallback`, el de su organización. */
+/** % de varias campañas. La que no tenga fila (no debería pasar) usa `fallback`, el de su organización; si la lectura falla, lanza (L-D3). */
 export async function campaignServicePcts(
   campaigns: { id: string; org_id?: string | null }[],
   fallback: (orgId: string | null | undefined) => number | null | undefined,
@@ -26,16 +26,24 @@ export async function campaignServicePcts(
       for (const r of rows) out.set(r.campaign_id, Number(r.service_pct));
     } catch (e) {
       reportError("campaignServicePcts", e, { count: ids.length });
+      throw e;
     }
   }
   for (const c of campaigns) if (!out.has(c.id)) out.set(c.id, Number(fallback(c.org_id) ?? 0) || 0);
   return out;
 }
 
-/** % de una campaña; sin dato, `fallback` (el de su organización, o una función que lo lea). */
+/**
+ * % de una campaña; sin fila, `fallback` (el de su organización, o una función que lo lea). Si la lectura falla, lanza
+ * (L-D3): ese % convierte dinero, y volver en silencio al de la organización (que puede haber cambiado) reservaría o
+ * enseñaría otra cifra. Quien llama da su error («No se han podido leer los datos…»).
+ */
 export async function campaignServicePct(campaignId: string, fallback: number | null | undefined | (() => Promise<number>)): Promise<number> {
   const { data, error } = await createAdminClient().from("campaign_service").select("service_pct").eq("campaign_id", campaignId).maybeSingle();
-  if (error) reportError("campaignServicePct", error, { campaignId });
+  if (error) {
+    reportError("campaignServicePct", error, { campaignId });
+    throw new Error("No se ha podido leer el % de servicio de la campaña.");
+  }
   if (data) return Number(data.service_pct);
   return typeof fallback === "function" ? fallback() : Number(fallback ?? 0) || 0;
 }

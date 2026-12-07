@@ -13,7 +13,7 @@ insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, ra
 select ('97' || n || n || n || n || n || n || '-' || n || n || n || n || '-' || n || n || n || n || '-' || n || n || n || n || '-' || repeat(n, 12))::uuid,
        '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'postjoan-' || n || '@test.local', '{"provider":"email"}', '{"full_name":"Creador post-Joan"}', now(), now()
 from unnest(array['1', '2', '3', '4']) as n;
-update public.creators set review_status = 'approved' where user_id::text like '97%';
+update public.creators set birth_date = coalesce(birth_date, '1990-01-01'), review_status = 'approved' where user_id::text like '97%';
 
 -- ---------- 1. Cuota de servicios con el % de la campaña ----------
 insert into public.organizations (id, name, service_pct) values ('97aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Sello cuota', 20);
@@ -71,7 +71,7 @@ select ok((select decided_at >= now() - interval '1 second' from public.campaign
 -- ---------- 4. Baja por plazo con la fila bloqueada y funciones internas ----------
 select ok(pg_get_functiondef('public.expire_deadlines_queued()'::regprocedure) like '%deadline_extended_at is not distinct from r.deadline_extended_at%',
   'la baja por plazo vuelve a comprobar con la fila bloqueada');
-select ok(not has_function_privilege('authenticated', 'public.shift_pause_clocks(uuid[], timestamptz)', 'execute'), 'shift_pause_clocks: no para authenticated');
+select ok(not has_function_privilege('authenticated', 'public.shift_pause_clocks(uuid[], timestamptz, timestamptz)', 'execute'), 'shift_pause_clocks: no para authenticated');
 
 select * from finish();
 rollback;

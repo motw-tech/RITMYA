@@ -26,7 +26,7 @@ insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, ra
   ('66666666-6666-6666-6666-666666666666', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'susp@test.local', '{"provider":"email"}', '{"full_name":"Suspendido"}', now(), now());
 update public.profiles set role = 'admin' where id = '44444444-4444-4444-4444-444444444444';
 update public.profiles set status = 'suspended' where id = '66666666-6666-6666-6666-666666666666';
-update public.creators set review_status = 'approved', fiscal = '{"tax_id":"X1234567Z","iban":"ES9121000418450200051332"}'
+update public.creators set birth_date = coalesce(birth_date, '1990-01-01'), review_status = 'approved', fiscal = '{"tax_id":"X1234567Z","iban":"ES9121000418450200051332"}'
   where user_id in ('11111111-1111-1111-1111-111111111111', '22222222-2222-2222-2222-222222222222');
 insert into public.creator_private (user_id, internal_note, internal_rating) values ('11111111-1111-1111-1111-111111111111', 'nota interna', 4);
 insert into public.creator_accounts (creator_id, platform, handle) values ('11111111-1111-1111-1111-111111111111', 'tiktok', 'creadora');
@@ -62,7 +62,7 @@ select throws_ok($$ update public.profiles set status = 'active', suspended_reas
   '#1 el creador no puede tocar su estado');
 select throws_ok($$ update public.profiles set full_name = 'Nuevo nombre', country = 'MX' where id = '11111111-1111-1111-1111-111111111111' $$, '42501', null,
   '#311 nombre y país solo por el servidor (validación y registro de actividad)');
-select throws_ok($$ update public.creators set review_status = 'approved' where user_id = '11111111-1111-1111-1111-111111111111' $$, '42501', null,
+select throws_ok($$ update public.creators set birth_date = coalesce(birth_date, '1990-01-01'), review_status = 'approved' where user_id = '11111111-1111-1111-1111-111111111111' $$, '42501', null,
   '#3 el creador no puede autoaprobarse');
 select throws_ok($$ update public.creators set price_cents = 150000 where user_id = '11111111-1111-1111-1111-111111111111' $$, '42501', null,
   '#3 el creador no puede fijarse el precio');

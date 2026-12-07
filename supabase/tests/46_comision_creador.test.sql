@@ -20,7 +20,7 @@ insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, ra
   ('46111111-1111-1111-1111-111111111111', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'n-c@test.local', '{"provider":"email"}', '{"full_name":"Creadora N"}', now(), now()),
   ('46333333-3333-3333-3333-333333333333', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'n-org@test.local', '{"provider":"email","role":"artist"}', '{"full_name":"Sello N"}', now(), now());
 update public.profiles set role = 'artist' where id = '46333333-3333-3333-3333-333333333333';
-update public.creators set review_status = 'approved', fiscal = '{"kind":"autonomo","tax_id":"X1234567Z","iban":"ES9121000418450200051332"}'
+update public.creators set birth_date = coalesce(birth_date, '1990-01-01'), review_status = 'approved', fiscal = '{"kind":"autonomo","tax_id":"X1234567Z","iban":"ES9121000418450200051332"}'
   where user_id = '46111111-1111-1111-1111-111111111111';
 insert into public.creator_accounts (creator_id, platform, handle, link_status, linked_at) values
   ('46111111-1111-1111-1111-111111111111', 'tiktok', 'creadora.n', 'linked', now());

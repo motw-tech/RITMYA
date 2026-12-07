@@ -13,8 +13,9 @@ vi.mock("@/lib/supabase/admin", () => ({
       q.select = () => q;
       q.in = (_c: string, v: string[]) => ((ids = v), q);
       q.eq = (_c: string, v: string) => ((ids = [v]), q);
-      q.maybeSingle = async () => ({ data: rows.find((r) => ids.includes(r.campaign_id)) ?? null, error: null });
-      q.then = (ok: (v: unknown) => unknown) => Promise.resolve({ data: rows.filter((r) => ids.includes(r.campaign_id)), error: null }).then(ok);
+      const err = () => (ids.includes("err") ? { message: "caída" } : null);
+      q.maybeSingle = async () => ({ data: err() ? null : rows.find((r) => ids.includes(r.campaign_id)) ?? null, error: err() });
+      q.then = (ok: (v: unknown) => unknown) => Promise.resolve({ data: err() ? null : rows.filter((r) => ids.includes(r.campaign_id)), error: err() }).then(ok);
       return q;
     },
   }),
@@ -37,5 +38,10 @@ describe("% de servicio por campaña (auditoría 05/12/2026, AD10)", () => {
     const m = await campaignServicePcts([{ id: "c1", org_id: "o1" }, { id: "c2", org_id: "o2" }], (org) => (org === "o2" ? 10 : 99));
     expect(m.get("c1")).toBe(20);
     expect(m.get("c2")).toBe(10);
+  });
+
+  it("L-D3: si no se puede leer el % de la campaña, falla en vez de usar el de la organización (cobraría otro %)", async () => {
+    await expect(campaignServicePct("err", 25)).rejects.toThrow();
+    await expect(campaignServicePcts([{ id: "err", org_id: "o1" }], () => 25)).rejects.toThrow();
   });
 });

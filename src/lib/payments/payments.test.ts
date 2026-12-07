@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+
+vi.mock("server-only", () => ({}));
 import { buildRedsysCheckout, decodeParams, encodeParams, newOrderRef, orderKey, parseRedsysNotification, redsysConfig, redsysEvent, signParams, verifySignature } from "@/lib/payments/redsys";
 import { adyenConfig, adyenHmac, adyenSigningString, createAdyenSession, parseAdyenWebhook, verifyAdyenItem, type AdyenNotificationItem } from "@/lib/payments/adyen";
 

@@ -39,8 +39,9 @@ describe("KPIs del informe de campaña", () => {
     expect(k.published).toBe(2);
     expect(k.creators).toBe(2);
     expect(k.views).toBe(40_000);
-    expect(k.views7d).toBe(28_000);
-    expect(k.views30d).toBe(29_000);
+    // A6c: un solo criterio de medida (el de los premios); ya no se suman las views a 7 y 30 días.
+    expect(k.views7d).toBeNull();
+    expect(k.views30d).toBeNull();
     expect(k.likes).toBe(1000);
     expect(k.comments).toBe(12);
     expect(k.shares).toBeNull();

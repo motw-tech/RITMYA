@@ -24,6 +24,37 @@ export type PostKind = "video" | "photo";
 
 export const PLATFORM_LABEL: Record<VideoPlatform, string> = { tiktok: "TikTok", instagram: "Instagram", youtube: "YouTube" };
 
+/**
+ * Id de una publicación de TikTok en las formas sin usuario (M6): /v/<id>.html (m.tiktok.com), /embed/v2/<id> y
+ * /embed/<id>. `lower` son las partes de la ruta en minúsculas.
+ */
+export function tiktokEmbedId(lower: string[], parts: string[]): string | null {
+  let id: string | null = null;
+  if (lower[0] === "v" && parts.length === 2) id = parts[1].replace(/\.html$/i, "");
+  else if (lower[0] === "embed" && lower[1] === "v2") id = parts[2] ?? null;
+  else if (lower[0] === "embed") id = parts[1] ?? null;
+  return id && /^\d{8,25}$/.test(id) ? id : null;
+}
+
+/**
+ * Enlace canónico de una publicación de TikTok. Sin usuario (formas /embed/ o /v/), /embed/v2/<id>, que TikTok abre y
+ * que esta misma función vuelve a leer con su id; al leerlo se usa la cuenta vinculada (withAccountHandle).
+ */
+export function tiktokPostUrl(handle: string | null, kind: PostKind | null | undefined, id: string): string {
+  return handle ? `https://www.tiktok.com/@${handle}/${kind === "photo" ? "photo" : "video"}/${id}` : `https://www.tiktok.com/embed/v2/${id}`;
+}
+
+/**
+ * El mismo enlace leído con la cuenta vinculada del creador (L-V1): Chartex lista los vídeos por cuenta y el @ del
+ * enlace puede ser viejo (cambió de usuario) o faltar. Si cambia el usuario, cambia también la URL (que es la clave del
+ * resultado de fetchPosts): quien la use tiene que leer el resultado con el enlace devuelto.
+ */
+export function withAccountHandle(link: ParsedVideoLink, handle: string | null | undefined): ParsedVideoLink {
+  const h = handle?.replace(/^@/, "").toLowerCase() || null;
+  if (link.platform !== "tiktok" || !h || !link.externalId || link.handle === h) return link;
+  return { ...link, handle: h, url: tiktokPostUrl(h, link.kind, link.externalId) };
+}
+
 /** Analiza un enlace pegado por el creador. Devuelve null si no es un vídeo de una red admitida. */
 export function parseVideoLink(raw: string): ParsedVideoLink | null {
   let u: URL;
@@ -38,21 +69,28 @@ export function parseVideoLink(raw: string): ParsedVideoLink | null {
 
   if (host === "tiktok.com" || host.endsWith(".tiktok.com")) {
     // https://www.tiktok.com/@usuario/video/7234567890123456789 o …/photo/… en los carruseles de fotos (06/12/2026: se
-    // miden igual, por el id de la publicación; vídeos y fotos comparten la numeración de TikTok).
+    // miden igual, por el id de la publicación; vídeos y fotos comparten la numeración de TikTok). «video»/«photo» sin
+    // distinguir mayúsculas (M6). Con el @ vacío (L-V4) el enlace se lee sin usuario: Chartex usa la cuenta vinculada.
+    const lower = parts.map((p) => p.toLowerCase());
     const at = parts.findIndex((p) => p.startsWith("@"));
-    const vi = parts.findIndex((p) => p === "video" || p === "photo");
+    const vi = lower.findIndex((p) => p === "video" || p === "photo");
     if (at >= 0 && vi > at && /^\d{8,25}$/.test(parts[vi + 1] ?? "")) {
-      const handle = parts[at].slice(1).toLowerCase();
-      const kind: PostKind = parts[vi] === "photo" ? "photo" : "video";
-      return { platform: "tiktok", externalId: parts[vi + 1], handle, url: `https://www.tiktok.com/@${parts[at].slice(1)}/${kind}/${parts[vi + 1]}`, kind };
+      const handle = parts[at].slice(1).toLowerCase() || null;
+      const kind: PostKind = lower[vi] === "photo" ? "photo" : "video";
+      return { platform: "tiktok", externalId: parts[vi + 1], handle, url: tiktokPostUrl(handle ? parts[at].slice(1) : null, kind, parts[vi + 1]), kind };
     }
+    // Otras formas del mismo vídeo (M6): m.tiktok.com/v/<id>.html, /embed/v2/<id> y /embed/<id>. Sin usuario ni formato.
+    const embedId = tiktokEmbedId(lower, parts);
+    if (embedId) return { platform: "tiktok", externalId: embedId, handle: null, url: tiktokPostUrl(null, null, embedId), kind: null };
     // Enlaces cortos de la app (vm.tiktok.com/ZM…/): se resuelven al verificar.
     if (/^(vm|vt)\./.test(u.hostname.toLowerCase()) && parts.length === 1) return { platform: "tiktok", externalId: null, handle: null, url: `https://${u.hostname.toLowerCase()}/${parts[0]}/` };
     return null;
   }
 
   if (host === "instagram.com") {
-    // https://www.instagram.com/reel/SHORTCODE/ · /reels/ · /p/ · /usuario/reel/SHORTCODE/
+    // https://www.instagram.com/reel/SHORTCODE/ · /reels/ · /p/ · /usuario/reel/SHORTCODE/. instagram.com/share/… (M5) es
+    // un enlace corto con un token, no el shortcode: se abre al pegarlo (short-links.ts); sin abrir no se sabe leer.
+    if ((parts[0] ?? "").toLowerCase() === "share") return null;
     const i = parts.findIndex((p) => p === "reel" || p === "reels" || p === "p" || p === "tv");
     const code = i >= 0 ? parts[i + 1] : undefined;
     if (!code || !/^[A-Za-z0-9_-]{5,40}$/.test(code)) return null;

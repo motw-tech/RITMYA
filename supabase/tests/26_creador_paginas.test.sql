@@ -17,7 +17,7 @@ alter table public.campaigns alter column max_videos_per_creator drop default;
 -- ---------- Datos ----------
 insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, raw_user_meta_data, created_at, updated_at) values
   ('d6111111-1111-1111-1111-111111111111', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'cp-uno@test.local', '{"provider":"email"}', '{"full_name":"Creador Páginas"}', now(), now());
-update public.creators set review_status = 'approved' where user_id = 'd6111111-1111-1111-1111-111111111111';
+update public.creators set birth_date = coalesce(birth_date, '1990-01-01'), review_status = 'approved' where user_id = 'd6111111-1111-1111-1111-111111111111';
 insert into public.organizations (id, name, service_pct) values ('d6000000-0000-4000-a000-0000000000a1', 'Sello páginas', 0);
 insert into public.campaigns (id, org_id, name, status, budget_cents, delivery_days, end_date) values
   ('d6000000-0000-4000-a000-0000000000c1', 'd6000000-0000-4000-a000-0000000000a1', 'Terminada', 'finished', 100000, 7, null),

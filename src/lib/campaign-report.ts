@@ -61,9 +61,13 @@ export interface CampaignReportKpis {
   creators: number;
   /** Views actuales de los vídeos medidos. */
   views: number;
-  /** Suma de views a 7 y 30 días de la publicación (null si aún no hay ninguna medida). */
-  views7d: number | null;
-  views30d: number | null;
+  /**
+   * Antes, la suma de views a 7 y 30 días de cada publicación. Ya no se calculan (A6c de la auditoría de Joan: un solo
+   * criterio de medida, el de los premios —views a los N días del cierre—): siempre null, para que el informe no las
+   * enseñe. Se quitarán del tipo cuando el informe deje de leerlas.
+   */
+  views7d: null;
+  views30d: null;
   likes: number | null;
   comments: number | null;
   shares: number | null;
@@ -89,8 +93,8 @@ export function campaignReportKpis(videos: ReportVideo[], opts: { prizesAwardedC
     published: approved.filter(isPublishedVideo).length,
     creators: new Set(approved.map((v) => v.creator_id)).size,
     views,
-    views7d: sumOrNull(approved, (v) => v.views_7d),
-    views30d: sumOrNull(approved, (v) => v.views_30d),
+    views7d: null,
+    views30d: null,
     likes: sumOrNull(measured, (v) => v.likes),
     comments: sumOrNull(measured, (v) => v.comments),
     shares: sumOrNull(measured, (v) => v.shares),
@@ -167,4 +171,21 @@ export function reportInvestmentShown(videosNetCents: number, prizesNetCents: nu
   const videos = toOrgGross(videosNetCents, servicePct);
   const prizes = toOrgGross(prizesNetCents, servicePct);
   return { videos, prizes, total: videos + prizes };
+}
+
+/**
+ * La misma «Inversión», pero sumando vídeo a vídeo lo que se cargó (precio y bonus, cada uno pasado a bruto por separado,
+ * como cada movimiento de Saldo y facturas: orgTxShownCents). Así el informe y el saldo dan la misma cifra al céntimo
+ * (A14d de la auditoría de Joan: convertir la suma de netos podía diferir unos céntimos de la suma de cargos).
+ */
+export function reportInvestmentShownByVideo(videos: ReportVideo[], prizesNetCents: number, servicePct: number | null | undefined): { videos: number; prizes: number; total: number } {
+  let shown = 0;
+  for (const v of videos) {
+    if (v.status !== "approved") continue;
+    const price = v.earning_id ? v.price_cents ?? 0 : 0;
+    const bonus = v.bonus_status === "pending" || v.bonus_status === "granted" ? v.bonus_reserved_cents ?? 0 : 0;
+    shown += (price ? toOrgGross(price, servicePct) : 0) + (bonus ? toOrgGross(bonus, servicePct) : 0);
+  }
+  const prizes = toOrgGross(Math.max(0, prizesNetCents), servicePct);
+  return { videos: shown, prizes, total: shown + prizes };
 }

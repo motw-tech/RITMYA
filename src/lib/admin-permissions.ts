@@ -15,7 +15,7 @@ export const ADMIN_PERMISSIONS = [
   // Separado de «Enlaces de acceso» (auditoría 01/12/2026): cambiar el email da la cuenta entera (con «¿Olvidaste tu
   // contraseña?» se entra y se puede cambiar el IBAN), así que es un permiso propio.
   { id: "account.email", label: "Cambiar el email de una cuenta", help: "Cambiar el email de acceso de un creador. Quien lo cambia puede entrar en esa cuenta (y cambiar su IBAN): dalo solo a quien lo necesite." },
-  { id: "admins.manage", label: "Gestionar admins", help: "Dar y quitar estos permisos y fijar el importe de doble aprobación." },
+  { id: "admins.manage", label: "Gestionar admins", help: "Dar y quitar estos permisos y revocar admins." },
 ] as const;
 
 export type AdminPermission = (typeof ADMIN_PERMISSIONS)[number]["id"];

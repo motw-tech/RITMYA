@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { hasPermission, permissionError } from "@/lib/admin-permissions";
-import { APPROVAL_PERMISSION, approvalBlocker, cancelBlocker, dualApprovalChangeNeedsApproval, dualApprovalTeamError, hadOtherManagerRecently, needsDualApproval, permissionApprovers, permissionsChangeApproval, permissionsChangeError, revokeAdminError, revokeAdminNeedsApproval } from "@/lib/admin-rules";
+import * as rules from "@/lib/admin-rules";
+import { APPROVAL_PERMISSION, approvalBlocker, cancelBlocker, permissionApprovers, permissionsChangeApproval, permissionsChangeError, revokeAdminError } from "@/lib/admin-rules";
 import { ADMIN_TRANSITIONS, canTransition } from "@/lib/campaign-transitions";
 import { prizeAmountEur, prizeDescription, quarterFromKey } from "@/app/app/admin/(plataforma)/ranking/prize";
 import type { CampaignStatus, MoneyApprovalKind } from "@/lib/database.types";
@@ -67,12 +68,8 @@ describe("doble aprobación", () => {
     }
   });
 
-  it("el umbral se compara en valor absoluto (un ajuste negativo también)", () => {
-    expect(needsDualApproval(100_000, 500_000)).toBe(true);
-    expect(needsDualApproval(100_000, -500_000)).toBe(true);
-    expect(needsDualApproval(100_000, -100_000)).toBe(false);
-    expect(needsDualApproval(100_000, 99_999)).toBe(false);
-    expect(needsDualApproval(null, -5_000_000)).toBe(false);
+  it("sin doble aprobación (AD9): no queda umbral ni reglas de aprobadores", () => {
+    for (const gone of ["needsDualApproval", "dualApprovalTeamError", "dualApprovalChangeNeedsApproval", "revokeAdminNeedsApproval", "hadOtherManagerRecently"]) expect(gone in rules).toBe(false);
   });
 
   it("solo quien la pidió la retira, mientras está pendiente", () => {
@@ -81,18 +78,6 @@ describe("doble aprobación", () => {
     expect(cancelBlocker({ status: "approved", requested_by: "a1" }, "a1")).toMatch(/ya no está pendiente/);
   });
 
-  it("activarla exige dos admins con «Pagar cobros» y dos con «Mover dinero»", () => {
-    expect(dualApprovalTeamError([{ id: "a1", admin_permissions: null }])).toMatch(/dos admins/);
-    expect(dualApprovalTeamError([{ id: "a1", admin_permissions: null }, { id: "a2", admin_permissions: ["money.pay"] }])).toMatch(/ahora hay 2 y 1/);
-    expect(dualApprovalTeamError([{ id: "a1", admin_permissions: null }, { id: "a2", admin_permissions: ["money.pay", "money.adjust"] }])).toBeNull();
-  });
-
-  it("desactivarla o subir el umbral necesita a otra persona; bajarlo o activarla, no", () => {
-    expect(dualApprovalChangeNeedsApproval(100_000, null)).toBe(true);
-    expect(dualApprovalChangeNeedsApproval(100_000, 200_000)).toBe(true);
-    expect(dualApprovalChangeNeedsApproval(100_000, 50_000)).toBe(false);
-    expect(dualApprovalChangeNeedsApproval(null, 50_000)).toBe(false);
-  });
 });
 
 describe("gestión de admins", () => {
@@ -102,49 +87,38 @@ describe("gestión de admins", () => {
   ];
 
   it("revocar un admin: no a uno mismo ni al último con «Gestionar admins»", () => {
-    expect(revokeAdminError(team, "a1", "a1", false)).toMatch(/a ti mismo/);
-    expect(revokeAdminError(team, "a2", "a1", false)).toMatch(/al menos un admin con «Gestionar admins»/);
-    expect(revokeAdminError(team, "a1", "a2", false)).toBeNull();
-    expect(revokeAdminError(team, "a1", "a9", false)).toMatch(/no es un admin activo/);
-    // Con la doble aprobación, sin dos personas que aprueben no se puede.
-    expect(revokeAdminError(team, "a1", "a2", true)).toMatch(/doble aprobación/);
-    expect(revokeAdminNeedsApproval({ id: "a2", admin_permissions: ["money.pay"] }, true)).toBe(true);
-    expect(revokeAdminNeedsApproval({ id: "a2", admin_permissions: [] }, true)).toBe(false);
-    expect(revokeAdminNeedsApproval({ id: "a2", admin_permissions: null }, false)).toBe(false);
+    expect(revokeAdminError(team, "a1", "a1")).toMatch(/a ti mismo/);
+    expect(revokeAdminError(team, "a2", "a1")).toMatch(/al menos un admin con «Gestionar admins»/);
+    expect(revokeAdminError(team, "a1", "a2")).toBeNull();
+    expect(revokeAdminError(team, "a1", "a9")).toMatch(/no es un admin activo/);
   });
 
   it("no se puede quitar «Gestionar admins» al último que lo tiene", () => {
-    expect(permissionsChangeError(team, "a1", ["money.pay"], false)).toMatch(/al menos un admin con «Gestionar admins»/);
-    expect(permissionsChangeError(team, "a1", [], false)).toMatch(/Gestionar admins/);
-    expect(permissionsChangeError(team, "a2", ["money.pay"], false)).toBeNull();
-    expect(permissionsChangeError([...team, { id: "a3", admin_permissions: ["admins.manage"] }], "a1", [], false)).toBeNull();
-  });
-
-  it("con doble aprobación activa, no se puede dejar sin quien apruebe", () => {
-    expect(permissionsChangeError(team, "a2", ["money.pay"], true)).toMatch(/doble aprobación/);
-    expect(permissionsChangeError(team, "a2", ["money.pay"], false)).toBeNull();
+    expect(permissionsChangeError(team, "a1", ["money.pay"])).toMatch(/al menos un admin con «Gestionar admins»/);
+    expect(permissionsChangeError(team, "a1", [])).toMatch(/Gestionar admins/);
+    expect(permissionsChangeError(team, "a2", ["money.pay"])).toBeNull();
+    expect(permissionsChangeError([...team, { id: "a3", admin_permissions: ["admins.manage"] }], "a1", [])).toBeNull();
   });
 
   it("el usuario tiene que ser un admin activo", () => {
-    expect(permissionsChangeError(team, "zz", null, false)).toMatch(/no es un admin activo/);
+    expect(permissionsChangeError(team, "zz", null)).toMatch(/no es un admin activo/);
   });
 
   it("darse permisos a uno mismo siempre necesita a otra persona (S3-1)", () => {
-    expect(permissionsChangeApproval("a2", "a2", ["money.pay"], ["money.pay", "admins.manage"], false)).toBe("self_grant");
-    expect(permissionsChangeApproval("a2", "a2", ["money.pay"], null, false)).toBe("self_grant");
+    expect(permissionsChangeApproval("a2", "a2", ["money.pay"], ["money.pay", "admins.manage"])).toBe("self_grant");
+    expect(permissionsChangeApproval("a2", "a2", ["money.pay"], null)).toBe("self_grant");
     // Pasar de una lista con todo a «todos» también (incluye los permisos futuros).
-    expect(permissionsChangeApproval("a2", "a2", ["platform.manage", "money.pay", "money.adjust", "config.edit", "creator.delete", "org.delete", "access.links", "admins.manage"], null, false)).toBe("self_grant");
+    expect(permissionsChangeApproval("a2", "a2", ["platform.manage", "money.pay", "money.adjust", "config.edit", "creator.delete", "org.delete", "access.links", "admins.manage"], null)).toBe("self_grant");
     // Quitarse permisos a uno mismo, no.
-    expect(permissionsChangeApproval("a1", "a1", null, ["admins.manage"], true)).toBeNull();
+    expect(permissionsChangeApproval("a1", "a1", null, ["admins.manage"])).toBeNull();
   });
 
-  it("con doble aprobación, quitar a otro «Gestionar admins», «Pagar cobros» o «Mover dinero» necesita a otra persona (S3-1)", () => {
-    expect(permissionsChangeApproval("a1", "a2", null, ["platform.manage"], true)).toBe("remove_sensitive");
-    expect(permissionsChangeApproval("a1", "a2", ["money.pay", "admins.manage"], ["money.pay"], true)).toBe("remove_sensitive");
-    expect(permissionsChangeApproval("a1", "a2", null, ["platform.manage"], false)).toBeNull();
+  it("cambiar los permisos de otra persona se aplica directamente (sin doble aprobación, AD9)", () => {
+    expect(permissionsChangeApproval("a1", "a2", null, ["platform.manage"])).toBeNull();
+    expect(permissionsChangeApproval("a1", "a2", ["money.pay", "admins.manage"], ["money.pay"])).toBeNull();
     // Quitar otros permisos o dar permisos a otra persona se aplica directamente.
-    expect(permissionsChangeApproval("a1", "a2", ["money.pay", "config.edit"], ["money.pay"], true)).toBeNull();
-    expect(permissionsChangeApproval("a1", "a2", ["money.pay"], null, true)).toBeNull();
+    expect(permissionsChangeApproval("a1", "a2", ["money.pay", "config.edit"], ["money.pay"])).toBeNull();
+    expect(permissionsChangeApproval("a1", "a2", ["money.pay"], null)).toBeNull();
   });
 
   it("aprueba otra persona con «Gestionar admins», nunca quien lo pide", () => {
@@ -153,17 +127,6 @@ describe("gestión de admins", () => {
     expect(permissionApprovers(team, "a1")).toEqual([]);
   });
 
-  it("respaldo sin aprobadores: no si otra persona tuvo «Gestionar admins» en las últimas 72 h (S3-1)", () => {
-    const now = new Date("2026-11-05T12:00:00Z");
-    const log = (object_id: string, hoursAgo: number, from: unknown) => ({ object_id, created_at: new Date(now.getTime() - hoursAgo * 3600_000).toISOString(), details: { changes: { admin_permissions: { from, to: [] } } } });
-    expect(hadOtherManagerRecently([log("a2", 10, null)], "a1", now)).toBe(true);
-    expect(hadOtherManagerRecently([log("a2", 10, ["admins.manage", "money.pay"])], "a1", now)).toBe(true);
-    expect(hadOtherManagerRecently([log("a2", 10, ["money.pay"])], "a1", now)).toBe(false);
-    expect(hadOtherManagerRecently([log("a2", 80, null)], "a1", now)).toBe(false);
-    // Los cambios de quien pide no cuentan, ni un registro sin cambio de permisos.
-    expect(hadOtherManagerRecently([log("a1", 10, null)], "a1", now)).toBe(false);
-    expect(hadOtherManagerRecently([{ object_id: "a2", created_at: now.toISOString(), details: {} }], "a1", now)).toBe(false);
-  });
 });
 
 describe("estados de campaña (canTransition)", () => {

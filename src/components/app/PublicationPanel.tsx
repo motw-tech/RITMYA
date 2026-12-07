@@ -5,6 +5,7 @@ import { formatMoney, formatNumber } from "@/lib/pricing";
 import { toOrgGross } from "@/lib/economics";
 import type { CampaignVideo } from "@/lib/database.types";
 import { PublicationControls } from "./PublicationControls";
+import { AuthorMismatchClear } from "./AuthorMismatchClear";
 import { formatDateEs, formatDateTimeEs } from "@/lib/dates";
 
 const CHECK_ICON: Record<string, string> = { ok: "✓", fail: "✗", unknown: "?", "n/a": "–" };
@@ -69,6 +70,12 @@ export function PublicationPanel({ v, by, light = false, showStatus = true, read
         </p>
       )}
       {v.verification_note && (ps === "submitted" || ps === "failed") && <p className={`mt-1 ${ps === "failed" ? "text-danger" : ""}`}>{v.verification_note}</p>}
+      {by === "admin" && v.author_mismatch_at && (
+        <div className="mt-1">
+          <p className="font-semibold text-warn">Publicado desde otra cuenta (marcado el {formatDateEs(v.author_mismatch_at)}): su dinero está retenido.</p>
+          {!readOnly && canMoney && <AuthorMismatchClear videoId={v.id} />}
+        </div>
+      )}
       {v.payment_pending_at && !v.earning_id && (
         <p className="mt-1 font-semibold text-warn">Pago al creador pendiente de saldo desde el {formatDateEs(v.payment_pending_at)}: se hará en cuanto la organización tenga saldo.</p>
       )}

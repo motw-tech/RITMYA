@@ -50,7 +50,7 @@ select is((select (m ->> 'deposits')::bigint from acc, jsonb_array_elements(j ->
 select is((select (m ->> 'service')::bigint from acc, jsonb_array_elements(j -> 'months') m where m ->> 'month' = '2030-02'), -2000::bigint, 'y el servicio anulado, también en febrero');
 
 -- ---------- 3. Particular: desde el 17/11/2026 cobra a su IBAN (PayPal, próximamente) ----------
-update public.creators set review_status = 'approved',
+update public.creators set birth_date = coalesce(birth_date, '1990-01-01'), review_status = 'approved',
   fiscal = '{"kind":"particular","fiscal_name":"Creadora PayPal","tax_id":"12345678Z","address":"Calle 1","city":"Madrid","postal_code":"28001","country":"ES","iban":"","paypal_email":"creadora@correo.com"}'
 where user_id = '43111111-1111-1111-1111-111111111111';
 insert into public.earnings (creator_id, kind, amount_cents, status, available_at) values ('43111111-1111-1111-1111-111111111111', 'adjustment', 3000, 'available', now() - interval '40 days');

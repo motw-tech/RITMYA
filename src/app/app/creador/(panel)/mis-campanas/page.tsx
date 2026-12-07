@@ -1,4 +1,7 @@
 import { Fragment } from "react";
+
+// Publicar el enlace lee el vídeo y la cuenta (y abre enlaces cortos): puede tardar más que el límite por defecto.
+export const maxDuration = 60;
 import { isFormat } from "@/lib/campaign-formats";
 import Link from "next/link";
 import { requireRole } from "@/lib/auth";

@@ -2,17 +2,19 @@ import "server-only";
 import { after } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { adminRecipients, contactNotificationMail, mailDone, sendEmail, simpleMail, type Mail } from "@/lib/email";
-import { campaignLeftNet, creatorNetCents, creatorShareCents, deliveryLabel, minOrgCounterEur, toOrgGross, toOrgPrice } from "@/lib/economics";
+import { campaignLeftNet, orgBalanceShown, creatorNetCents, creatorShareCents, deliveryLabel, toOrgGross, toOrgPrice } from "@/lib/economics";
 import { formatMoney } from "@/lib/pricing";
 import { siteUrl } from "@/lib/env";
 import { dbErrorMessage, logActivity, reportError } from "@/lib/db";
-import { campaignServicePct } from "@/lib/campaign-service";
+import { campaignServicePct, campaignServicePcts } from "@/lib/campaign-service";
+import { fetchAll } from "@/lib/paginate";
 import { addDaysYmd, formatDateEs } from "@/lib/dates";
 import { maxCampaignEnd } from "@/lib/campaign-form";
 import { budgetThresholdCrossed, canCounterProposal, canRejectProposal, counterOfferProblem } from "@/lib/campaign-rules";
 import { deliverableEmail, notifyOrg, userContact } from "@/lib/notify";
 import { sendOnce } from "@/lib/cron/run";
 import { getCampaignFlow } from "@/lib/campaign-settings";
+import { autoApproveSkipped, autoApproveWarns } from "@/lib/campaign-flow-limits";
 import { addCreatorNotice, pushCreatorNotice } from "@/lib/creator-notices";
 import { MIN_PRICE_CENTS } from "@/lib/cpm-tiers";
 import { todayMadrid } from "@/lib/creator/rules";
@@ -33,7 +35,7 @@ function feeNote(priceCents: number | null | undefined, markupPct: number | null
  * después de responder (after), en paralelo y con los fallos registrados (#156).
  */
 
-type Res = { ok: boolean; error?: string; info?: string };
+type Res = { ok: boolean; error?: string; info?: string; hint?: string };
 
 /** «12/11/26, 23:59» en hora de Madrid (plazos en los correos). */
 const madridDateTime = (iso: string) => new Date(iso).toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short", timeZone: "Europe/Madrid" });
@@ -89,16 +91,35 @@ async function orgServicePct(orgId: string): Promise<number> {
   return Number(data.service_pct) || 0;
 }
 
-/** Formato de importes (guardados en neto) para la organización: en bruto, con su % de servicio dentro. */
-/** Presupuesto, saldo y ampliaciones como los ve la organización: el % de servicio es del total (800 € → 1.000 €). */
-export async function orgMoney(orgId: string): Promise<(cents: number | null | undefined) => string> {
+/**
+ * Saldo de una organización como lo ve el artista (AD10): la suma de lo que enseña cada movimiento y el % con que se
+ * ingresó (orgBalanceShown), no el saldo neto pasado a bruto con el % que tenga hoy la organización. Lanza si falla.
+ */
+export async function orgBalanceView(orgId: string): Promise<{ balance: number; paidInPct: number }> {
+  const admin = createAdminClient();
+  const txs = await fetchAll((from, to) => admin.from("org_transactions").select("id, kind, amount_cents, reversal_of, campaign_id").eq("org_id", orgId).order("id").range(from, to));
+  const campaignIds = [...new Set(txs.flatMap((t) => (t.campaign_id ? [t.campaign_id] : [])))].map((id) => ({ id }));
   const pct = await orgServicePct(orgId);
+  const pcts = await campaignServicePcts(campaignIds, () => pct);
+  return orgBalanceShown(txs, (id) => pcts.get(id), pct);
+}
+
+/**
+ * Saldo, saldo libre y crédito como los ve la organización (avisos y mensajes): en bruto con el % con que se ingresó su
+ * saldo (AD10), no con el % que tenga hoy. Si no se puede calcular, con el de la organización.
+ */
+export async function orgMoney(orgId: string): Promise<(cents: number | null | undefined) => string> {
+  const pct = await orgBalanceView(orgId).then((v) => v.paidInPct).catch(() => orgServicePct(orgId));
   return (cents) => formatMoney(toOrgGross(cents, pct));
 }
 
-/** % de servicio de una campaña: el suyo, fijado al crearla (05/12/2026); sin dato, el de su organización. */
+/**
+ * % de servicio de una campaña para los textos (avisos y mensajes, después de guardar): el suyo, fijado al crearla
+ * (05/12/2026); sin dato, el de su organización. Si la lectura falla, el de la organización: solo cambia una cifra del
+ * texto. Para convertir importes, campaignServicePct (que lanza: L-D3).
+ */
 function campaignPct(campaignId: string, orgId: string): Promise<number> {
-  return campaignServicePct(campaignId, () => orgServicePct(orgId));
+  return campaignServicePct(campaignId, () => orgServicePct(orgId)).catch(() => orgServicePct(orgId));
 }
 
 /**
@@ -149,9 +170,15 @@ export async function decideApplication(actorId: string, by: "org" | "admin", ap
   const orgHref = `/app/artista/campanas/${c.id}`;
   const { data: cr } = by === "admin" ? await admin.from("creators").select("display_name").eq("user_id", app.creator_id).maybeSingle() : { data: null };
   const who = cr?.display_name ?? "un creador";
-  // Importes para la organización (avisos y, si decide ella, el mensaje de vuelta) en bruto, con el % de la campaña.
-  const pct = await campaignPct(c.id, c.org_id);
-  // Son precios por vídeo: el del creador + el % de servicio (docs/precios-y-comisiones.md).
+  // Importes para la organización (avisos y, si decide ella, el mensaje de vuelta) en bruto, con el % de la campaña. Con
+  // él se compara el precio que vio quien decide: si no se puede leer, no se decide (L-D3).
+  let pct: number;
+  try {
+    pct = await campaignServicePct(c.id, () => orgServicePct(c.org_id));
+  } catch {
+    return { ok: false, error: "No se han podido leer los datos de la campaña. Inténtalo de nuevo." };
+  }
+  // Son precios por vídeo: el del creador ÷ (1 − % de servicio) (docs/precios-y-comisiones.md).
   const orgFmt = (cents: number | null | undefined) => formatMoney(toOrgPrice(cents, pct));
   // El admin ve y escribe los precios como el artista (13/11/2026): con su % de servicio dentro.
   const fmt = by === "org" || by === "admin" ? orgFmt : formatMoney;
@@ -160,10 +187,10 @@ export async function decideApplication(actorId: string, by: "org" | "admin", ap
   // contraoferta no baja de su mínimo; por encima de su máximo, nunca. Las propuestas anteriores no lo tienen (1 €).
   const flow = await getCampaignFlow();
   const floorNet = flow.block_below_range && app.band_min_cents != null ? Math.max(MIN_PRICE_CENTS, app.band_min_cents) : MIN_PRICE_CENTS;
-  // Suelo de la contraoferta dicho en lo que escribe quien decide: la organización y el admin, en bruto y en euros
-  // enteros (1 € para el creador con un 20 % es 2 €, no «1 €», que es justo lo que acaban de escribir).
+  // Suelo de la contraoferta dicho en lo que escribe quien decide: la organización y el admin, en bruto y con céntimos
+  // (L-D2: 10 € para el creador con un 20 % son 12,50 €, no 13 €).
   const counterFloorError = () => {
-    const shown = by === "org" || by === "admin" ? minOrgCounterEur(pct, floorNet) * 100 : floorNet;
+    const shown = by === "org" || by === "admin" ? toOrgPrice(floorNet, pct) : floorNet;
     return floorNet > MIN_PRICE_CENTS ? `La contraoferta no puede bajar del mínimo de este creador: ${formatMoney(shown)} por vídeo.` : `La contraoferta tiene que ser de al menos ${formatMoney(shown)} por vídeo.`;
   };
   const counterCeilError = () => `La contraoferta no puede pasar del máximo de este creador: ${fmt(app.band_max_cents)} por vídeo.`;
@@ -304,10 +331,12 @@ export async function reviewVideo(actorId: string | null, by: "org" | "admin" | 
     // Sin actor en la automática: approve_video lo guarda como nulo (decided_by).
     const { data, error } = await admin.rpc("approve_video", { p_video: videoId, p_actor: actorId as string, p_by: by, p_comment: comment || null });
     if (error) {
-      // Los mensajes de bolsa y saldo de approve_video llevan cifras en neto: a la organización, sin cifras (auditoría 14/11/2026).
-      if (by === "org" && error.hint === "budget_exceeded") return { ok: false, error: "No queda presupuesto suficiente para este vídeo. Amplía el presupuesto desde la cabecera de la campaña o rechaza el vídeo." };
-      if (by === "org" && error.hint === "insufficient_balance") return { ok: false, error: "No hay saldo suficiente para este vídeo. Añade saldo o habla con Ritmya." };
-      return { ok: false, error: dbErrorMessage(error) };
+      // Los mensajes de bolsa y saldo de approve_video llevan cifras en neto: a la organización (también en el aviso de la
+      // aprobación automática), sin cifras (auditoría 14/11/2026). Con la pista, el cron decide si avisa (L-P3).
+      const hint = error.hint || undefined;
+      if (by !== "admin" && hint === "budget_exceeded") return { ok: false, hint, error: "No queda presupuesto suficiente para este vídeo. Amplía el presupuesto desde la cabecera de la campaña o rechaza el vídeo." };
+      if (by !== "admin" && hint === "insufficient_balance") return { ok: false, hint, error: "No hay saldo suficiente para este vídeo. Añade saldo o habla con Ritmya." };
+      return { ok: false, hint, error: dbErrorMessage(error) };
     }
     // Borrador aprobado (#291): el creador ya puede publicarlo y pegar el enlace. Con pay_on = 'publication' el pago
     // llega al verificar la publicación.
@@ -590,6 +619,9 @@ export async function extendCampaignBudget(actor: { id: string; name: string; em
 export async function reduceCampaignBudget(actor: { id: string; name: string; email: string }, campaignId: string, cents: number, expectedBudget: number, toCampaign?: string | null, note?: string): Promise<Res> {
   const admin = createAdminClient();
   const { data, error } = await admin.rpc("reduce_campaign_budget", { p_campaign: campaignId, p_cents: cents, p_actor: actor.id, p_expected_budget: expectedBudget, ...(toCampaign ? { p_to: toCampaign } : {}), ...(note ? { p_note: note } : {}) });
+  // Estos dos mensajes de la base de datos llevan importes en neto: al artista, sin cifras (L-D1; dejaban calcular el %).
+  if (error?.hint === "pending_exists") return { ok: false, error: "Hay una ampliación pendiente de ingreso en esta campaña: anúlala antes de bajar el presupuesto." };
+  if (error?.hint === "below_used") return { ok: false, error: "No puedes bajar tanto: el presupuesto no puede quedar por debajo de lo ya gastado, comprometido o reservado para premios. Recarga la página para ver cuánto puedes quitar." };
   if (error) return { ok: false, error: dbErrorMessage(error) };
   const r = data as { budget_cents: number; to_campaign: string | null; to_budget_cents: number | null; free_cents: number };
   const { data: rows } = await admin.from("campaigns").select("id, name, org_id").in("id", [campaignId, ...(toCampaign ? [toCampaign] : [])]);
@@ -599,14 +631,16 @@ export async function reduceCampaignBudget(actor: { id: string; name: string; em
   const fmt = c ? await campaignMoney(campaignId, c.org_id) : formatMoney;
   const fmtTo = t && toCampaign ? await campaignMoney(toCampaign, t.org_id) : formatMoney;
   const balFmt = c ? await orgMoney(c.org_id) : formatMoney;
+  // Con % de servicio distintos, el mismo neto se ve distinto en cada campaña (L-D5): se dice lo que sale y lo que entra.
+  const moved = t ? (fmt(cents) === fmtTo(cents) ? fmt(cents) : `${fmt(cents)} (en «${t.name}», ${fmtTo(cents)})`) : fmt(cents);
   if (c) {
     const text = t
-      ? `${actor.name} ha pasado ${fmt(cents)} del presupuesto de «${c.name}» a «${t.name}». «${c.name}»: ${fmt(r.budget_cents)}; «${t.name}»: ${fmtTo(r.to_budget_cents ?? 0)}.`
+      ? `${actor.name} ha pasado ${moved} del presupuesto de «${c.name}» a «${t.name}». «${c.name}»: ${fmt(r.budget_cents)}; «${t.name}»: ${fmtTo(r.to_budget_cents ?? 0)}.`
       : `${actor.name} ha bajado el presupuesto de «${c.name}» en ${fmt(cents)} (ahora ${fmt(r.budget_cents)}).`;
     await notifyOrg(c.org_id, t ? `Presupuesto movido a ${t.name}` : `Presupuesto reducido en ${c.name}`, text, `/app/artista/campanas/${campaignId}`, { kind: "budget_reduced", email: false });
     mailAdmins(t ? "presupuesto movido" : "presupuesto reducido", { name: actor.name, email: actor.email }, text + (note ? `\n\n${note}` : ""), `/app/admin/campanas/${campaignId}`);
   }
-  if (t) return { ok: true, info: `Hecho: ${fmt(cents)} pasan a «${t.name}». Esta campaña se queda con ${fmt(r.budget_cents)} y «${t.name}» sube a ${fmtTo(r.to_budget_cents ?? 0)}.` };
+  if (t) return { ok: true, info: `Hecho: ${fmt(cents) === fmtTo(cents) ? `${fmt(cents)} pasan a «${t.name}»` : `salen ${fmt(cents)} de esta campaña y «${t.name}» recibe ${fmtTo(cents)}`}. Esta campaña se queda con ${fmt(r.budget_cents)} y «${t.name}» sube a ${fmtTo(r.to_budget_cents ?? 0)}.` };
   return { ok: true, info: `Presupuesto reducido: ahora es de ${fmt(r.budget_cents)}. Lo que has quitado vuelve a tu saldo libre (${balFmt(Math.max(r.free_cents, 0))}).` };
 }
 
@@ -841,35 +875,11 @@ export async function expireDeadlines(): Promise<{ counters_expired: number; dea
   return { counters_expired: Number(r.counters_expired ?? 0), deadline_removed: Number(r.deadline_removed ?? 0) };
 }
 
-/** Tarea horaria: aviso al creador de que le queda 1 h para responder a una contraoferta (una vez por contraoferta). */
-export async function warnExpiringCounters(opts: { deadline: number }): Promise<{ counter_warnings: number; deferred: number }> {
-  const admin = createAdminClient();
-  const { data, error } = await admin.rpc("counters_expiring", { p_within_hours: 1 });
-  if (error) throw new Error(error.message);
-  let warned = 0;
-  let deferred = 0;
-  for (const a of data ?? []) {
-    if (Date.now() > opts.deadline - 15_000) {
-      deferred++;
-      continue;
-    }
-    const { data: c } = await admin.from("campaigns").select("name").eq("id", a.campaign_id).maybeSingle();
-    const name = c?.name ?? "la campaña";
-    const at = new Date(a.expires_at).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Madrid" });
-    const ok = await tellCreatorWithPush(a.creator_id, `counter-expiring:${a.id}:${a.expires_at}`, {
-      subject: `Te queda 1 h · contraoferta de ${name}`,
-      text: `Tienes una contraoferta sin responder en «${name}». Si no la aceptas o rechazas antes de las ${at}, caducará y no entrarás en la campaña.`,
-      cta: { label: "Responder", href: `${siteUrl()}/app/creador/campanas/${a.campaign_id}` },
-    });
-    if (ok) warned++;
-  }
-  return { counter_warnings: warned, deferred };
-}
-
 /**
  * Tarea horaria: los vídeos enviados sin revisar en review_hours (72 h) se aprueban solos (reviewVideo con by = "auto":
  * mismo camino que si los aprueba el artista, con sus avisos y la comprobación de la publicación). Si no se puede (p.
- * ej. no queda bolsa), se avisa una vez a la organización y se reintenta en la siguiente pasada.
+ * ej. no queda presupuesto), se avisa una vez a la organización y se reintenta en la siguiente pasada. Solo se avisa por
+ * presupuesto, saldo o máximo de vídeos; si ya no tocaba (revisado, en pausa, cerrada: autoApproveSkipped) no se cuenta (L-P3).
  */
 export async function autoApproveDueVideos(opts: { deadline: number }): Promise<{ auto_approved: number; auto_blocked: number; deferred: number }> {
   const admin = createAdminClient();
@@ -896,9 +906,13 @@ export async function autoApproveDueVideos(opts: { deadline: number }): Promise<
           return true;
         });
       }
+    } else if (autoApproveSkipped(r.hint)) {
+      // Ya no toca (el artista lo acaba de revisar, la campaña o la organización está en pausa, o ya no está pendiente):
+      // ni cuenta como bloqueo ni gasta el aviso de un bloqueo real posterior (L-P3).
+      continue;
     } else {
       blocked++;
-      if (c) {
+      if (c && autoApproveWarns(r.hint)) {
         await sendOnce(`auto-approve-blocked:${v.id}`, async () => {
           await notifyOrg(c.org_id, `Vídeo sin revisar · ${c.name}`, `Un vídeo de «${c.name}» lleva más de ${flow.review_hours} h sin revisar y no se ha podido aprobar solo (${r.error ?? "error"}). Revísalo cuanto antes.`, `/app/artista/campanas/${v.campaign_id}?t=videos`, { kind: "video" });
           return true;

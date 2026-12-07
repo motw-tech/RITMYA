@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { permissionError } from "@/lib/admin-permissions";
-import { decidePublication, recheckPublication, recordManualViews, restorePublication, type PublicationDecision } from "@/lib/publication-review";
+import { clearAuthorMismatch, decidePublication, recheckPublication, recordManualViews, restorePublication, type PublicationDecision } from "@/lib/publication-review";
 import { releaseApprovedVideo } from "@/lib/campaign-flow";
 
 /**
@@ -43,6 +43,14 @@ export async function restorePublicationAdmin(input: { video_id: string; note: s
   const denied = permissionError(s.profile, "money.adjust");
   if (denied) return { ok: false, error: denied };
   return restorePublication(s.userId, input);
+}
+
+/** «No es otra cuenta»: libera el dinero retenido por un falso positivo de autor. Mueve dinero: «Mover dinero». */
+export async function clearAuthorMismatchAdmin(input: { video_id: string; note: string }): Promise<{ ok: boolean; error?: string; info?: string }> {
+  const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "money.adjust");
+  if (denied) return { ok: false, error: denied };
+  return clearAuthorMismatch(s.userId, input);
 }
 
 /**

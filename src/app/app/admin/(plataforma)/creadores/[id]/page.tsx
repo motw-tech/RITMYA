@@ -63,7 +63,7 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
     admin.from("stats_uploads").select("*").eq("creator_id", id).order("created_at", { ascending: false }).limit(20),
     admin.from("creators").select("user_id, display_name, review_status, referred_at", { count: "exact" }).eq("referred_by", id).limit(100),
     admin.from("creator_strikes").select("*").eq("creator_id", id).order("created_at", { ascending: false }).limit(50),
-    admin.from("creator_private").select("internal_note, internal_rating, min_override_note, min_override_at, min_override_by").eq("user_id", id).maybeSingle(),
+    admin.from("creator_private").select("internal_note, internal_rating, min_override_note, min_override_at, min_override_by, below_minimum_at").eq("user_id", id).maybeSingle(),
     admin.rpc("creator_money_summary", { p_creator: id }),
     // Todas las campañas del selector de bonus (solo id y nombre), sin el corte silencioso en 300.
     canAdjust ? fetchAll((a, b) => admin.from("campaigns").select("id, name").in("status", ["approved", "active", "paused", "finished"]).order("created_at", { ascending: false }).order("id").range(a, b)) : Promise.resolve([] as { id: string; name: string }[]),
@@ -340,6 +340,8 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
                   {priv?.min_override_at && (
                     <p className="mt-1 text-muted">Aprobado sin el mínimo el {formatDateTimeEs(priv.min_override_at)}: «{priv.min_override_note}».</p>
                   )}
+                  {/* AD5: se envió a revisión por debajo de los mínimos (lo decide el admin). */}
+                  {priv?.below_minimum_at && <p className="mt-1 font-semibold text-warn">Se envió a revisión por debajo del mínimo el {formatDateTimeEs(priv.below_minimum_at)}.</p>}
                 </div>
               );
             })()}

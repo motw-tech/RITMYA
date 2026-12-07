@@ -14,7 +14,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
  *  · Plazos automáticos (auditoría de Joan, 05/12/2026; tarea horaria «plazos», expire_deadlines_queued):
  *    counter_hours (24): para responder a una contraoferta, o sale; extend_window_hours (24): para que el artista le dé
  *    más tiempo a un creador fuera de plazo, o sale; extend_hours (24): el tiempo extra (una vez); review_hours (72):
- *    un vídeo enviado sin revisar se aprueba solo (0 = nunca).
+ *    un vídeo enviado sin revisar se aprueba solo (0 = nunca); counter_warn_hours (1, de 0 a 23): cuántas horas antes
+ *    de caducar una contraoferta se avisa al creador (0 = sin aviso; en SQL, campaign_hours('counter_warn_hours', 1, 0, 23)).
  *  · payout_check_publications (true): antes de un cobro se vuelven a leer los vídeos que se cobran y no se paga lo de
  *    los borrados o archivados (AD3 de la auditoría de Joan, 06/12/2026; creator_request_payout lo lee igual en SQL).
  *  · Reglas de campaña y precio (fase 5 de la auditoría de Joan, 06/12/2026):
@@ -32,6 +33,7 @@ export interface CampaignFlowSettings {
   bonus_day: number;
   auto_verify: boolean;
   counter_hours: number;
+  counter_warn_hours: number;
   extend_window_hours: number;
   extend_hours: number;
   review_hours: number;
@@ -43,7 +45,7 @@ export interface CampaignFlowSettings {
   stats_refresh_days: number;
 }
 
-export const DEFAULT_CAMPAIGN_FLOW: CampaignFlowSettings = { pay_on: "approval", publish_days: 3, publish_grace_hours: 24, bonus_day: 30, auto_verify: true, counter_hours: 24, extend_window_hours: 24, extend_hours: 24, review_hours: 72, payout_check_publications: true, min_budget_eur: 500, prize_min_ratio: 1.1, prize_settle_days: 3, block_below_range: true, stats_refresh_days: 7 };
+export const DEFAULT_CAMPAIGN_FLOW: CampaignFlowSettings = { pay_on: "approval", publish_days: 3, publish_grace_hours: 24, bonus_day: 30, auto_verify: true, counter_hours: 24, counter_warn_hours: 1, extend_window_hours: 24, extend_hours: 24, review_hours: 72, payout_check_publications: true, min_budget_eur: 500, prize_min_ratio: 1.1, prize_settle_days: 3, block_below_range: true, stats_refresh_days: 7 };
 
 export function parseCampaignFlow(v: unknown): CampaignFlowSettings {
   const o = v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
@@ -56,6 +58,7 @@ export function parseCampaignFlow(v: unknown): CampaignFlowSettings {
     auto_verify: typeof o.auto_verify === "boolean" ? o.auto_verify : DEFAULT_CAMPAIGN_FLOW.auto_verify,
     // Mismos límites que campaign_hours (SQL) y FLOW_LIMITS.
     counter_hours: int(o.counter_hours, DEFAULT_CAMPAIGN_FLOW.counter_hours, 1, 168),
+    counter_warn_hours: int(o.counter_warn_hours, DEFAULT_CAMPAIGN_FLOW.counter_warn_hours, 0, 23),
     extend_window_hours: int(o.extend_window_hours, DEFAULT_CAMPAIGN_FLOW.extend_window_hours, 1, 168),
     extend_hours: int(o.extend_hours, DEFAULT_CAMPAIGN_FLOW.extend_hours, 1, 168),
     review_hours: int(o.review_hours, DEFAULT_CAMPAIGN_FLOW.review_hours, 0, 720),

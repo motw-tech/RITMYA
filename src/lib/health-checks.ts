@@ -1,6 +1,8 @@
+import "server-only";
 /**
  * Comprobaciones de configuración sin llamadas externas (#313): tareas programadas, pasarela de pago y remesas
- * SEPA. Sin dependencias de servidor (las usa systemHealth y los tests).
+ * SEPA. Sin acceso a la base de datos (las usa systemHealth y los tests), pero solo en el servidor: leen los nombres de
+ * las claves de la pasarela (A11 de la auditoría de Joan).
  */
 import { adyenConfig } from "@/lib/payments/adyen";
 import { redsysConfig } from "@/lib/payments/redsys";

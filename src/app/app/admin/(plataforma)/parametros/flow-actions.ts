@@ -16,6 +16,7 @@ const flowSchema = z.object({
   bonus_day: int("Día del bonus", FLOW_LIMITS.bonus_day),
   auto_verify: z.boolean(),
   counter_hours: int("Horas para responder a una contraoferta", FLOW_LIMITS.counter_hours),
+  counter_warn_hours: int("Aviso antes de que caduque una contraoferta", FLOW_LIMITS.counter_warn_hours),
   extend_window_hours: int("Horas del artista para dar más tiempo", FLOW_LIMITS.extend_window_hours),
   extend_hours: int("Tiempo extra", FLOW_LIMITS.extend_hours),
   review_hours: int("Horas para revisar un vídeo", FLOW_LIMITS.review_hours),

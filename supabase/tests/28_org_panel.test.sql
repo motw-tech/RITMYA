@@ -17,7 +17,7 @@ alter table public.campaigns alter column max_videos_per_creator drop default;
 -- ---------- Datos ----------
 insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, raw_user_meta_data, created_at, updated_at) values
   ('e8111111-1111-1111-1111-111111111111', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'op-creador@test.local', '{"provider":"email"}', '{"full_name":"Creadora Panel"}', now(), now());
-update public.creators set review_status = 'approved' where user_id = 'e8111111-1111-1111-1111-111111111111';
+update public.creators set birth_date = coalesce(birth_date, '1990-01-01'), review_status = 'approved' where user_id = 'e8111111-1111-1111-1111-111111111111';
 insert into public.organizations (id, name, service_pct) values
   ('e8000000-0000-4000-a000-0000000000a1', 'Sello panel', 0),
   ('e8000000-0000-4000-a000-0000000000a2', 'Otro sello', 0);

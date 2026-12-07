@@ -6,7 +6,6 @@ import { orgFreeBalance } from "@/lib/campaign-flow";
 import { OrgCampaignForm } from "../CampaignForm";
 import { toOrgGross } from "@/lib/economics";
 import { getServicePrices } from "@/lib/config";
-import { isAppRequest } from "@/lib/in-app";
 
 /** Tipos de campaña de la pantalla «Crear» de la app (especificación de RITMYA, A_Crear). */
 const TYPES: { key: string; title: string; text: string; tag?: string; soon?: boolean }[] = [
@@ -18,7 +17,6 @@ const TYPES: { key: string; title: string; text: string; tag?: string; soon?: bo
 
 export default async function NewOrgCampaign({ searchParams }: { searchParams: Promise<{ tipo?: string }> }) {
   const s = await requireRole("artist");
-  const inApp = await isAppRequest();
   // Primero se elige el tipo (en la app, el botón central del menú abre aquí; en la web, «+ Crear campaña», desde el
   // 26/11/2026). «Influencers de mediano alcance» abre el formulario. Macroinfluencers sale como «Pronto» en la web y en
   // la app mientras no haya perfiles dados de alta (auditoría de Joan, 05/12/2026); su página sigue en

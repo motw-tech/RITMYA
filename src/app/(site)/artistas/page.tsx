@@ -6,7 +6,7 @@ import { formatEur, formatInt, formatPct } from "@/lib/format";
 import { estimateCampaign } from "@/lib/site-economics";
 import { prizeSplit } from "@/lib/prizes";
 import { ARTISTS_DESCRIPTION, ARTISTS_KEYWORDS, pageMetadata } from "@/lib/seo";
-import { ARTIST_MAX_CPM_EUR } from "@/lib/site-content";
+import { cpmEurText } from "@/lib/site-content";
 
 export async function generateMetadata(): Promise<Metadata> {
   // SEO de la página de artistas (auditoría de Joan, 05/12/2026): la home es para influencers y esta, para artistas.
@@ -19,7 +19,7 @@ export async function generateMetadata(): Promise<Metadata> {
   });
 }
 
-const cpmText = formatEur(ARTIST_MAX_CPM_EUR, ARTIST_MAX_CPM_EUR % 1 ? 2 : 0);
+const cpmText = cpmEurText();
 
 /** Supuestos del ejemplo: los mismos que la calculadora de /precios al abrirla. */
 const EXAMPLE_BUDGET = 1500;
@@ -78,7 +78,7 @@ export default async function ArtistasPage() {
           </div>
           <div className="grid gap-4 lg:col-span-5">
             {[
-              ["Frente al clipping", "Cientos de clips anónimos a CPM. Barato por view, pero sin cara, sin control del contenido y sin audiencia que siga al creador."],
+              ["Frente al clipping", "Cientos de clips anónimos a CPM. Barato por view, pero sin cara, sin control del contenido y sin audiencia que siga al influencer."],
               ["Frente a una agencia", "Mismo tipo de influencers, pero con el precio de cada uno a la vista, sin mínimos de agencia y con todo el proceso en una pantalla."],
             ].map(([t, x], i) => (
               <div key={t} className="r-card p-7" data-reveal data-reveal-delay={String(100 + i * 80)}>

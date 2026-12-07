@@ -1,3 +1,4 @@
+import "server-only";
 import { createCipheriv, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import type { CheckoutInput, CheckoutStart, PaymentEvent, PaymentNotification } from "@/lib/payments/types";
 
