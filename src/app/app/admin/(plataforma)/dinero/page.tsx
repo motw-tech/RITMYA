@@ -103,7 +103,7 @@ export default async function AdminMoney({ searchParams }: { searchParams: Promi
       <Remesas canPay={canPay} />
       {(approvals.length > 0 || threshold != null) && (
         <Card title={`Aprobaciones de dinero pendientes (${approvalsCount})`} className="mb-6">
-          <p className="mb-3 text-xs text-muted">{threshold != null ? `Los ajustes de más de ${formatMoney(threshold)} los tiene que aprobar otra persona del equipo. Pagar cobros no: queda registrado quién paga.` : "La doble aprobación está desactivada."} Se configura en Admins y permisos.</p>
+          <p className="mb-3 text-xs text-muted">{threshold != null ? `Los ajustes de más de ${formatMoney(threshold)} los tiene que aprobar otra persona del equipo. Pagar cobros no: queda registrado quién paga.` : "La doble aprobación está desactivada."} Se configura en Admins y permisos. Los importes de organizaciones van en neto para influencers (los ingresos, lo que pagó el artista); el total del artista es neto ÷ (1 − su %).</p>
           {approvals.length ? (
             <ul className="divide-y divide-border text-sm">
               {approvals.map((a) => (

@@ -118,9 +118,9 @@ export async function Conciliacion({ canAdjust }: { canAdjust: boolean }) {
         return `publicación ${i.publication_status === "verified" ? "verificada" : "sin publicar"}${v?.price_cents ? ` · ${formatMoney(v.price_cents)}` : ""}`;
       }
       case "org_negative":
-        return `${i.name ?? "organización"}: saldo ${formatMoney(i.balance_cents ?? 0)} con crédito de ${formatMoney(i.credit_limit_cents ?? 0)}`;
+        return `${i.name ?? "organización"}: saldo ${formatMoney(i.balance_cents ?? 0)} neto para influencers con crédito de ${formatMoney(i.credit_limit_cents ?? 0)}`;
       case "campaign_overspent":
-        return `${i.name ?? "campaña"}: gastado ${formatMoney(i.spent_cents ?? 0)} de ${formatMoney(i.budget_cents ?? 0)}`;
+        return `${i.name ?? "campaña"}: gastado ${formatMoney(i.spent_cents ?? 0)} de ${formatMoney(i.budget_cents ?? 0)} (neto para influencers)`;
       case "referral_orphan":
         return `${formatMoney(i.amount_cents ?? 0)} (${i.status === "paid" ? "pagada" : i.status === "available" ? "disponible o en un cobro" : i.status ?? ""}): compénsala con un ajuste y márcala como resuelta`;
       case "payment_incident":

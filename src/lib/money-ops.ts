@@ -15,7 +15,7 @@ import type { ActionState } from "@/lib/action-state";
 import type { MoneyApprovalKind, Profile } from "@/lib/database.types";
 import { isValidIban } from "@/lib/payments/sepa";
 import { AdyenRejectedError, adyenPayoutsConfig, adyenTransferKey, startAdyenPayout } from "@/lib/payments/adyen-payouts";
-import { issueStrike } from "@/lib/campaign-flow";
+import { issueStrike, orgBalanceView } from "@/lib/campaign-flow";
 import { toOrgGross } from "@/lib/economics";
 import { sendOnce } from "@/lib/cron/run";
 
@@ -429,9 +429,10 @@ export async function execOrgTransaction(actorId: string, d: OrgTxInput): Promis
   if (r.duplicate) return { ok: true, info: "Ese movimiento ya estaba registrado (doble envío): no se ha duplicado." };
   // Aviso a la organización (panel y correo; los ajustes, solo en el panel). Como en Saldo y facturas: el ingreso, tal
   // cual lo pagó; el resto y el saldo, con su % de servicio dentro (toOrgGross). Sin hablar de comisiones.
-  const pct = await orgServicePct(d.org_id);
-  const amount = formatMoney(Math.abs(d.kind === "deposit" ? d.cents : toOrgGross(d.cents, pct)));
-  const balance = formatMoney(toOrgGross(r.balance_cents, pct));
+  // AD10: el saldo, como en Saldo y facturas (suma de lo que enseña cada movimiento) y lo demás con el % con que se ingresó.
+  const view = await shownOrgBalance(d.org_id, r.balance_cents);
+  const amount = formatMoney(Math.abs(d.kind === "deposit" ? d.cents : toOrgGross(d.cents, view.pct)));
+  const balance = formatMoney(view.balance);
   if (d.kind === "deposit") {
     await notifyOrg(d.org_id, `Ingreso registrado: ${amount}`, `Ritmya ha registrado un ingreso de ${amount} en vuestro saldo (${d.reason}). Saldo actual: ${balance}.`, `/app/artista/dinero?org=${d.org_id}`, { kind: "deposit", label: "Ver mi saldo" });
   } else if (d.kind === "refund") {
@@ -446,6 +447,21 @@ export async function execOrgTransaction(actorId: string, d: OrgTxInput): Promis
 async function orgServicePct(orgId: string): Promise<number> {
   const { data } = await createAdminClient().from("organizations").select("service_pct").eq("id", orgId).maybeSingle();
   return Number(data?.service_pct ?? 0);
+}
+
+/**
+ * Saldo como lo ve la organización en Saldo y facturas (AD10: no recalculado con el % de hoy) y el % con que se ingresó.
+ * Si no se puede calcular, el saldo neto con el % de la organización.
+ */
+async function shownOrgBalance(orgId: string, balanceNetCents: number): Promise<{ balance: number; pct: number }> {
+  try {
+    const v = await orgBalanceView(orgId);
+    return { balance: v.balance, pct: v.paidInPct };
+  } catch (e) {
+    reportError("shownOrgBalance", e, { orgId });
+    const pct = await orgServicePct(orgId);
+    return { balance: toOrgGross(balanceNetCents, pct), pct };
+  }
 }
 
 /** Anulación de un ingreso, devolución o ajuste con contra-asiento (función reverse_org_transaction). */
@@ -463,7 +479,7 @@ export async function execReverseOrgTransaction(actorId: string, d: OrgTxReverse
   revalidatePath(`/app/admin/artistas/${d.org_id}`);
   revalidatePath("/app/artista", "layout");
   // Aviso a la organización, como los ingresos, devoluciones y ajustes (panel y correo).
-  await notifyOrg(d.org_id, `Movimiento anulado`, `Ritmya ha anulado un movimiento de vuestro saldo (${d.reason}). Saldo actual: ${formatMoney(toOrgGross(r.balance_cents, await orgServicePct(d.org_id)))}.`, `/app/artista/dinero?org=${d.org_id}`, { kind: "adjustment", label: "Ver mi saldo" });
+  await notifyOrg(d.org_id, `Movimiento anulado`, `Ritmya ha anulado un movimiento de vuestro saldo (${d.reason}). Saldo actual: ${formatMoney((await shownOrgBalance(d.org_id, r.balance_cents)).balance)}.`, `/app/artista/dinero?org=${d.org_id}`, { kind: "adjustment", label: "Ver mi saldo" });
   return { ok: true, info: `Anulado (${r.delta_cents > 0 ? "+" : ""}${formatMoney(r.delta_cents)}). Saldo: ${formatMoney(r.balance_cents)}. Avisamos a la organización.` };
 }
 

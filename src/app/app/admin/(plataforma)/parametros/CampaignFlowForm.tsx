@@ -1,11 +1,11 @@
 "use client";
 import { useState, useTransition } from "react";
 import type { CampaignFlowSettings } from "@/lib/campaign-settings";
-import { FLOW_LIMITS, PRIZE_RATIO_LIMITS } from "@/lib/campaign-flow-limits";
+import { FLOW_LIMITS, PRIZE_RATIO_LIMITS, counterWarnText } from "@/lib/campaign-flow-limits";
 import { saveCampaignFlow } from "./flow-actions";
 
-type NumKey = "publish_days" | "publish_grace_hours" | "bonus_day" | "counter_hours" | "extend_window_hours" | "extend_hours" | "review_hours" | "min_budget_eur" | "prize_settle_days" | "stats_refresh_days";
-const NUM_KEYS: NumKey[] = ["publish_days", "publish_grace_hours", "bonus_day", "counter_hours", "extend_window_hours", "extend_hours", "review_hours", "min_budget_eur", "prize_settle_days", "stats_refresh_days"];
+type NumKey = "publish_days" | "publish_grace_hours" | "bonus_day" | "counter_hours" | "counter_warn_hours" | "extend_window_hours" | "extend_hours" | "review_hours" | "min_budget_eur" | "prize_settle_days" | "stats_refresh_days";
+const NUM_KEYS: NumKey[] = ["publish_days", "publish_grace_hours", "bonus_day", "counter_hours", "counter_warn_hours", "extend_window_hours", "extend_hours", "review_hours", "min_budget_eur", "prize_settle_days", "stats_refresh_days"];
 
 /** Admin → Parámetros: flujo de vídeos (borrador → publicación) y bonus (#291, #289, #178). */
 export function CampaignFlowForm({ initial, version: initialVersion, readers }: { initial: CampaignFlowSettings; version: string | null; readers: { tiktok: boolean; others: boolean } }) {
@@ -63,7 +63,8 @@ export function CampaignFlowForm({ initial, version: initialVersion, readers }: 
           <p className="text-sm font-semibold">Plazos automáticos</p>
           <p className="help">Los revisa una tarea cada hora. No corren con la campaña o la organización en pausa, ni en las propuestas a macroinfluencers.</p>
         </div>
-        {num("counter_hours", "Horas para responder a una contraoferta", "El creador la acepta o la rechaza en este tiempo; le avisamos cuando le quede 1 h. Si no responde, sale de la campaña.")}
+        {num("counter_hours", "Horas para responder a una contraoferta", `El creador la acepta o la rechaza en este tiempo${counterWarnText(nums.counter_warn_hours)}. Si no responde, sale de la campaña.`)}
+        {num("counter_warn_hours", "Aviso antes de que caduque una contraoferta (horas)", "Cuántas horas antes de que caduque una contraoferta avisamos al creador. 0 = sin aviso.")}
         {num("extend_window_hours", "Horas del artista para darle más tiempo", "Cuando un creador no entrega a tiempo, el artista puede «Darle más tiempo» durante estas horas. Si no lo hace, el creador sale y se libera lo reservado.")}
         {num("extend_hours", "Tiempo extra (horas, una sola vez)", "Lo que se le da al pulsar «Darle más tiempo». Si vence también, el creador sale.")}
         {num("review_hours", "Horas para revisar un vídeo", "Un vídeo enviado que el artista no aprueba ni rechaza en este tiempo se aprueba solo. 0 = nunca. No se aplica cuando revisa Ritmya.")}

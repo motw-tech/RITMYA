@@ -254,5 +254,12 @@ export async function campaignPctsFor(campaigns: { id: string; org_id: string }[
     const { data } = await createAdminClient().from("organizations").select("id, service_pct").in("id", orgIds);
     for (const o of data ?? []) orgPct.set(o.id, Number(o.service_pct ?? 20));
   }
-  return campaignServicePcts(campaigns, (orgId) => (orgId ? orgPct.get(orgId) : null) ?? 20);
+  const fallback = (orgId: string | null | undefined) => (orgId ? orgPct.get(orgId) : null) ?? 20;
+  try {
+    return await campaignServicePcts(campaigns, fallback);
+  } catch {
+    // L-D3: el fallo ya queda registrado. Para el creador es solo la barra del total de la campaña: mejor la del %
+    // de la organización que dejarle sin la lista de campañas.
+    return new Map(campaigns.map((c) => [c.id, fallback(c.org_id)]));
+  }
 }

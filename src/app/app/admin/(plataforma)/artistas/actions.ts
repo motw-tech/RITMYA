@@ -43,7 +43,7 @@ const orgSchema = z.object({
   fiscal_id: z.string().trim().max(40).optional(),
   fiscal_address: z.string().trim().max(300).optional(),
   // A17: con contrato firmado se puede publicar sin factura pagada (siempre con los datos fiscales).
-  contract_signed_on: z.union([z.literal(""), z.string().regex(/^d{4}-d{2}-d{2}$/, "Fecha no válida.")]).optional(),
+  contract_signed_on: z.union([z.literal(""), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha no válida.")]).optional(),
   contract_ref: z.string().trim().max(200).optional(),
   internal_note: z.string().trim().max(2000).optional(),
   // Sin valor: el % por defecto de Parámetros (#175).

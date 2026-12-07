@@ -92,9 +92,9 @@ describe("C5/A6: umbral de ×1,1 en los premios", () => {
   });
 
   it("textos con el umbral y los días de Parámetros", () => {
-    expect(ratioText(1.1)).toBe("1,1×");
+    expect(ratioText(1.1)).toBe("1,10×");
     expect(ratioText(1.15)).toBe("1,15×");
-    expect(prizeRuleText(1.1)).toContain("1,1×");
+    expect(prizeRuleText(1.1)).toContain("1,10×");
     expect(prizeRuleText(0)).toBe("");
     expect(prizeWaitText("awaiting_measure", 3)).toContain("3 días después del cierre");
     expect(prizeWaitText("open", 1)).toContain("1 día después");
