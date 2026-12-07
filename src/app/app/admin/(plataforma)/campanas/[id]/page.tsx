@@ -37,6 +37,9 @@ import { CampaignServiceBadges, CampaignFormatBadges } from "@/components/app/ca
 import { campaignFormats, cpmsForFormats, defaultFormatCpms, FORMAT_INFO, formatLabel, parseCpmByFormat, usesFormatCpm } from "@/lib/campaign-formats";
 import { getPricingParams } from "@/lib/config";
 
+// Pegar el enlace en nombre del creador lee el vídeo y abre enlaces cortos: más que el límite por defecto.
+export const maxDuration = 60;
+
 export default async function AdminCampaignDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ aviso?: string }> }) {
   const s = await requireRole("admin");
   // Sin «Gestionar campañas…» el admin solo consulta; la bolsa se cambia con «Mover dinero».

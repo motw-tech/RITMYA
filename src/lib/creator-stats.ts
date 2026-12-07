@@ -19,6 +19,19 @@ export function nextStatsRefresh(measuredAt: string | null | undefined, days: nu
   return next > now ? new Date(next).toISOString() : null;
 }
 
+/**
+ * Fecha desde la que cuenta el plazo de la lectura a mano (C4, revisión final): la última lectura a mano de esa red
+ * (creator_accounts.manual_read_at, que no se borra al desvincular ni al cambiar de @), sea cual sea el @; y, si es la
+ * misma cuenta, también la última medición (la automática incluida), como hasta ahora. Así no se salta el límite
+ * desvinculando y volviendo a vincular ni cambiando A→B→A. Null si nunca se ha leído (la primera vinculación se permite).
+ */
+export function manualReadBase(acc: { manual_read_at?: string | null; measured_at?: string | null } | null | undefined, sameAccount: boolean): string | null {
+  if (!acc) return null;
+  const dates = [acc.manual_read_at, sameAccount ? acc.measured_at : null].filter((d): d is string => !!d && Number.isFinite(new Date(d).getTime()));
+  if (!dates.length) return null;
+  return dates.reduce((a, b) => (new Date(a).getTime() >= new Date(b).getTime() ? a : b));
+}
+
 /** «cada semana», «cada 10 días», «cada día». */
 export function statsEveryText(days: number): string {
   return days === 7 ? "cada semana" : days === 1 ? "cada día" : `cada ${days} días`;

@@ -272,13 +272,33 @@ export function priorityBatches<T extends { link: { platform: unknown; externalI
 }
 
 /**
- * Mensaje al creador cuando un cobro deja fuera campañas con el vídeo borrado o archivado (AD3, texto de Joan del
- * 05/12/2026). El mismo texto que da creator_request_payout si no queda nada que cobrar.
+ * Mensaje al creador cuando un cobro deja fuera campañas con el vídeo borrado o archivado (AD3b, texto literal de Joan
+ * del 05/12/2026): siempre su frase tal cual y, en otra línea, «Campaña: «X»» o «Campañas: «A», «B»». El mismo
+ * formato que da creator_request_payout (payout_held_message) si no queda nada que cobrar.
  */
+export const PAYOUT_HELD_TEXT = "Esta campaña no la puedes cobrar porque has borrado o archivado el vídeo. Desarchívalo o vuelve a publicarlo.";
 export function payoutHeldText(campaigns: string[]): string {
   const names = [...new Set(campaigns.filter(Boolean))];
-  if (names.length <= 1) return `${names[0] ? `«${names[0]}»: ` : ""}Esta campaña no la puedes cobrar porque has borrado o archivado el vídeo. Desarchívalo o vuelve a publicarlo.`;
-  return `${names.map((n) => `«${n}»`).join(", ")}: estas campañas no las puedes cobrar porque has borrado o archivado sus vídeos. Desarchívalos o vuelve a publicarlos.`;
+  if (!names.length) return PAYOUT_HELD_TEXT;
+  return `${PAYOUT_HELD_TEXT}\n${names.length === 1 ? "Campaña" : "Campañas"}: ${names.map((n) => `«${n}»`).join(", ")}`;
+}
+
+/**
+ * Cuenta de otra persona (A7/AD2, 07/12/2026): si la publicación leída es de otra cuenta que la vinculada, el mensaje
+ * para el creador; null si cuadra o no se puede saber. Por el id del autor si la red lo da y lo tenemos guardado (no
+ * cambia al cambiar el @); si no, por el usuario que da la red (no el del enlace, que se puede escribir a mano).
+ */
+export function authorMismatch(post: Pick<PostStats, "found" | "handle" | "authorId">, linkedHandles: string[], linkedAuthorIds: string[]): string | null {
+  if (!post.found || !linkedHandles.length) return null;
+  const handle = post.handle?.replace(/^@/, "").toLowerCase() || null;
+  const authorId = post.authorId?.trim() || null;
+  const ids = linkedAuthorIds.filter(Boolean);
+  const linked = `@${linkedHandles.join(", @")}`;
+  let other: boolean;
+  if (authorId && ids.length) other = !ids.includes(authorId);
+  else if (handle) other = !linkedHandles.map((h) => h.replace(/^@/, "").toLowerCase()).includes(handle);
+  else return null;
+  return other ? `Esa publicación es de otra cuenta${handle ? ` (@${handle})` : ""}, no de tu cuenta vinculada (${linked}). Pega el enlace de una publicación tuya.` : null;
 }
 
 /** Aviso al creador de que su vídeo se ha marcado como retirado de la red (G6, G7). Importes ya formateados. */
