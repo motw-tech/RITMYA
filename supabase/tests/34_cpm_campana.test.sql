@@ -25,7 +25,7 @@ insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, ra
   ('f4222222-2222-2222-2222-222222222222', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'cpm-c2@test.local', '{"provider":"email"}', '{"full_name":"Dos CPM"}', now(), now()),
   ('f4333333-3333-3333-3333-333333333333', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'cpm-c3@test.local', '{"provider":"email"}', '{"full_name":"Tres CPM"}', now(), now()),
   ('f4555555-5555-5555-5555-555555555555', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'cpm-org@test.local', '{"provider":"email","role":"artist"}', '{"full_name":"Sello CPM"}', now(), now());
-update public.creators set review_status = 'approved'
+update public.creators set birth_date = coalesce(birth_date, '1990-01-01'), review_status = 'approved'
  where user_id in ('f4111111-1111-1111-1111-111111111111', 'f4222222-2222-2222-2222-222222222222', 'f4333333-3333-3333-3333-333333333333');
 insert into public.creator_accounts (creator_id, platform, handle, median_views_30d, verified, link_status, linked_at) values
   ('f4111111-1111-1111-1111-111111111111', 'tiktok', 'cpmuno', 20000, true, 'linked', now()),

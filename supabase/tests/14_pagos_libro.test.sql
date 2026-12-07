@@ -26,7 +26,7 @@ insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, ra
   ('e5444444-4444-4444-4444-444444444444', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'libro-a1@test.local', '{"provider":"email"}', '{"full_name":"Admin 1"}', now(), now()),
   ('e5555555-5555-5555-5555-555555555555', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'libro-a2@test.local', '{"provider":"email"}', '{"full_name":"Admin 2"}', now(), now());
 update public.profiles set role = 'admin' where id in ('e5444444-4444-4444-4444-444444444444', 'e5555555-5555-5555-5555-555555555555');
-update public.creators set review_status = 'approved', fiscal = '{"fiscal_name":"Creadora Libro","kind":"autonomo","tax_id":"X1234567Z","iban":"ES9121000418450200051332"}'
+update public.creators set birth_date = coalesce(birth_date, '1990-01-01'), review_status = 'approved', fiscal = '{"fiscal_name":"Creadora Libro","kind":"autonomo","tax_id":"X1234567Z","iban":"ES9121000418450200051332"}'
   where user_id in ('e5111111-1111-1111-1111-111111111111', 'e5222222-2222-2222-2222-222222222222');
 update public.creators set referred_by = 'e5111111-1111-1111-1111-111111111111', referred_at = now() where user_id = 'e5222222-2222-2222-2222-222222222222';
 -- El padrino con sus propios datos de cobro: con el mismo IBAN o NIF que su invitado sería un autorreferido y no

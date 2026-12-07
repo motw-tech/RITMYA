@@ -26,7 +26,7 @@ insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, ra
   ('33333333-3333-3333-3333-333333333333', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'org@test.local', '{"provider":"email","role":"artist"}', '{"full_name":"Sello"}', now(), now()),
   ('44444444-4444-4444-4444-444444444444', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'admin@test.local', '{"provider":"email"}', '{"full_name":"Admin"}', now(), now());
 update public.profiles set role = 'admin' where id = '44444444-4444-4444-4444-444444444444';
-update public.creators set review_status = 'approved', fiscal = '{"kind":"autonomo","tax_id":"X1234567Z","iban":"ES9121000418450200051332"}'
+update public.creators set birth_date = coalesce(birth_date, '1990-01-01'), review_status = 'approved', fiscal = '{"kind":"autonomo","tax_id":"X1234567Z","iban":"ES9121000418450200051332"}'
   where user_id in ('11111111-1111-1111-1111-111111111111', '22222222-2222-2222-2222-222222222222');
 -- Proponer y subir vídeos exige cuenta vinculada en la red de la campaña (#31, 20261104150000).
 insert into public.creator_accounts (creator_id, platform, handle, link_status, linked_at) values

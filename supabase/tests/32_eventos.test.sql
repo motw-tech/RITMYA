@@ -20,7 +20,7 @@ insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, ra
   ('e3333333-3333-3333-3333-333333333333', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'e3-org@test.local', '{"provider":"email","role":"artist"}', '{"full_name":"Responsable E"}', now(), now()),
   ('e3555555-5555-5555-5555-555555555555', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'e3-otra@test.local', '{"provider":"email","role":"artist"}', '{"full_name":"Otra org E"}', now(), now());
 update public.profiles set role = 'artist' where id in ('e3333333-3333-3333-3333-333333333333', 'e3555555-5555-5555-5555-555555555555');
-update public.creators set review_status = 'approved' where user_id in ('e3111111-1111-1111-1111-111111111111', 'e3222222-2222-2222-2222-222222222222');
+update public.creators set birth_date = coalesce(birth_date, '1990-01-01'), review_status = 'approved' where user_id in ('e3111111-1111-1111-1111-111111111111', 'e3222222-2222-2222-2222-222222222222');
 update public.creators set review_status = 'pending' where user_id = 'e3666666-6666-6666-6666-666666666666';
 insert into public.organizations (id, name) values
   ('e3aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Sello E'),

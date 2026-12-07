@@ -32,7 +32,7 @@ insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, ra
   ('70222222-2222-2222-2222-222222222222', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'reg-c2@test.local', '{"provider":"email"}', '{"full_name":"Dos Reglas"}', now(), now()),
   ('70333333-3333-3333-3333-333333333333', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'reg-c3@test.local', '{"provider":"email"}', '{"full_name":"Tres Reglas"}', now(), now()),
   ('70444444-4444-4444-4444-444444444444', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'reg-c4@test.local', '{"provider":"email"}', '{"full_name":"Cuatro Reglas"}', now(), now());
-update public.creators set review_status = 'approved', display_name = 'Creador ' || substr(user_id::text, 1, 3) where user_id::text like '70%';
+update public.creators set birth_date = coalesce(birth_date, '1990-01-01'), review_status = 'approved', display_name = 'Creador ' || substr(user_id::text, 1, 3) where user_id::text like '70%';
 -- El 1: 300.000 views en baile (rango de 75 € a 240 €). Los demás, 10.000 de media.
 insert into public.creator_accounts (creator_id, platform, handle, median_views_30d, verified, link_status, linked_at) values
   ('70111111-1111-1111-1111-111111111111', 'tiktok', 'reguno', 300000, true, 'linked', now()),

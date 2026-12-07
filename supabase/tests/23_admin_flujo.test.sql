@@ -31,7 +31,7 @@ insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, ra
   ('a2666666-6666-6666-6666-666666666666', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'af-otra@test.local', '{"provider":"email"}', '{"full_name":"Otra creadora"}', now(), now());
 update public.profiles set role = 'admin' where id in ('a2644444-4444-4444-4444-444444444444', 'a2655555-5555-5555-5555-555555555555');
 update public.profiles set admin_permissions = '{}' where id = 'a2655555-5555-5555-5555-555555555555';
-update public.creators set review_status = 'approved' where user_id in ('a2611111-1111-1111-1111-111111111111', 'a2622222-2222-2222-2222-222222222222', 'a2666666-6666-6666-6666-666666666666');
+update public.creators set birth_date = coalesce(birth_date, '1990-01-01'), review_status = 'approved' where user_id in ('a2611111-1111-1111-1111-111111111111', 'a2622222-2222-2222-2222-222222222222', 'a2666666-6666-6666-6666-666666666666');
 insert into public.organizations (id, name, service_pct) values ('a2600000-0000-4000-a000-0000000000aa', 'Sello Flujo', 0);
 insert into public.campaigns (id, org_id, name, status, budget_cents, delivery_days) values
   ('a2600000-0000-4000-a000-0000000000c1', 'a2600000-0000-4000-a000-0000000000aa', 'Flujo admin', 'active', 100000, 7);
