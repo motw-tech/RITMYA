@@ -18,6 +18,16 @@ export interface PushResult {
 type Device = { token: string; environment: string | null; platform: string };
 const other = (e: ApnsEnvironment): ApnsEnvironment => (e === "production" ? "sandbox" : "production");
 
+/** Tokens por consulta al borrar los que ya no valen (van en la URL de PostgREST). */
+export const GONE_BATCH = 50;
+
+/** Trozos de `size` elementos, en orden. */
+export function chunks<T>(items: readonly T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += Math.max(1, size)) out.push(items.slice(i, i + Math.max(1, size)));
+  return out;
+}
+
 /**
  * Notificación push a los móviles de estos usuarios (tabla push_devices). iPhone (APNs): primero se prueba el entorno
  * guardado del token (o producción si no se sabe); si APNs dice que el token no es de ese entorno, se prueba el otro y
@@ -83,9 +93,11 @@ export async function pushToUsers(userIds: string[], msg: PushMessage): Promise<
       });
     }
 
-    if (gone.length) {
-      const { error: dErr } = await admin.from("push_devices").delete().in("token", gone);
-      if (dErr) reportError("push: borrar tokens", dErr);
+    // Por lotes (L-A2 del code review final): un token de FCM tiene unos 160 caracteres y, tras cientos de
+    // desinstalaciones, una sola consulta pasaba de decenas de KB en la URL (414) y los mismos tokens fallaban siempre.
+    for (const batch of chunks(gone, GONE_BATCH)) {
+      const { error: dErr } = await admin.from("push_devices").delete().in("token", batch);
+      if (dErr) reportError("push: borrar tokens", dErr, { tokens: batch.length });
     }
     for (const m of moved) {
       const { error: uErr } = await admin.from("push_devices").update({ environment: m.environment }).eq("token", m.token);

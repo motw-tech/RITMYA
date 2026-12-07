@@ -1,6 +1,6 @@
 "use client";
-import { useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useRef } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import { registerPlugin } from "@capacitor/core";
 import { pushEnabled, pushTarget } from "@/lib/app-client";
 import { registerPushDevice } from "@/lib/push/actions";
@@ -46,11 +46,17 @@ export async function askPushPermission(): Promise<boolean> {
   }
 }
 
+/** El onboarding pide el permiso con su propio botón al final («Activar notificaciones»). */
+export function asksPushOn(pathname: string): boolean {
+  return !pathname.startsWith("/app/creador/onboarding");
+}
+
 export default function PushRegistration() {
   const router = useRouter();
+  const pathname = usePathname();
+  // Listeners: una vez por montaje (antes de register(), para no perder el primer token).
   useEffect(() => {
     if (!pushEnabled(navigator.userAgent)) return;
-    let cancelled = false;
     const listeners: Promise<Listener>[] = [
       PushNotifications.addListener("registration", ({ value }) => void registerPushDevice(value).catch(() => undefined)),
       PushNotifications.addListener("registrationError", ({ error }) => console.warn("[push] registro:", error)),
@@ -59,24 +65,37 @@ export default function PushRegistration() {
         if (to) router.push(to);
       }),
     ];
+    return () => {
+      listeners.forEach((l) => void l.then((x) => x.remove()).catch(() => undefined));
+    };
+  }, [router]);
+  // Permiso y registro: la primera vez que se está fuera del onboarding. Antes solo se miraba al montar, y quien se
+  // saltaba «Activar notificaciones» y pulsaba «Ver campañas» (navegación en el cliente, sin volver a montar) no tenía
+  // token en toda la sesión (L-A3 del code review final).
+  const asked = useRef(false);
+  const registered = useRef(false);
+  useEffect(() => {
+    if (asked.current || !pushEnabled(navigator.userAgent)) return;
+    // En el onboarding lo pide su botón «Activar notificaciones» al final; si se pedía aquí, al entrar, el botón ya no
+    // preguntaba nada (auditoría post-Joan). Pero sí se registra si el permiso ya estaba dado.
+    const asks = asksPushOn(pathname);
+    if (asks) asked.current = true;
+    else if (registered.current) return;
+    // Sin cancelar al cambiar de página: si se navega mientras sale el aviso del sistema, el registro sigue.
     (async () => {
       try {
         // Android sin Firebase en la build: registrar cerraría la app.
         if (!(await nativePushReady())) return;
         let { receive } = await PushNotifications.checkPermissions();
-        // En el onboarding lo pide su botón «Activar notificaciones» al final; si se pedía aquí, al entrar, el botón ya
-        // no preguntaba nada (auditoría post-Joan).
-        const asks = !window.location.pathname.startsWith("/app/creador/onboarding");
         if (asks && (receive === "prompt" || receive === "prompt-with-rationale")) ({ receive } = await PushNotifications.requestPermissions());
-        if (!cancelled && receive === "granted") await PushNotifications.register();
+        if (receive === "granted" && !registered.current) {
+          registered.current = true;
+          await PushNotifications.register();
+        }
       } catch (e) {
         console.warn("[push]", e);
       }
     })();
-    return () => {
-      cancelled = true;
-      listeners.forEach((l) => void l.then((x) => x.remove()).catch(() => undefined));
-    };
-  }, [router]);
+  }, [pathname]);
   return null;
 }

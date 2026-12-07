@@ -22,7 +22,7 @@ import { LeaveButton } from "./LeaveButton";
 import { BonusHint } from "@/components/app/creator/BonusHint";
 import { getCampaignFlow } from "@/lib/campaign-settings";
 import { formatDateEs, formatDateTimeEs } from "@/lib/dates";
-import { isAppRequest } from "@/lib/in-app";
+import { isAppRequest, isIosAppRequest } from "@/lib/in-app";
 import { ReportButton } from "@/components/app/ReportButton";
 import { SUSPENDED_TEXT } from "@/lib/creator/server";
 import { LinkifiedText } from "@/components/app/LinkifiedText";
@@ -51,7 +51,7 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
   const { c, app } = v;
   const bundle = await bundleP;
   const net = creatorFacingBudget(c.budget_cents, Number(c.platform_pct));
-  const [flow, prizes, commissions, pcts, inApp] = await Promise.all([flowP, v.extra.prizes, getCommissions(), campaignPctsFor([c]), isAppRequest()]);
+  const [flow, prizes, commissions, pcts, inApp, iosApp] = await Promise.all([flowP, v.extra.prizes, getCommissions(), campaignPctsFor([c]), isAppRequest(), isIosAppRequest()]);
   // Barra con el total que puso el artista: premios desde el inicio y lo usado en vídeos (docs/precios-y-comisiones.md).
   const prizesNet = prizeReservedCents(c);
   const bar = campaignBar(c.budget_cents, prizesNet, Math.max(0, v.spent - prizesNet), pcts.get(c.id) ?? 20);
@@ -181,7 +181,7 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
             )}
             {leave && <div className="text-center">{leave}</div>}
             {/* Solo en la app de iOS, un «Reportar» discreto (App Store 1.2; C8 / A12 de la auditoría de Joan). */}
-            {inApp && <div className="text-center"><ReportButton target="campaign" id={c.id} /></div>}
+            {iosApp && <div className="text-center"><ReportButton target="campaign" id={c.id} /></div>}
             {outNotice}
             {v.overdue && <Notice tone="danger" title="Estás fuera de plazo">Tenías hasta el {formatDateTimeEs(app!.deadline_at!)} para publicar tu vídeo. Hazlo cuanto antes: el artista puede darte de baja.</Notice>}
             {!v.overdue && v.firstVideoDue && app?.deadline_at && (

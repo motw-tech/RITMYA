@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isForwardNav } from "@/lib/app-nav";
+import { backAction, isForwardNav } from "@/lib/app-nav";
 
 const O = "https://www.ritmya.com";
 const roots = ["/app/creador", "/app/creador/mis-campanas", "/app/creador/campanas", "/app/creador/cuenta"];
@@ -17,5 +17,23 @@ describe("isForwardNav (pantallas que entran deslizándose en la app)", () => {
     expect(isForwardNav("/app/creador/campanas", u("https://www.tiktok.com/@a"), O, roots, "/app/creador/campanas")).toBe(false);
     expect(isForwardNav("/app/creador/campanas", u("/legal"), O, roots, "/app/creador/campanas")).toBe(false);
     expect(isForwardNav("/app/artista/campanas/1", u("/app/artista/campanas/1/export"), O, roots, "/app/artista/campanas")).toBe(false);
+  });
+});
+
+describe("backAction (Atrás de Android)", () => {
+  const home = "/app/creador/campanas";
+  it("con una hoja abierta, la cierra primero", () => {
+    expect(backAction("/app/creador/campanas", roots, home, true)).toBe("close");
+    expect(backAction("/app/creador/campanas/123", roots, home, true)).toBe("close");
+  });
+  it("en una pantalla interior vuelve; nunca cierra la app", () => {
+    expect(backAction("/app/creador/campanas/123", roots, home, false)).toBe("back");
+    expect(backAction("/app/creador/referidos", roots, home, false)).toBe("back");
+  });
+  it("en otra pestaña raíz va a la de inicio, y solo desde inicio sale", () => {
+    expect(backAction("/app/creador/cuenta", roots, home, false)).toBe("home");
+    expect(backAction("/app/creador/mis-campanas/", roots, home, false)).toBe("home");
+    expect(backAction("/app/creador/campanas", roots, home, false)).toBe("exit");
+    expect(backAction("/app/creador/campanas/", roots, home, false)).toBe("exit");
   });
 });

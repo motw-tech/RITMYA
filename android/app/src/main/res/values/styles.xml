@@ -13,6 +13,9 @@
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
         <item name="android:background">@null</item>
+        <!-- Lo que se ve detrás de las barras del sistema (borde a borde, Android 15+) hasta que la web pinta su color
+             (RitmyaNativePlugin.setBars): el negro del arranque, no el blanco o gris del tema del sistema. -->
+        <item name="android:windowBackground">@color/ritmya_splash_background</item>
     </style>
 
 

@@ -59,6 +59,12 @@ async function accessToken(cfg: FcmConfig): Promise<string> {
   return cachedToken.token;
 }
 
+/**
+ * Canal de notificaciones de la app de Android (MainActivity.PUSH_CHANNEL_ID): sin él, Firebase usa «Miscellaneous» y, si
+ * el usuario lo silencia, deja de recibir todos los avisos (L-A1 del code review final).
+ */
+export const PUSH_CHANNEL_ID = "ritmya_avisos";
+
 /** Mensaje de FCM: notificación con título y texto recortados y la ruta a abrir en `data.href` (como en iOS). */
 export function fcmMessage(token: string, msg: PushMessage): object {
   const body = msg.body?.trim();
@@ -68,7 +74,7 @@ export function fcmMessage(token: string, msg: PushMessage): object {
       token,
       notification: { title: msg.title.slice(0, 120), ...(body ? { body: body.length > 400 ? `${body.slice(0, 399)}…` : body } : {}) },
       ...(href ? { data: { href } } : {}),
-      android: { priority: "high", notification: { sound: "default" } },
+      android: { priority: "high", notification: { sound: "default", channel_id: PUSH_CHANNEL_ID } },
     },
   };
 }

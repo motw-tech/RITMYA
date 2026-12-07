@@ -1,8 +1,8 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, ViewTransition } from "react";
-import { isForwardNav } from "@/lib/app-nav";
+import { useEffect, useRef, useState, ViewTransition } from "react";
+import { backAction, isForwardNav } from "@/lib/app-nav";
 import { haptic } from "@/lib/native";
 import { Logo, type LogoImage } from "@/components/Logo";
 import { Icon, type IconName } from "@/components/app/icons";
@@ -128,13 +128,39 @@ export function AppShell({
   // animación por defecto, y se quita en cuanto cambia la ruta (las acciones del servidor no se animan).
   const [backing, setBacking] = useState<string | null>(null);
   if (backing && backing !== pathname) setBacking(null);
-  const goBack = () => {
-    haptic("tap");
+  const goBack = (tap = true) => {
+    if (tap) haptic("tap");
     if (window.history.length > 1) {
       setBacking(pathname);
       router.back();
     } else router.push(nav.parentOf(pathname), { transitionTypes: BACK_TRANSITION });
   };
+  // Botón o gesto Atrás de Android (M9 del code review final): MainActivity pregunta a window.ritmyaBack. Cierra la hoja
+  // abierta, vuelve de una pantalla interior, va de otra pestaña a la de inicio y solo en inicio deja salir de la app.
+  // Sin este panel (acceso, onboarding…), la app vuelve con el historial de la vista web. En la web no se usa.
+  const goBackRef = useRef(goBack);
+  useEffect(() => {
+    goBackRef.current = goBack;
+  });
+  useEffect(() => {
+    const w = window as Window & { ritmyaBack?: () => string };
+    const handler = () => {
+      const dialogOpen = document.querySelector('[role="dialog"][aria-modal="true"]') !== null;
+      const action = backAction(window.location.pathname, nav.roots, nav.home, dialogOpen);
+      if (action === "exit") return "exit";
+      // Fuera de la llamada de Android (que espera la respuesta), como un toque más.
+      setTimeout(() => {
+        if (action === "close") document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+        else if (action === "home") router.push(nav.home, { transitionTypes: TAB_TRANSITION });
+        else goBackRef.current(false);
+      }, 0);
+      return "handled";
+    };
+    w.ritmyaBack = handler;
+    return () => {
+      if (w.ritmyaBack === handler) delete w.ritmyaBack;
+    };
+  }, [nav, router]);
   // Pestañas: datos completos precargados (prefetch) y vibración corta al tocar.
   const onTab = () => haptic("tap");
 
@@ -170,7 +196,7 @@ export function AppShell({
           {isRoot ? (
             <span className="vz-app-logo"><Logo href={nav.home} image={logo} /></span>
           ) : (
-            <button type="button" onClick={goBack} className="vz-app-round" aria-label="Volver">
+            <button type="button" onClick={() => goBack()} className="vz-app-round" aria-label="Volver">
               <Icon name="back" size={20} />
             </button>
           )}

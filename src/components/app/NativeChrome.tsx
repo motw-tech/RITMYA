@@ -1,7 +1,7 @@
 "use client";
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
-import { hideSplash, setStatusBar } from "@/lib/native";
+import { cssColorToHex, hideSplash, INK, PAPER, setStatusBar } from "@/lib/native";
 
 /**
  * Lo nativo que depende de la pantalla, dentro de la app (build 5+); en el navegador no hace nada.
@@ -15,7 +15,15 @@ export default function NativeChrome() {
     hideSplash();
   }, []);
   useEffect(() => {
-    const id = requestAnimationFrame(() => setStatusBar(document.querySelector(".vz-app, .vz-paper") ? "light" : "dark"));
+    const id = requestAnimationFrame(() => {
+      const light = document.querySelector(".vz-app, .vz-paper") !== null;
+      const page = light ? PAPER : INK;
+      // Android 15+ (de borde a borde): detrás de la barra de estado, el color de la pantalla; detrás de la de gestos,
+      // el de la barra de pestañas de la app si la hay (blanca, sobre el Papel).
+      const tabBar = document.querySelector('.vz-app nav[aria-label="Navegación principal"]');
+      const bottom = (tabBar && cssColorToHex(getComputedStyle(tabBar).backgroundColor)) || page;
+      setStatusBar(light ? "light" : "dark", { top: page, bottom });
+    });
     return () => cancelAnimationFrame(id);
   }, [pathname]);
   return null;
