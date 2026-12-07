@@ -1,6 +1,6 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useId, useState, useTransition } from "react";
+import { useId, useOptimistic, useState, useTransition } from "react";
 import Link from "next/link";
 import { Icon } from "@/components/app/icons";
 import { clampEur, PriceSlider } from "@/components/app/creator/PriceSlider";
@@ -50,7 +50,7 @@ interface Props {
  * Propuesta de precio en una campaña. Retirar la propuesta o dejar la campaña se hace solo con LeaveButton, que pide
  * confirmación (#121). Aceptar una contraoferta envía el importe que se ve: si cambió, el servidor lo rechaza (#36).
  */
-export function Proposal({ campaignId, app, canApply, reason, platforms, ranges, campaignStatus, cpm = null, feePct = 0, formats = null, variant = "web", startAtSuggested = false }: Props & { /** «app»: tarjeta grande «Tu precio» del diseño de la app (19/11/2026), abierta de entrada. */ variant?: "web" | "app"; /** La barra parte del precio sugerido (`startCents`), como la web antes del rediseño, y no del centro del rango. */ startAtSuggested?: boolean }) {
+export function Proposal({ campaignId, app, canApply, reason, platforms, ranges, campaignStatus, cpm = null, feePct = 0, formats = null, variant = "web", startAtSuggested = false, blockBelowRange = true }: Props & { /** No bajar del mínimo de su rango (block_below_range, A2 de la auditoría de Joan). */ blockBelowRange?: boolean; /** «app»: tarjeta grande «Tu precio» del diseño de la app (19/11/2026), abierta de entrada. */ variant?: "web" | "app"; /** La barra parte del precio sugerido (`startCents`), como la web antes del rediseño, y no del centro del rango. */ startAtSuggested?: boolean }) {
   const isApp = variant === "app";
   // Lo que le llega al creador de un precio (11/11/2026): menos la comisión de Ritmya.
   // Una propuesta ya hecha conserva su comisión (las anteriores al 11/11 no tienen); una nueva lleva la de Parámetros.
@@ -82,6 +82,8 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
   // Al cambiar el precio se conserva el mensaje que ya envió (apply_to_campaign lo sustituye por el nuevo).
   const [msg, setMsg] = useState<Msg>(null);
   const [pending, start] = useTransition();
+  // La propuesta se ve enviada al momento (App4): si el servidor la rechaza, vuelve la barra con el error.
+  const [sentCents, setSentCents] = useOptimistic<number | null>(null);
   // Al cambiar de formato con los botones del título, el precio vuelve al centro del rango de ese formato.
   const [lastFormat, setLastFormat] = useState(format);
   if (lastFormat !== format) {
@@ -93,8 +95,9 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
   const cpmBand = cpm ? (cpm.prices[platform] ?? null) : null;
   // Por formato: sin su media medida en esta red no tiene banda (la base de datos tampoco la dejaría proponer).
   const cpmMissing = formats ? !fBand : !!cpm && (cpmBand?.minCents == null || cpmBand?.maxCents == null);
-  // La barra enseña su rango, pero puede pedir menos, desde 1 € (22/11/2026); por arriba, el máximo de su tramo.
-  const floorEur = MIN_PRICE_CENTS / 100;
+  // Por abajo, el mínimo de su rango (A2 de la auditoría de Joan, 06/12/2026; block_below_range en Parámetros). Sin la
+  // casilla, desde 1 € como desde el 22/11/2026. Las campañas antiguas sin ningún CPM no tienen rango en la base de datos.
+  const floorEur = blockBelowRange && (fBand || (cpmBand?.minCents != null && cpmBand?.maxCents != null)) ? minEur : MIN_PRICE_CENTS / 100;
   const price = atLeast(eur, Math.min(floorEur, minEur));
   const belowRange = price < minEur;
 
@@ -105,6 +108,7 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
   };
   const submit = () =>
     start(async () => {
+      setSentCents(Math.round(price * 100));
       const r = await applyToCampaign({ campaign_id: campaignId, price_eur: price, platform, format });
       if (r.ok) {
         setOpen(false);
@@ -114,6 +118,12 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
       } else setMsg({ ok: false, text: r.error ?? "No se ha podido enviar." });
     });
 
+  if (sentCents != null)
+    return (
+      <p role="status" className={isApp ? "vz-app-card px-5 py-5 text-center text-[15px] font-semibold" : "rounded-xl border border-ok/30 bg-ok/10 px-3 py-2 text-xs font-semibold text-ok"}>
+        Propuesta de {formatEur(sentCents)} enviada{netNote(sentCents)}.
+      </p>
+    );
   if (isApp && app?.status === "accepted")
     return (
       <div className="vz-app-card px-5 py-5 text-center">
@@ -235,7 +245,7 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
           </fieldset>
         )}
         {cpmMissing ? (
-          <p className="vz-app-card px-5 py-6 text-center text-[15px] text-muted">Tu precio sale de tus views y aún no las tenemos de {platformLabel(platform)}. Revisa tu cuenta en <Link href="/app/creador/cuentas-vinculadas" className="font-semibold text-brand-ink underline">Cuentas vinculadas</Link>.</p>
+          <p className="vz-app-card px-5 py-6 text-center text-[15px] text-muted">Tu precio sale de tus views y aún no las tenemos de {platformLabel(platform)}. Revisa tu cuenta en <Link href="/app/creador/cuentas-vinculadas" className="font-semibold text-brand-ink underline">Cuenta de TikTok</Link>.</p>
         ) : (
           <div className="vz-app-card px-5 pb-5 pt-5">
             <p className="text-[15px] font-bold">Tu precio por vídeo</p>
@@ -298,7 +308,7 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
         </fieldset>
       )}
       {cpmMissing ? (
-        <p className="text-subtle">En esta campaña tu precio sale de tus views y aún no las tenemos de {platformLabel(platform)}: revisa tu cuenta en Cuentas vinculadas.</p>
+        <p className="text-subtle">En esta campaña tu precio sale de tus views y aún no las tenemos de {platformLabel(platform)}: revisa tu cuenta en Cuenta de TikTok.</p>
       ) : (
         <>
           <div className="flex items-baseline justify-between">

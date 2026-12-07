@@ -5,9 +5,10 @@ import { Icon } from "@/components/app/icons";
 import { requireRole } from "@/lib/auth";
 import { getMyOrg } from "@/lib/orgs";
 import { orgTxLabel, orgTxShownCents, toOrgGross } from "@/lib/economics";
+import { campaignServicePcts } from "@/lib/campaign-service";
 import { earningKinds } from "@/lib/campaign-flow";
 import { formatMoney } from "@/lib/pricing";
-import { orgFreeBalance, orgMoneySummary } from "@/lib/campaign-flow";
+import { orgBalanceView, orgFreeBalance, orgMoneySummary } from "@/lib/campaign-flow";
 import { formatDateEs, formatDateTimeEs } from "@/lib/dates";
 import { fetchAll } from "@/lib/paginate";
 import { must, mustCount } from "@/lib/must";
@@ -45,7 +46,7 @@ export default async function ArtistMoney({ searchParams }: { searchParams: Prom
   const supabase = createAdminClient();
   // Una lectura que falla no puede pasar por «no hay movimientos» o «no hay facturas»: must y fetchAll lanzan (la
   // página muestra su error). Facturas y campañas, todas (por páginas con orden total, sin el corte a 1000).
-  const [txRes, invoices, campaigns, money, free] = await Promise.all([
+  const [txRes, invoices, campaigns, money, free, view] = await Promise.all([
     // Movimientos paginados (#257); los totales salen de SQL.
     supabase.from("org_transactions").select("id, org_id, kind, amount_cents, reason, campaign_id, video_id, earning_id, budget_used_cents, reversal_of, parent_id, created_by, created_at", { count: "exact" }).eq("org_id", bundle.org.id).neq("kind", "fee").order("created_at", { ascending: false }).order("id", { ascending: false }).range((page - 1) * PAGE, page * PAGE - 1),
     fetchAll((from, to) => supabase.from("org_invoices").select("*").eq("org_id", bundle.org.id).order("issued_at", { ascending: false }).order("id", { ascending: false }).range(from, to)),
@@ -53,6 +54,8 @@ export default async function ArtistMoney({ searchParams }: { searchParams: Prom
     // Totales calculados en SQL sobre todos los movimientos (sin el tope de filas de la API) (#17, #239).
     orgMoneySummary(bundle.org.id),
     orgFreeBalance(bundle.org.id),
+    // AD10: el saldo como suma de lo que enseña cada movimiento y el % con que se ingresó, no con el % de hoy.
+    orgBalanceView(bundle.org.id),
   ]);
   // Página fuera de rango (enlace viejo o a mano): a la última que existe. PostgREST responde PGRST103 si el rango
   // empieza después del final; se cuenta aparte para saber cuál es la última.
@@ -67,9 +70,10 @@ export default async function ArtistMoney({ searchParams }: { searchParams: Prom
   // Vista del artista (reunión del 06/11/2026): ve lo que paga, con el servicio de Ritmya dentro y nunca restado. Por
   // dentro todo sigue en neto: el saldo, los cargos, los ajustes y lo comprometido se enseñan en bruto (toOrgGross), los
   // ingresos por lo que se pagó y los movimientos «Servicio Ritmya» no se enseñan.
-  const gross = (cents: number) => toOrgGross(cents, servicePct);
-  const balance = gross(money.balance_cents);
-  const freeGross = gross(free);
+  // AD10: lo que no es de ninguna campaña (crédito, reservado, ajustes sin campaña), con el % con que se ingresó el saldo.
+  const gross = (cents: number) => toOrgGross(cents, view.paidInPct);
+  const balance = view.balance;
+  const freeGross = balance - gross(money.balance_cents - free);
   const pendingInv = (invoices ?? []).filter((i) => i.status === "pending").reduce((a, i) => a + i.amount_cents, 0);
   const cname = (id: string | null) => campaigns?.find((c) => c.id === id)?.name;
   // Tipo del movimiento del creador ligado a cada cargo (bonus o vídeo) para etiquetarlo bien (#352).
@@ -80,8 +84,11 @@ export default async function ArtistMoney({ searchParams }: { searchParams: Prom
     reversedIds.length ? supabase.from("org_transactions").select("id, kind").in("id", reversedIds).then((r) => must(r, "movimientos anulados") ?? []) : Promise.resolve([] as { id: string; kind: string }[]),
   ]);
   const reversedKind = new Map(reversed.map((x) => [x.id, x.kind]));
+  // Los cargos de una campaña, con el % de esa campaña (fijado al crearla, 05/12/2026), como en su ficha y sus avisos.
+  const txCampaigns = [...new Set((txs ?? []).flatMap((t) => (t.campaign_id ? [t.campaign_id] : [])))].map((id) => ({ id }));
+  const campaignPcts = await campaignServicePcts(txCampaigns, () => servicePct);
   const shownTxs = (txs ?? []).flatMap((t) => {
-    const cents = orgTxShownCents(t, t.reversal_of ? reversedKind.get(t.reversal_of) : null, servicePct);
+    const cents = orgTxShownCents(t, t.reversal_of ? reversedKind.get(t.reversal_of) : null, (t.campaign_id ? campaignPcts.get(t.campaign_id) : null) ?? view.paidInPct);
     return cents == null ? [] : [{ ...t, shown_cents: cents }];
   });
   const pages = Math.max(1, Math.ceil((txTotal ?? 0) / PAGE));

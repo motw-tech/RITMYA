@@ -58,7 +58,7 @@ export async function CampaignReviewInbox() {
   const returned = must(returnedRes, "campañas devueltas") ?? [];
   const all = [...inReview, ...returned];
   const changes = must(changesRes, "cambios en campañas publicadas") ?? [];
-  const budgets = must(budgetsRes, "ampliaciones de bolsa") ?? [];
+  const budgets = must(budgetsRes, "ampliaciones de presupuesto") ?? [];
   if (!all.length && !changes.length && !budgets.length) return null;
   const orgIds = [...new Set([...all, ...changes, ...budgets].map((x) => x.org_id))];
   const campIds = [...new Set([...changes, ...budgets].map((x) => x.campaign_id))];
@@ -80,7 +80,7 @@ export async function CampaignReviewInbox() {
               <li key={c.id} className="flex flex-wrap items-center gap-3 py-2.5">
                 <div className="min-w-0 flex-1">
                   <Link href={`/app/admin/campanas/${c.id}`} className="font-medium hover:underline">{c.name}</Link>
-                  <p className="text-xs text-muted">{org(c.org_id)} · bolsa {c.budget_cents != null ? formatMoney(c.budget_cents) : "sin tope"}{c.service_fee_cents > 0 ? ` · servicios ${formatMoney(c.service_fee_cents)} (se cobran al publicarla)` : ""}{c.submitted_at ? ` · enviada ${formatDateTimeEs(c.submitted_at)}` : ""}</p>
+                  <p className="text-xs text-muted">{org(c.org_id)} · presupuesto {c.budget_cents != null ? formatMoney(c.budget_cents) : "sin tope"}{c.service_fee_cents > 0 ? ` · servicios ${formatMoney(c.service_fee_cents)} (se cobran al publicarla)` : ""}{c.submitted_at ? ` · enviada ${formatDateTimeEs(c.submitted_at)}` : ""}</p>
                   <p className="mt-1 flex flex-wrap gap-1"><CampaignFormatBadges c={c} tone="bg-border text-muted" /><CampaignServiceBadges c={c} tone="bg-foreground/[0.07] text-muted" /></p>
                   {/* «Creadme el trend»: el brief lo escribe Ritmya antes de publicarla. */}
                   {c.trend_by_ritmya && <p className="mt-1 text-xs font-semibold text-warn">Ritmya tiene que crear el trend{(c.brief ?? "").trim().length < MIN_BRIEF ? ": escribe el brief en la campaña antes de publicarla." : "."}</p>}
@@ -129,7 +129,7 @@ export async function CampaignReviewInbox() {
         </InboxBlock>
       )}
       {!!budgets.length && (
-        <InboxBlock title="Ampliaciones de bolsa pendientes de ingreso" total={budgetsRes.count ?? budgets.length} shown={budgets.length} href="/app/admin/campanas?pendiente=ampliaciones">
+        <InboxBlock title="Ampliaciones de presupuesto pendientes de ingreso" total={budgetsRes.count ?? budgets.length} shown={budgets.length} href="/app/admin/campanas?pendiente=ampliaciones">
           <ul className="divide-y divide-border">
             {budgets.map((b) => (
               <li key={b.id} className="flex flex-wrap items-center gap-3 py-2.5">

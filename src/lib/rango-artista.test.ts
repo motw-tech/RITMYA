@@ -29,10 +29,10 @@ describe("rango de una propuesta: creador y artista", () => {
     expect(gross.maxCents).toBe(toOrgPrice(creator.maxCents, 20));
   });
 
-  it("toOrgRange: 5–16 € netos con un 20 % se ven como de 6 a 19,20 €", () => {
+  it("toOrgRange: 5–16 € netos con un 20 % se ven como de 6,25 a 20 € (lo que se le descontaría)", () => {
     const r = toOrgRange({ minCents: 500, maxCents: 1600 }, 20);
-    expect(r).toEqual({ minCents: 600, maxCents: 1920, recommendedCents: 1300 });
-    expect(rangeText(r.minCents, r.maxCents)).toMatch(/^de 6 a 19,20\s?€$/);
+    expect(r).toEqual({ minCents: 625, maxCents: 2000, recommendedCents: 1300 });
+    expect(rangeText(r.minCents, r.maxCents)).toMatch(/^de 6,25 a 20\s?€$/);
   });
 
   it("toOrgRange: el mínimo nunca pasa del máximo", () => {
@@ -42,9 +42,9 @@ describe("rango de una propuesta: creador y artista", () => {
 });
 
 describe("rango del seed (pruebas del 01/12/2026): el creador ve de 1 a 20 €", () => {
-  it("el artista con un 20 % ve de 1,20 a 24 €, no «de 2 a 24 €»", () => {
+  it("el artista con un 20 % ve de 1,25 a 25 €, no «de 2 a 25 €»", () => {
     const r = toOrgRange({ minCents: 100, maxCents: 2000 }, 20);
-    expect(rangeText(r.minCents, r.maxCents)).toMatch(/^de 1,20 a 24\s?€$/);
+    expect(rangeText(r.minCents, r.maxCents)).toMatch(/^de 1,25 a 25\s?€$/);
     // El recomendado, en euros enteros dentro del rango.
     expect(r.recommendedCents % 100).toBe(0);
     expect(r.recommendedCents).toBeGreaterThanOrEqual(r.minCents);

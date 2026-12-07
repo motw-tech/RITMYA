@@ -2,6 +2,7 @@ import "server-only";
 import type { PostStats } from "@/lib/publication";
 import { runActor } from "@/lib/scraping/apify";
 import { chartexConfigured, fetchTikTokPosts } from "@/lib/scraping/chartex";
+import { CHARTEX_PHOTO_MISSING } from "@/lib/scraping/chartex-parse";
 import type { ParsedVideoLink, VideoPlatform } from "@/lib/video-links";
 
 /**
@@ -50,6 +51,7 @@ export function parsePostItem(platform: VideoPlatform, item: unknown): (PostStat
         externalId: str(get(item, "id")),
         url: str(get(item, "webVideoUrl")),
         handle: str(get(item, "authorMeta.name"))?.toLowerCase() ?? null,
+        authorId: str(get(item, "authorMeta.id")),
         views: num(get(item, "playCount")) ?? num(get(item, "stats.playCount")),
         likes: num(get(item, "diggCount")) ?? num(get(item, "stats.diggCount")),
         comments: num(get(item, "commentCount")),
@@ -66,6 +68,7 @@ export function parsePostItem(platform: VideoPlatform, item: unknown): (PostStat
         externalId: str(get(item, "shortCode")),
         url: str(get(item, "url")),
         handle: str(get(item, "ownerUsername"))?.toLowerCase() ?? null,
+        authorId: str(get(item, "ownerId")),
         views: num(get(item, "videoPlayCount")) ?? num(get(item, "videoViewCount")),
         likes: num(get(item, "likesCount")),
         comments: num(get(item, "commentsCount")),
@@ -84,6 +87,7 @@ export function parsePostItem(platform: VideoPlatform, item: unknown): (PostStat
         externalId: str(get(item, "id")),
         url: str(get(item, "url")),
         handle: (at?.[1] ?? str(get(item, "channelUsername"))?.replace(/^@/, ""))?.toLowerCase() ?? null,
+        authorId: str(get(item, "channelId")),
         views: num(get(item, "viewCount")),
         likes: num(get(item, "likes")),
         comments: num(get(item, "commentsCount")),
@@ -120,7 +124,7 @@ export function parseItemError(item: unknown): { message: string; gone: boolean;
   if (!raw) return null;
   const message = (typeof raw === "string" ? raw : str(get(raw, "message")) ?? JSON.stringify(raw)).slice(0, 300);
   const desc = str(get(item, "errorDescription")) ?? "";
-  const gone = /not.?found|no longer|does ?n[o']t exist|unavailable|removed|deleted|private|restricted|404/i.test(`${message} ${desc}`);
+  const gone = /not.?found|no longer|does ?n[o']t exist|deleted|removed|private/i.test(`${message} ${desc}`);
   const urls = ["url", "inputUrl", "input", "postUrl", "webVideoUrl", "directUrl", "requestUrl", "submittedVideoUrl"]
     .map((k) => str(get(item, k)))
     .filter((u): u is string => !!u);
@@ -138,7 +142,7 @@ const errorMatches = (e: { urls: string[] }, link: ParsedVideoLink) =>
  * { found: false, error }: ni verificado ni «no encontrado».
  */
 export async function fetchPosts(platform: VideoPlatform, links: ParsedVideoLink[], opts: { maxSecs?: number } = {}): Promise<Map<string, PostStats>> {
-  if (platform === "tiktok") return links.length ? fetchTikTokPosts(links, opts) : new Map();
+  if (platform === "tiktok") return links.length ? fetchTikTok(links, opts) : new Map();
   return fetchApifyPosts(platform, links, opts);
 }
 
@@ -155,9 +159,11 @@ export async function fetchApifyPosts(platform: VideoPlatform, links: ParsedVide
   const orphan = errors.find((e) => !links.some((l) => errorMatches(e, l)));
   // Lote de varios enlaces sin ningún dato ni error (auditoría 14/11/2026): lo normal es que el actor no haya podido leer
   // nada (bloqueo de TikTok, ejecución cortada), no que todos los vídeos hayan desaparecido. Cuenta como error (se
-  // reintenta) y no como «no encontrado», que marcaría vídeos como retirados y quitaría pagos.
-  if (links.length > 1 && parsed.length === 0 && errors.length === 0) {
-    for (const link of links) out.set(link.url, { found: false, error: "La lectura no devolvió ningún vídeo del lote." });
+  // reintenta) y no como «no encontrado», que marcaría vídeos como retirados y quitaría pagos. También con un solo enlace
+  // (auditoría post-Joan): la relectura al pedir el cobro lee de uno en uno y una lectura vacía lo dejaba retenido y,
+  // a la segunda, «retirado». Un vídeo que no existe llega como error del actor («not found»), no como lectura vacía.
+  if (parsed.length === 0 && errors.length === 0) {
+    for (const link of links) out.set(link.url, { found: false, error: links.length > 1 ? "La lectura no devolvió ningún vídeo del lote." : "La lectura no devolvió el vídeo." });
     return out;
   }
   for (const link of links) {
@@ -168,7 +174,33 @@ export async function fetchApifyPosts(platform: VideoPlatform, links: ParsedVide
       continue;
     }
     const err = errors.find((e) => errorMatches(e, link)) ?? (links.length === 1 ? errors[0] : orphan);
-    out.set(link.url, err && !err.gone ? { found: false, error: err.message } : { found: false });
+    // Solo un error que dice que no existe cuenta como «no encontrado». Un enlace que no vuelve, sin error (L-V3: de 40
+    // vuelven 39), es un fallo pasajero: se vuelve a leer y no suma para darlo por retirado.
+    out.set(link.url, err?.gone ? { found: false } : { found: false, error: err?.message ?? "La lectura no devolvió este enlace." });
+  }
+  return out;
+}
+
+/**
+ * TikTok: Chartex y, para las publicaciones de fotos que Chartex no lista (A1), Apify por la URL como respaldo (si hay
+ * APIFY_TOKEN). Lo que Apify tampoco lee se queda con el error de Chartex (fallo pasajero; la medición avisa al admin
+ * pasados unos días, ver views.ts).
+ */
+async function fetchTikTok(links: ParsedVideoLink[], opts: { maxSecs?: number }): Promise<Map<string, PostStats>> {
+  const started = Date.now();
+  const out = await fetchTikTokPosts(links, opts);
+  const missing = links.filter((l) => l.kind === "photo" && out.get(l.url)?.error === CHARTEX_PHOTO_MISSING);
+  if (!missing.length || !apifyConfigured()) return out;
+  const left = opts.maxSecs != null ? opts.maxSecs - Math.ceil((Date.now() - started) / 1000) : undefined;
+  if (left != null && left < 30) return out;
+  try {
+    const read = await fetchApifyPosts("tiktok", missing, { maxSecs: left });
+    for (const l of missing) {
+      const p = read.get(l.url);
+      if (p && (p.found || !p.error)) out.set(l.url, p);
+    }
+  } catch {
+    // Apify caído: se queda el error de Chartex (fallo pasajero).
   }
   return out;
 }

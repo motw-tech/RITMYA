@@ -1,12 +1,14 @@
 "use client";
-import { useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useRef } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import { registerPlugin } from "@capacitor/core";
-import { appBuild, pushTarget, supportsPush } from "@/lib/app-client";
+import { pushEnabled, pushTarget } from "@/lib/app-client";
 import { registerPushDevice } from "@/lib/push/actions";
+import { nativePushReady } from "@/lib/native";
 
 /**
- * Notificaciones push en la app de iOS (build 4+, ver capacitor.config.ts). Fuera de la app no hace nada.
+ * Notificaciones push en la app (iOS desde la build 4 por APNs; Android por FCM, ver capacitor.config.ts). Fuera de la
+ * app no hace nada.
  * - Pide permiso la primera vez que se abre el panel; si ya se dio, solo vuelve a registrar el iPhone (el token puede
  *   cambiar) y lo guarda para la cuenta con la sesión abierta (registerPushDevice).
  * - Al tocar una notificación, abre la ruta que trae (`href`, siempre del panel).
@@ -32,7 +34,7 @@ const PushNotifications = registerPlugin<PushPlugin>("PushNotifications");
  * iPhone (el token llega al listener de PushRegistration). true si quedan activadas; fuera de la app, false.
  */
 export async function askPushPermission(): Promise<boolean> {
-  if (!supportsPush(appBuild(navigator.userAgent))) return false;
+  if (!pushEnabled(navigator.userAgent) || !(await nativePushReady())) return false;
   try {
     let { receive } = await PushNotifications.checkPermissions();
     if (receive === "prompt" || receive === "prompt-with-rationale") ({ receive } = await PushNotifications.requestPermissions());
@@ -44,11 +46,17 @@ export async function askPushPermission(): Promise<boolean> {
   }
 }
 
+/** El onboarding pide el permiso con su propio botón al final («Activar notificaciones»). */
+export function asksPushOn(pathname: string): boolean {
+  return !pathname.startsWith("/app/creador/onboarding");
+}
+
 export default function PushRegistration() {
   const router = useRouter();
+  const pathname = usePathname();
+  // Listeners: una vez por montaje (antes de register(), para no perder el primer token).
   useEffect(() => {
-    if (!supportsPush(appBuild(navigator.userAgent))) return;
-    let cancelled = false;
+    if (!pushEnabled(navigator.userAgent)) return;
     const listeners: Promise<Listener>[] = [
       PushNotifications.addListener("registration", ({ value }) => void registerPushDevice(value).catch(() => undefined)),
       PushNotifications.addListener("registrationError", ({ error }) => console.warn("[push] registro:", error)),
@@ -57,19 +65,37 @@ export default function PushRegistration() {
         if (to) router.push(to);
       }),
     ];
+    return () => {
+      listeners.forEach((l) => void l.then((x) => x.remove()).catch(() => undefined));
+    };
+  }, [router]);
+  // Permiso y registro: la primera vez que se está fuera del onboarding. Antes solo se miraba al montar, y quien se
+  // saltaba «Activar notificaciones» y pulsaba «Ver campañas» (navegación en el cliente, sin volver a montar) no tenía
+  // token en toda la sesión (L-A3 del code review final).
+  const asked = useRef(false);
+  const registered = useRef(false);
+  useEffect(() => {
+    if (asked.current || !pushEnabled(navigator.userAgent)) return;
+    // En el onboarding lo pide su botón «Activar notificaciones» al final; si se pedía aquí, al entrar, el botón ya no
+    // preguntaba nada (auditoría post-Joan). Pero sí se registra si el permiso ya estaba dado.
+    const asks = asksPushOn(pathname);
+    if (asks) asked.current = true;
+    else if (registered.current) return;
+    // Sin cancelar al cambiar de página: si se navega mientras sale el aviso del sistema, el registro sigue.
     (async () => {
       try {
+        // Android sin Firebase en la build: registrar cerraría la app.
+        if (!(await nativePushReady())) return;
         let { receive } = await PushNotifications.checkPermissions();
-        if (receive === "prompt" || receive === "prompt-with-rationale") ({ receive } = await PushNotifications.requestPermissions());
-        if (!cancelled && receive === "granted") await PushNotifications.register();
+        if (asks && (receive === "prompt" || receive === "prompt-with-rationale")) ({ receive } = await PushNotifications.requestPermissions());
+        if (receive === "granted" && !registered.current) {
+          registered.current = true;
+          await PushNotifications.register();
+        }
       } catch (e) {
         console.warn("[push]", e);
       }
     })();
-    return () => {
-      cancelled = true;
-      listeners.forEach((l) => void l.then((x) => x.remove()).catch(() => undefined));
-    };
-  }, [router]);
+  }, [pathname]);
   return null;
 }

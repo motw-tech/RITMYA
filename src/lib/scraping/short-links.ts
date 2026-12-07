@@ -14,11 +14,35 @@ export function isShortTikTok(raw: string): boolean {
 }
 
 /**
- * Enlace corto de TikTok (el que da «Compartir» en la app) → la dirección completa del vídeo, siguiendo sus
- * redirecciones (como hace el navegador). Cualquier otro enlace se devuelve tal cual. Si TikTok no responde, también.
+ * ¿Es un enlace de «Copiar enlace» de Instagram (instagram.com/share/reel/<token>/, M5)? El token no es el shortcode del
+ * reel: hay que abrirlo para saber cuál es.
+ */
+export function isShortInstagram(raw: string): boolean {
+  try {
+    const u = new URL(/^https?:\/\//i.test(raw.trim()) ? raw.trim() : `https://${raw.trim()}`);
+    return /(^|\.)instagram\.com$/i.test(u.hostname) && (u.pathname.split("/").filter(Boolean)[0] ?? "").toLowerCase() === "share";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Enlace corto de TikTok (el que da «Compartir» en la app) o de Instagram (/share/…, M5) → la dirección completa del
+ * vídeo, siguiendo sus redirecciones (como hace el navegador), solo dentro de la misma red. Cualquier otro enlace se
+ * devuelve tal cual. Si la red no responde (o manda a otra web, como el inicio de sesión), también: el enlace sin abrir
+ * se rechaza al pegarlo con el mensaje de los enlaces cortos.
  */
 export async function expandShortVideoUrl(raw: string): Promise<string> {
-  if (!isShortTikTok(raw)) return raw;
+  const instagram = isShortInstagram(raw);
+  if (!instagram && !isShortTikTok(raw)) return raw;
+  const isShort = instagram ? isShortInstagram : isShortTikTok;
+  const sameNet = (u: string) => {
+    try {
+      return (instagram ? /(^|\.)instagram\.com$/i : /(^|\.)tiktok\.com$/i).test(new URL(u).hostname);
+    } catch {
+      return false;
+    }
+  };
   let url = /^https?:\/\//i.test(raw.trim()) ? raw.trim() : `https://${raw.trim()}`;
   for (let i = 0; i < 4; i++) {
     try {
@@ -31,8 +55,10 @@ export async function expandShortVideoUrl(raw: string): Promise<string> {
       });
       const next = res.headers.get("location");
       if (!next || res.status < 300 || res.status >= 400) break;
-      url = new URL(next, url).toString();
-      if (!isShortTikTok(url)) break;
+      const to = new URL(next, url).toString();
+      if (!sameNet(to)) break;
+      url = to;
+      if (!isShort(url)) break;
     } catch {
       break;
     }
@@ -40,8 +66,18 @@ export async function expandShortVideoUrl(raw: string): Promise<string> {
   // Sin parámetros de seguimiento (?_r=1&_t=…): la dirección del vídeo es la ruta.
   try {
     const u = new URL(url);
-    return isShortTikTok(url) ? raw : `${u.origin}${u.pathname}`;
+    return isShort(url) ? raw : `${u.origin}${u.pathname}`;
   } catch {
     return raw;
   }
+}
+
+/**
+ * Sound de una campaña al guardarla (A13 de la auditoría de Joan, 06/12/2026): el enlace corto de «Compartir» de
+ * TikTok (vm.tiktok.com/…) se guarda ya abierto (tiktok.com/music/…-ID), para no depender de que TikTok responda al
+ * pintar el informe. Si no se puede abrir, se guarda tal cual (el informe lo vuelve a intentar). Vacío, vacío.
+ */
+export async function resolveSoundUrl<T extends string | null | undefined>(raw: T): Promise<T | string> {
+  if (!raw || !isShortTikTok(raw)) return raw;
+  return expandShortVideoUrl(raw);
 }

@@ -12,7 +12,7 @@ export function AwardPrizeForm({ quarter, position, creatorId, creatorName, priz
   const [eur, setEur] = useState(defaultEur != null ? String(defaultEur) : "");
   const uid = useId();
   const cents = Math.round((Number(eur.replace(",", ".")) || 0) * 100);
-  // El texto lo pone la acción: «Premio entregado» solo si se ha abonado ya (no si queda pendiente de la doble aprobación).
+  // El texto lo pone la acción: «Premio entregado» solo si se ha abonado ya (no si era un doble envío).
   if (state.ok) return <FormMsg state={state} okText="" />;
   return (
     <form action={action} className="flex flex-wrap items-center gap-1">

@@ -10,7 +10,7 @@ select plan(8);
 insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, raw_user_meta_data, created_at, updated_at) values
   ('62111111-1111-1111-1111-111111111111', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'res-a@test.local', '{"provider":"email"}', '{"full_name":"Creador sin vídeo"}', now(), now()),
   ('62222222-2222-2222-2222-222222222222', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'res-b@test.local', '{"provider":"email"}', '{"full_name":"Creador en revisión"}', now(), now());
-update public.creators set review_status = 'approved' where user_id in ('62111111-1111-1111-1111-111111111111', '62222222-2222-2222-2222-222222222222');
+update public.creators set birth_date = coalesce(birth_date, '1990-01-01'), review_status = 'approved' where user_id in ('62111111-1111-1111-1111-111111111111', '62222222-2222-2222-2222-222222222222');
 
 insert into public.organizations (id, name) values ('62aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Sello Reservas');
 insert into public.campaigns (id, org_id, name, status, budget_cents) values ('62cccccc-cccc-cccc-cccc-cccccccccccc', '62aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Single', 'active', 100000);

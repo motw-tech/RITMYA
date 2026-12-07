@@ -6,7 +6,7 @@ import { permissionError } from "@/lib/admin-permissions";
 import { orgGuard } from "@/lib/orgs";
 import { hitLimit } from "@/lib/rate-limit";
 import { reportError } from "@/lib/db";
-import { CAMPAIGN_COVER_MAX_MB, CAMPAIGN_COVER_TYPES, isCampaignCoverPath } from "@/lib/campaign-cover";
+import { CAMPAIGN_COVER_MAX_MB, CAMPAIGN_COVER_TYPES, isCampaignCoverPath, isFreshCoverPath } from "@/lib/campaign-cover";
 
 /**
  * Portada de campaña subida desde el formulario (artista o admin) al bucket público `media`, carpeta `campaigns/`.
@@ -69,21 +69,26 @@ async function storedSize(path: string): Promise<number | null> {
 export async function confirmCampaignCover(path: string, orgId?: string): Promise<{ ok: boolean; error?: string }> {
   const who = await denied(orgId);
   if ("error" in who) return { ok: false, error: who.error };
-  if (!isCampaignCoverPath(path)) return { ok: false, error: "Ruta no permitida." };
+  // Solo una subida recién preparada, y nunca se borra por un fallo pasajero al leerla (auditoría post-Joan): con la ruta
+  // de una portada en uso de otra campaña y un corte al leerla, se borraba.
+  if (!isCampaignCoverPath(path) || !isFreshCoverPath(path)) return { ok: false, error: "Ruta no permitida." };
   const size = await storedSize(path);
-  if (size == null || size <= 0 || size > CAMPAIGN_COVER_MAX_MB * 1024 * 1024) {
+  if (size == null) return { ok: false, error: "No hemos podido comprobar la imagen. Vuelve a subirla." };
+  if (size <= 0 || size > CAMPAIGN_COVER_MAX_MB * 1024 * 1024) {
     await createAdminClient().storage.from("media").remove([path]);
-    return { ok: false, error: size == null ? "No hemos podido comprobar la imagen. Vuelve a subirla." : `La imagen puede pesar como máximo ${CAMPAIGN_COVER_MAX_MB} MB.` };
+    return { ok: false, error: `La imagen puede pesar como máximo ${CAMPAIGN_COVER_MAX_MB} MB.` };
   }
   let ok = false;
   try {
     const res = await fetch(`${mediaPrefix()}${path}`, { headers: { Range: "bytes=0-31" }, cache: "no-store" });
+    if (!res.ok) return { ok: false, error: "No hemos podido comprobar la imagen. Vuelve a subirla." };
     const b = new Uint8Array(await res.arrayBuffer()).slice(0, 32);
     const at = (i: number, bytes: number[]) => bytes.every((x, j) => b[i + j] === x);
     const ascii = (i: number, s: string) => at(i, [...s].map((c) => c.charCodeAt(0)));
     ok = res.ok && (at(0, [0x89, 0x50, 0x4e, 0x47]) || at(0, [0xff, 0xd8, 0xff]) || (ascii(0, "RIFF") && ascii(8, "WEBP")) || ascii(0, "GIF8"));
   } catch (e) {
     console.error("[portada] no se pudo comprobar la subida:", e);
+    return { ok: false, error: "No hemos podido comprobar la imagen. Vuelve a subirla." };
   }
   if (!ok) {
     await createAdminClient().storage.from("media").remove([path]);

@@ -28,6 +28,12 @@ export function TermsForm({ next, role }: { next: string; role?: string }) {
           .
         </span>
       </label>
+      {/* +18 (C3 de la auditoría de Joan): quien entra con Apple, Google o Discord, o lo da de alta el admin, no lo
+          confirmaba en ningún sitio. */}
+      <label className="flex items-start gap-3 text-sm text-white/85">
+        <input type="checkbox" name="adult" required className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--brand)]" />
+        <span>Tengo 18 años o más.</span>
+      </label>
       {state.error && (
         <p role="alert" className="text-sm text-[#ff9a86]">
           {state.error}

@@ -12,10 +12,11 @@ import { connectAccount } from "./actions";
 
 /**
  * Tarjeta de la cuenta de una red (reunión del 09/11/2026): sin código en la bio. El creador escribe su usuario, Apify
- * lee el perfil y la cuenta queda conectada con sus cifras. «Actualizar cifras» vuelve a leerlo; «Cambiar usuario»
- * conecta otro (no mientras la cuenta esté en uso en una campaña: lo comprueba el servidor).
+ * lee el perfil y la cuenta queda conectada con sus cifras. «Actualizar cifras» vuelve a leerlo, como mucho una vez cada
+ * 7 días (C4 de la auditoría de Joan: `nextRefresh`, cuándo se podrá; las cifras también se leen solas); «Cambiar
+ * usuario» conecta otro (no mientras la cuenta esté en uso en una campaña: lo comprueba el servidor).
  */
-export function LinkCard({ platform, account, disabled }: { platform: PlatformInfo; account: CreatorAccount | null; disabled?: boolean }) {
+export function LinkCard({ platform, account, disabled, nextRefresh = null, every = "cada semana" }: { platform: PlatformInfo; account: CreatorAccount | null; disabled?: boolean; nextRefresh?: string | null; every?: string }) {
   const router = useRouter();
   const id = useId();
   const connected = !!account && account.link_status !== "unlinked";
@@ -55,7 +56,7 @@ export function LinkCard({ platform, account, disabled }: { platform: PlatformIn
             <div className="rounded-[14px] bg-[var(--segment)] px-4 py-3"><dt className="text-[13px] text-muted">Seguidores</dt><dd className="text-xl font-extrabold tabular-nums tracking-tight">{formatNumber(account.followers)}</dd></div>
             <div className="rounded-[14px] bg-[var(--segment)] px-4 py-3"><dt className="text-[13px] text-muted">Views medias (30 días)</dt><dd className="text-xl font-extrabold tabular-nums tracking-tight">{formatNumber(account.median_views_30d)}</dd></div>
           </dl>
-          {account.measured_at && <p className="mt-2 text-xs text-muted">Cifras del {formatDateEs(account.measured_at)}</p>}
+          {account.measured_at && <p className="mt-2 text-xs text-muted">Cifras del {formatDateEs(account.measured_at)}. Se actualizan solas {every}{nextRefresh ? `; podrás leerlas a mano a partir del ${formatDateEs(nextRefresh)}` : ""}.</p>}
         </>
       )}
 
@@ -70,7 +71,7 @@ export function LinkCard({ platform, account, disabled }: { platform: PlatformIn
       ) : (
         connected && (
           <div className="mt-4 grid gap-2 sm:grid-cols-2">
-            <button type="button" className="vz-app-btn-ghost w-full" disabled={disabled || pending} onClick={() => run(account.handle)}>
+            <button type="button" className="vz-app-btn-ghost w-full" disabled={disabled || pending || !!nextRefresh} onClick={() => run(account.handle)}>
               <Icon name="refresh" size={18} className={pending ? "animate-spin" : ""} /> {pending ? "Leyendo perfil…" : "Actualizar cifras"}
             </button>
             <button type="button" className="vz-app-btn-ghost w-full" disabled={disabled || pending} onClick={() => { setMsg(null); setEditing(true); }}>Cambiar usuario</button>

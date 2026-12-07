@@ -4,30 +4,30 @@ import { Arrow, CtaBand, Features, Hero, NumberedRows, Section } from "@/compone
 import { getCommissions, getPageMeta } from "@/lib/config";
 import { formatEur, formatPct } from "@/lib/format";
 import { pageMetadata } from "@/lib/seo";
+import { getCampaignFlow } from "@/lib/campaign-settings";
 
 export async function generateMetadata(): Promise<Metadata> {
   return pageMetadata("como-funciona", {
     title: "Cómo funciona",
-    description: "El flujo de una campaña en Ritmya: campaña, propuestas de los creadores, aceptación, publicación del vídeo, verificación y cobro.",
+    description: "El flujo de una campaña en Ritmya: campaña, propuestas de los influencers, aceptación, publicación del vídeo, aprobación y cobro, con los plazos de cada paso.",
     path: "/como-funciona",
   });
 }
 
 /*
-  Solo se describe lo que hace hoy la plataforma (reunión del 07/11/2026): propuesta → aceptar/contraofertar/rechazar →
-  publicación con el enlace (sin borradores) → verificación → saldo y cobro. Campañas de un mes.
+  Solo se describe lo que hace hoy la plataforma: propuesta → aceptar/contraofertar/rechazar → publicación con el enlace →
+  aprobación (se paga al aprobar) → saldo y cobro. Campañas de un mes como mucho; plazos de Parámetros (auditoría de Joan, 05/12/2026).
 */
 export default async function ComoFuncionaPage() {
-  const [commissions, meta] = await Promise.all([getCommissions(), getPageMeta("como-funciona")]);
+  const [commissions, meta, flow] = await Promise.all([getCommissions(), getPageMeta("como-funciona"), getCampaignFlow()]);
   const steps = [
-    { n: 1, title: "Campaña", who: "Artista", text: "El artista crea su cuenta y su campaña: canción, tipo de vídeo, qué se pide y qué no, hashtags y presupuesto. Ritmya la revisa y la publica; cada campaña dura un mes." },
-    { n: 2, title: "Propuestas", who: "Creadores", text: "Los creadores ven la campaña en su panel y envían una propuesta con su precio por vídeo." },
-    { n: 3, title: "Aceptación", who: "Artista", text: "El artista acepta la propuesta, hace una contraoferta o la rechaza. Aceptar compromete ese precio con cargo a su saldo." },
-    { n: 4, title: "Publicación", who: "Creador", text: "El creador graba a su manera, publica el vídeo en su cuenta con la canción de la campaña siguiendo el brief y pega el enlace en su panel. Un vídeo por campaña." },
-    { n: 5, title: "Revisión", who: "Artista", text: "El artista (o Ritmya, si se lo encarga) revisa el vídeo: lo da por bueno o pide al creador que lo rehaga." },
-    { n: 6, title: "Verificación", who: "Ritmya", text: "Comprobamos que el vídeo está publicado en la cuenta del creador, con la canción y dentro de las fechas. Si no cumple, no se paga." },
-    { n: 7, title: "Cobro", who: "Creador", text: `Con el vídeo aprobado y verificado, lo que cobra por el vídeo pasa al saldo del creador y él pide el cobro desde su panel: por transferencia a su IBAN (gratis a Revolut; a otro banco, ${formatEur(commissions.bank_transfer_fee_eur, commissions.bank_transfer_fee_eur % 1 ? 2 : 0)} por cobro), sin factura si es particular y con factura si es autónomo o empresa. A los ${commissions.payout_wait_days} días lo cobra entero; si lo quiere antes (desde ${formatEur(commissions.early_payout_min_eur, 0)}), se descuenta un ${formatPct(commissions.early_payout_pct)} de gestión.` },
-    { n: 8, title: "Bolsa de premios", who: "Ritmya", text: `El ${formatPct(commissions.prize_pool_pct)} de cada campaña (de lo que paga el artista) se reserva para premios${commissions.prize_pool_max_eur > 0 ? `, con un máximo de ${commissions.prize_pool_max_eur} € por campaña` : ""}. Al cerrarla, los 3 creadores cuyo mejor vídeo consigue más views al terminar la campaña en proporción a su media se llevan el ${formatPct(commissions.prize_first_pct)}, el ${formatPct(commissions.prize_second_pct)} y el ${formatPct(commissions.prize_third_pct)} de la campaña. Lo que no se adjudique vuelve al saldo del artista.` },
+    { n: 1, title: "Campaña", who: "Artista", text: `El artista crea su cuenta y su campaña: canción (el sound de TikTok), formato, qué se pide y qué no, hashtags y presupuesto. Ritmya la revisa y la publica; cada campaña dura como mucho un mes.` },
+    { n: 2, title: "Propuestas", who: "Influencers", text: "Los influencers ven la campaña en su panel y envían una propuesta con su precio por vídeo, dentro del rango que les asignamos según su alcance. Antes de enviarla ven lo que van a recibir." },
+    { n: 3, title: "Aceptación", who: "Artista", text: `El artista acepta la propuesta, hace una contraoferta o la rechaza. Una contraoferta se responde en ${flow.counter_hours} h; si no, el influencer sale. Aceptar compromete ese precio, pero el dinero no sale todavía.` },
+    { n: 4, title: "Publicación", who: "Influencer", text: `El influencer tiene ${flow.publish_days * 24} h para publicar el vídeo en su cuenta con la canción, siguiendo el brief, y pegar el enlace. Comprobamos que es de su cuenta. Si se le pasa, el artista tiene ${flow.extend_window_hours} h para darle ${flow.extend_hours} h más (una vez); si no, sale de la campaña y su dinero queda libre.` },
+    { n: 5, title: "Aprobación", who: "Artista", text: `El artista (o Ritmya, si se lo encarga) tiene ${flow.review_hours} h para aprobar el vídeo o pedir cambios; si no responde, queda aprobado. Lo aprobado es definitivo y en ese momento se paga.` },
+    { n: 6, title: "Cobro", who: "Influencer", text: `Lo que recibe por el vídeo pasa a su saldo al aprobarse, ya con el ${formatPct(commissions.creator_fee_pct)} de gestión descontado, y lo retira desde su panel: entero a los ${commissions.payout_wait_days} días o con un ${formatPct(commissions.early_payout_pct)} si lo quiere antes (desde ${formatEur(commissions.early_payout_min_eur, 0)}). A Revolut, gratis; a otro banco, ${formatEur(commissions.bank_transfer_fee_eur, commissions.bank_transfer_fee_eur % 1 ? 2 : 0)} por cobro. Si borra o archiva el vídeo, no puede retirar ese dinero hasta que lo vuelva a publicar.` },
+    { n: 7, title: "Bolsa de premios", who: "Ritmya", text: `El ${formatPct(commissions.prize_pool_pct)} de cada campaña (de lo que paga el artista) se reserva para premios${commissions.prize_pool_max_eur > 0 ? `, con un máximo de ${commissions.prize_pool_max_eur} € por campaña` : ""}. ${flow.prize_settle_days} días después del cierre, los 3 vídeos que más rinden frente a la media de su influencer (al menos ×${flow.prize_min_ratio.toLocaleString("es-ES")}) se llevan el ${formatPct(commissions.prize_first_pct)}, el ${formatPct(commissions.prize_second_pct)} y el ${formatPct(commissions.prize_third_pct)} de la campaña. Lo que no se adjudique vuelve al saldo del artista.` },
   ];
   return (
     <>
@@ -41,21 +41,21 @@ export default async function ComoFuncionaPage() {
         </Link>
       </Hero>
 
-      <Section n={1} eyebrow="El proceso" title="Siete pasos," accent="un responsable en cada uno." intro="Lo que pasa desde que el artista crea su campaña hasta que el creador cobra su vídeo.">
+      <Section n={1} eyebrow="El proceso" title="Siete pasos," accent="un responsable en cada uno." intro="Lo que pasa desde que el artista crea su campaña hasta que el influencer cobra su vídeo.">
         <NumberedRows items={steps.map((s) => ({ title: s.title, tag: s.who, text: s.text }))} />
       </Section>
 
       <Section n={2} eyebrow="Garantías" title="Lo que protege" accent="a los dos lados.">
         <Features
           items={[
-            { title: "El artista elige", text: "Decide qué creadores entran y solo paga los vídeos publicados que cumplen el brief." },
-            { title: "El creador sabe lo que cobra", text: "El precio se acuerda en la propuesta, antes de grabar. Debajo de su precio ve lo que recibirá." },
-            { title: "El dinero ya está", text: "Los vídeos se pagan con el presupuesto que el artista ya ha ingresado. Nadie trabaja a riesgo." },
+            { title: "El artista elige", text: "Decide a qué influencer paga y cuánto, y su dinero no sale hasta que aprueba el vídeo." },
+            { title: "El influencer sabe lo que cobra", text: "El precio se acuerda en la propuesta, antes de grabar. Debajo de su precio ve lo que recibirá." },
+            { title: "Plazos para todos", text: "Cada paso tiene su plazo y se cumple solo: nadie se queda esperando ni con el dinero bloqueado." },
           ]}
         />
       </Section>
 
-      <CtaBand title="¿Listo para" accent="probarlo?" primary={{ href: "/registro", label: "Soy creador" }} secondary={{ href: "/registro?tipo=artista", label: "Soy artista o sello" }} />
+      <CtaBand title="¿Listo para" accent="probarlo?" primary={{ href: "/registro", label: "Empezar a cobrar" }} secondary={{ href: "/registro?tipo=artista", label: "Soy artista" }} />
     </>
   );
 }

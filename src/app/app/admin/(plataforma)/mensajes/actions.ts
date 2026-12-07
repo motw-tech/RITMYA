@@ -16,7 +16,10 @@ const revalidate = () => {
   revalidatePath("/app/admin");
 };
 
-/** Marca un mensaje como gestionado o lo reabre. Queda quién y cuándo (#177). */
+/**
+ * Cierra un mensaje (sin responder) o lo reabre. Queda quién y cuándo (#177). El estado de la incidencia (C14) sigue a
+ * handled en la base de datos (contact_messages_status_sync): cerrada, o respondida si ya tenía respuesta.
+ */
 export async function setHandled(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
   const denied = permissionError(s.profile, "platform.manage");
@@ -31,12 +34,15 @@ export async function setHandled(_prev: ActionState, formData: FormData): Promis
     .select("id, email, kind");
   if (error) return { error: dbErrorMessage(error) };
   if (!data?.length) return { error: "Mensaje no encontrado." };
-  await audit(s.userId, handled ? "contact.handled" : "contact.reopened", "contact_message", p.data.id, { email: data[0].email, kind: data[0].kind });
+  await audit(s.userId, handled ? "contact.closed" : "contact.reopened", "contact_message", p.data.id, { email: data[0].email, kind: data[0].kind });
   revalidate();
-  return { ok: true, info: handled ? "Marcado como gestionado." : "Reabierto." };
+  return { ok: true, info: handled ? "Cerrado." : "Reabierto." };
 }
 
-/** Responde desde el admin con Resend: la respuesta se guarda y el mensaje queda gestionado (#177). */
+/**
+ * Responde desde el admin con Resend: la respuesta se guarda y el mensaje queda respondido (#177). Si lo abrió un
+ * creador desde su panel (user_id, C14), la ve en Ayuda → Tus incidencias aunque el correo falle.
+ */
 export async function replyToMessage(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
   const denied = permissionError(s.profile, "platform.manage");
@@ -44,7 +50,7 @@ export async function replyToMessage(_prev: ActionState, formData: FormData): Pr
   const p = z.object({ id: uuid(), body: z.string().trim().min(2, "Escribe la respuesta.").max(5000) }).safeParse(Object.fromEntries(formData));
   if (!p.success) return invalid(p.error, { body: "Respuesta" });
   const admin = createAdminClient();
-  const { data: m, error: readError } = await admin.from("contact_messages").select("id, name, email, message").eq("id", p.data.id).maybeSingle();
+  const { data: m, error: readError } = await admin.from("contact_messages").select("id, name, email, message, user_id").eq("id", p.data.id).maybeSingle();
   if (readError) return { error: dbErrorMessage(readError) };
   if (!m) return { error: "Mensaje no encontrado." };
   // Las respuestas del cliente van al email de soporte (o al primer admin), no al remitente técnico.
@@ -53,10 +59,13 @@ export async function replyToMessage(_prev: ActionState, formData: FormData): Pr
   const r = await sendEmail(contactReplyMail(m.email, m.name, p.data.body, m.message, replyTo), { contact_message_id: m.id });
   const { error } = await admin.from("contact_replies").insert({ message_id: m.id, author_id: s.userId, body: p.data.body, email_status: r.ok ? "sent" : r.skipped ? "skipped" : "failed", email_error: r.error ?? null });
   if (error) return { error: dbErrorMessage(error) };
-  if (r.ok) await admin.from("contact_messages").update({ handled: true, handled_by: s.userId, handled_at: new Date().toISOString() }).eq("id", m.id);
+  const seenInPanel = !!m.user_id;
+  if (r.ok || seenInPanel) await admin.from("contact_messages").update({ status: "answered", handled_by: s.userId, handled_at: new Date().toISOString() }).eq("id", m.id);
   await audit(s.userId, "contact.replied", "contact_message", m.id, { email: m.email, sent: r.ok, error: r.error ?? null });
   revalidate();
-  return r.ok ? { ok: true, info: `${mailInfo(r, m.email)} Mensaje marcado como gestionado.` } : { error: `${mailInfo(r, m.email)} La respuesta queda guardada; el mensaje sigue pendiente.` };
+  if (m.user_id) revalidatePath("/app/creador/ayuda");
+  if (r.ok) return { ok: true, info: `${mailInfo(r, m.email)} Mensaje respondido.${seenInPanel ? " También lo ve en su panel." : ""}` };
+  return seenInPanel ? { ok: true, info: `${mailInfo(r, m.email)} Lo ve en su panel (Ayuda → Tus incidencias): queda respondido.` } : { error: `${mailInfo(r, m.email)} La respuesta queda guardada; el mensaje sigue pendiente.` };
 }
 
 /** Datos de una petición «invitar al equipo» del panel del artista: «Org: dar acceso a Nombre (email).» */

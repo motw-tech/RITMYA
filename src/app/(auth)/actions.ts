@@ -272,12 +272,15 @@ export async function acceptTerms(_prev: AuthState, formData: FormData): Promise
   if (!s) redirect("/entrar");
   if (s.viewingAs) return { error: "Estás en modo vista (solo lectura)." };
   if (formData.get("consent") !== "on") return { error: "Tienes que aceptar los términos y la política de privacidad para continuar." };
+  // Ritmya es para mayores de 18 años (C3 de la auditoría de Joan): se confirma junto a los términos.
+  if (formData.get("adult") !== "on") return { error: "Ritmya es solo para mayores de 18 años: confírmalo para continuar." };
   const version = await getTermsVersion();
   if (!version) return { error: "No se ha podido guardar. Vuelve a intentarlo." };
   const admin = createAdminClient();
   const { error } = await admin.from("profiles").update({ terms_accepted_at: new Date().toISOString(), terms_version: version }).eq("id", s.userId);
   if (error) return { error: "No se ha podido guardar. Vuelve a intentarlo." };
   await logActivity(s.userId, "auth.terms_accepted", "profile", s.userId, { version, source: "app" });
+  await logActivity(s.userId, "auth.age_confirmed", "profile", s.userId, { source: "terms", via: "checkbox" });
   // No se hace redirect() aquí (#421): la página de destino se pintaría en esta misma petición con la sesión de
   // loadSession (cache de React), que aún tiene la versión antigua de los términos, y requireRole devolvería a
   // /app/terminos. El formulario navega desde el cliente con una petición nueva.

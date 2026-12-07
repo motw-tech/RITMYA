@@ -6,7 +6,6 @@ import { orgFreeBalance } from "@/lib/campaign-flow";
 import { OrgCampaignForm } from "../CampaignForm";
 import { toOrgGross } from "@/lib/economics";
 import { getServicePrices } from "@/lib/config";
-import { isAppRequest } from "@/lib/in-app";
 
 /** Tipos de campaña de la pantalla «Crear» de la app (especificación de RITMYA, A_Crear). */
 const TYPES: { key: string; title: string; text: string; tag?: string; soon?: boolean }[] = [
@@ -18,12 +17,12 @@ const TYPES: { key: string; title: string; text: string; tag?: string; soon?: bo
 
 export default async function NewOrgCampaign({ searchParams }: { searchParams: Promise<{ tipo?: string }> }) {
   const s = await requireRole("artist");
-  const inApp = await isAppRequest();
   // Primero se elige el tipo (en la app, el botón central del menú abre aquí; en la web, «+ Crear campaña», desde el
-  // 26/11/2026). «Influencers de mediano alcance» abre el formulario. En la web Macroinfluencers ya funciona y lleva a
-  // su página; en la app sigue como «Pronto».
+  // 26/11/2026). «Influencers de mediano alcance» abre el formulario. Macroinfluencers sale como «Pronto» en la web y en
+  // la app mientras no haya perfiles dados de alta (auditoría de Joan, 05/12/2026); su página sigue en
+  // /app/artista/macroinfluencers para cuando se active.
   if ((await searchParams).tipo !== "mediano") {
-    const types = TYPES.map((t) => (t.key === "macro" && !inApp ? { ...t, soon: false, href: "/app/artista/macroinfluencers" } : { ...t, href: `/app/artista/campanas/nueva?tipo=${t.key}` }));
+    const types = TYPES.map((t) => ({ ...t, href: `/app/artista/campanas/nueva?tipo=${t.key}` }));
     return (
       <>
         <PageTitle title="Crear campaña" subtitle="¿Qué tipo de campaña quieres lanzar?" subtitleInApp />
@@ -72,7 +71,7 @@ export default async function NewOrgCampaign({ searchParams }: { searchParams: P
       {/* Web de escritorio: pasos | formulario | resumen (CampaignForm), alineado a la izquierda. */}
       <div className="md:max-w-[1060px]">
         {notApproved ? <p className="vz-app-card mb-4 px-4 py-3 text-sm">Estamos revisando tu cuenta: puedes preparar la campaña, pero no enviarla hasta que la aceptemos.</p> : paused && <p className="vz-app-card mb-4 px-4 py-3 text-sm">{bundle.org.name} está en pausa: no se pueden enviar campañas nuevas hasta que Ritmya la reactive.</p>}
-        <OrgCampaignForm mode="new" app orgId={bundle.org.id} balanceGrossCents={toOrgGross(free + bundle.org.credit_limit_cents, bundle.org.service_pct)} hasCredit={bundle.org.credit_limit_cents > 0} paused={paused} canBudget={bundle.membership.role === "owner"} servicePrices={servicePrices} budgetRequired={inApp} />
+        <OrgCampaignForm mode="new" app orgId={bundle.org.id} balanceGrossCents={toOrgGross(free + bundle.org.credit_limit_cents, bundle.org.service_pct)} hasCredit={bundle.org.credit_limit_cents > 0} paused={paused} canBudget={bundle.membership.role === "owner"} servicePrices={servicePrices} budgetRequired={bundle.membership.role === "owner"} />
       </div>
     </>
   );

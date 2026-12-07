@@ -1,0 +1,53 @@
+name: Android
+
+# Build de depuración de la app de Android (Capacitor) cuando cambia algo del proyecto nativo o de Capacitor: comprueba
+# que Gradle, los plugins y el código Java (RitmyaNativePlugin) compilan. google-services.json no está en git: si existe
+# el secreto GOOGLE_SERVICES_JSON (su contenido), se escribe antes de compilar y la build lleva push (App3 de la revisión
+# del PDF y el audio); sin él, la build sale sin push, como cualquier build local sin Firebase. No firma ni sube nada a
+# Google Play.
+on:
+  pull_request:
+    paths:
+      - "android/**"
+      - "capacitor.config.ts"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/android.yml"
+  push:
+    branches: [main]
+    paths:
+      - "android/**"
+      - "capacitor.config.ts"
+      - "package.json"
+      - "package-lock.json"
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Android (assembleDebug)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - run: npm ci --no-audit --no-fund
+      - run: npx cap sync android
+      - name: Firebase (google-services.json desde el secreto, si está)
+        if: env.GOOGLE_SERVICES_JSON != ''
+        run: printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
+      - name: Compilar la app (debug)
+        working-directory: android
+        run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon --stacktrace

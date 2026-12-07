@@ -25,7 +25,7 @@ insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, ra
   ('f4444444-4444-4444-4444-444444444444', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'nucleo-admin@test.local', '{"provider":"email"}', '{"full_name":"Admin"}', now(), now()),
   ('f5555555-5555-5555-5555-555555555555', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'nucleo-ahijada@test.local', '{"provider":"email"}', '{"full_name":"Ahijada"}', now(), now());
 update public.profiles set role = 'admin' where id = 'f4444444-4444-4444-4444-444444444444';
-update public.creators set review_status = 'approved', fiscal = '{"fiscal_name":"Creadora Núcleo","kind":"autonomo","tax_id":"X1234567Z","iban":"ES9121000418450200051332"}'
+update public.creators set birth_date = coalesce(birth_date, '1990-01-01'), review_status = 'approved', fiscal = '{"fiscal_name":"Creadora Núcleo","kind":"autonomo","tax_id":"X1234567Z","iban":"ES9121000418450200051332"}'
   where user_id in ('f1111111-1111-1111-1111-111111111111', 'f5555555-5555-5555-5555-555555555555');
 update public.creators set referred_by = 'f1111111-1111-1111-1111-111111111111', referred_at = now() where user_id = 'f5555555-5555-5555-5555-555555555555';
 -- El padrino con sus propios datos de cobro: con el mismo IBAN o NIF que su invitado sería un autorreferido y no
@@ -138,7 +138,7 @@ select throws_like($$ select public.add_earning('f1111111-1111-1111-1111-1111111
 select throws_like($$ select public.add_earning('f1111111-1111-1111-1111-111111111111', 'bonus', 5000, 'pending', null, null, null, 'org', null) $$,
   '%elige la campaña%', '#314 add_earning: a la organización solo con campaña');
 select throws_like($$ select public.add_earning('f1111111-1111-1111-1111-111111111111', 'bonus', 99999999, 'pending', 'ffffffff-cccc-cccc-cccc-cccccccccc01', null, null, 'org', null) $$,
-  '%bolsa suficiente%', '#314 add_earning: sin bolsa no hay bonus');
+  '%presupuesto suficiente%', '#314 add_earning: sin bolsa no hay bonus');
 select public.set_earning_status((select id from bon), 'cancelled', 'f4444444-4444-4444-4444-444444444444', 'Error');
 select is((select sum(amount_cents)::int from public.org_transactions where earning_id = (select id from bon)), 0, '#314 al cancelarlo, el contra-asiento devuelve el cargo');
 

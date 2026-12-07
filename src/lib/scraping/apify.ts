@@ -32,6 +32,18 @@ export interface ProfileMetrics extends MetricsSummary {
   raw: unknown;
   /** Foto de perfil (TikTok, Chartex): enlace del CDN de TikTok que caduca; se copia a nuestro Storage al guardar. */
   avatarUrl?: string | null;
+  /** Id de la cuenta en la red (TikTok: id numérico del usuario; Instagram: id; YouTube: id del canal), si se lee. */
+  externalUserId?: string | null;
+}
+
+/** Id de la cuenta en la salida de los actores de Apify (Instagram y YouTube), N1/A7 06/12/2026. */
+export function profileUserId(platform: Platform, items: unknown[]): string | null {
+  const paths: Record<string, string[]> = { instagram: ["id", "ownerId"], youtube: ["channelId", "aboutChannelInfo.channelId"] };
+  for (const it of items) {
+    const v = first(it, paths[platform] ?? []);
+    if ((typeof v === "string" && v.trim()) || typeof v === "number") return String(v).trim();
+  }
+  return null;
 }
 
 /** ¿Se pueden leer automáticamente los perfiles de esta red? TikTok con Chartex; el resto con Apify. */
@@ -162,13 +174,13 @@ export async function measureProfile(platform: Platform, rawHandle: string, para
   const url = profileUrl(platform, handle);
   if (platform === "tiktok") {
     const m = await measureTikTokProfile(handle, params);
-    return { platform, handle, url, followers: m.followers, raw: m.raw, videos30d: m.videos30d, videosUsed: m.videosUsed, medianViews: m.medianViews, meanViews: m.meanViews, verified: m.verified, avatarUrl: m.avatarUrl };
+    return { platform, handle, url, followers: m.followers, raw: m.raw, videos30d: m.videos30d, videosUsed: m.videosUsed, medianViews: m.medianViews, meanViews: m.meanViews, verified: m.verified, avatarUrl: m.avatarUrl, externalUserId: m.userId };
   }
   const items = await runActor(ACTORS[platform], actorInput(platform, handle, url, 60));
   const { videos, followers } = parseItems(platform, items);
   if (videos.length === 0) throw new ScrapeError("No se han encontrado vídeos públicos en ese perfil", "no_data");
   const summary = summarizeVideos(videos, params);
-  return { platform, handle, url, followers, raw: items.slice(0, 60), ...summary };
+  return { platform, handle, url, followers, raw: items.slice(0, 60), externalUserId: profileUserId(platform, items), ...summary };
 }
 
 /** Texto de la bio en la salida de cada actor. */

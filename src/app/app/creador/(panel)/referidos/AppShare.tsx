@@ -14,7 +14,7 @@ export function AppShare({ link, code }: { link: string; code: string }) {
       /* el usuario puede copiarlo a mano */
     }
   };
-  const text = encodeURIComponent(`Cobra por hacer vídeos con canciones en TikTok, Instagram o YouTube. Regístrate con mi enlace: ${link}`);
+  const text = encodeURIComponent(`Cobra por hacer TikToks con canciones nuevas. Regístrate con mi enlace: ${link}`);
   const shown = link.replace(/^https?:\/\/(www\.)?/, "").replace(/\?.*$/, "");
   return (
     <div className="space-y-3">

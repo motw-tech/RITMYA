@@ -59,5 +59,24 @@ export function birthDateError(birth: string, now = new Date()): string | null {
   return null;
 }
 
+/**
+ * Edad para aprobar, apuntarse a campañas o crearlo desde el admin (C3 de la auditoría de Joan, 06/12/2026): «ok» con
+ * 18 años o más, «minor» si la fecha es de menor (o no es válida) y «missing» si no hay fecha. La base de datos para a
+ * los menores (is_adult); a quien no tiene fecha lo para la aplicación.
+ */
+export function ageCheck(birth: string | null | undefined, now = new Date()): "ok" | "minor" | "missing" {
+  if (!birth) return "missing";
+  const age = ageFromBirthDate(birth, now);
+  return age != null && age >= MIN_AGE ? "ok" : "minor";
+}
+
+/** Texto para el creador cuando la edad no le deja apuntarse a una campaña (null si puede). */
+export function ageApplyError(birth: string | null | undefined, now = new Date(), what: "campañas" | "eventos" = "campañas"): string | null {
+  const a = ageCheck(birth, now);
+  if (a === "missing") return "Antes de apuntarte, añade tu fecha de nacimiento en Cuenta: solo pueden participar mayores de 18 años.";
+  if (a === "minor") return `Tienes que tener 18 años o más para apuntarte a ${what}.`;
+  return null;
+}
+
 /** ¿Le falta al creador la ciudad, la fecha de nacimiento o el género? (creadores dados de alta antes del 13/11/2026) */
 export const missingDemographics = (c: { city?: string | null; birth_date?: string | null; gender?: string | null }) => !c.city || !c.birth_date || !c.gender;

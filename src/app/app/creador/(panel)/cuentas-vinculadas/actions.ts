@@ -5,7 +5,7 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { adminRecipients, contactNotificationMail, sendEmail } from "@/lib/email";
-import { logActivity } from "@/lib/db";
+import { logActivity, reportError } from "@/lib/db";
 import { fetchBio, normalizeHandle, profileUrl, scrapingEnabled } from "@/lib/scraping/apify";
 import { expandShortVideoUrl } from "@/lib/scraping/short-links";
 import { platformLabel, platformSchema } from "@/lib/platforms";
@@ -13,6 +13,9 @@ import { measureAndStoreAccount, recomputeCreatorPrice, scrapeErrorMessage } fro
 import type { TablesInsert } from "@/lib/database.types";
 import { allowed, creatorCannot, notifyLater, toUserError } from "@/lib/creator/server";
 import { fail, ok, type ActionResult } from "@/lib/creator/result";
+import { getCampaignFlow } from "@/lib/campaign-settings";
+import { manualReadBase, nextStatsRefresh, statsEveryText } from "@/lib/creator-stats";
+import { formatDateEs } from "@/lib/dates";
 
 /*
  * Vinculación de cuentas con un código en la bio (#290): TikTok, Instagram y YouTube. La lectura automática de la
@@ -46,14 +49,23 @@ export async function connectAccount(input: { platform: string; handle: string }
   } catch (e) {
     return fail(scrapeErrorMessage(e));
   }
-  const { data: existing } = await createAdminClient().from("creator_accounts").select("handle, link_status").eq("creator_id", s.userId).eq("platform", p.data.platform).maybeSingle();
+  const admin = createAdminClient();
+  const { data: existing } = await admin.from("creator_accounts").select("handle, link_status, measured_at, manual_read_at").eq("creator_id", s.userId).eq("platform", p.data.platform).maybeSingle();
   if (existing && existing.link_status !== "unlinked" && existing.handle.toLowerCase() !== handle.toLowerCase()) {
     const busy = await accountInUse(s.userId, p.data.platform);
     if (busy) return fail(busy);
   }
+  // Lectura a mano una vez cada stats_refresh_days días (C4 de la auditoría de Joan): las cifras se vuelven a leer solas
+  // con esa frecuencia (tarea «cifras»). Cuenta cualquier lectura a mano de esta red, sea el @ que sea, aunque se haya
+  // desvinculado entretanto (revisión final: si no, se saltaba desvinculando o cambiando A→B→A).
+  const days = (await getCampaignFlow()).stats_refresh_days;
+  const next = nextStatsRefresh(manualReadBase(existing, !!existing && existing.handle.toLowerCase() === handle.toLowerCase()), days);
+  if (next) return fail(`Tus cifras se actualizan solas ${statsEveryText(days)}. Podrás volver a leerlas a mano a partir del ${formatDateEs(next)}.`);
   if (!(await allowed("measureDay", s.userId))) return fail("Has leído muchos perfiles hoy. Vuelve a intentarlo mañana.");
   try {
     const { account, summary } = await measureAndStoreAccount(s.userId, p.data.platform, handle);
+    const { error: readError } = await admin.from("creator_accounts").update({ manual_read_at: new Date().toISOString() }).eq("id", account.id);
+    if (readError) reportError("connectAccount: lectura a mano", readError, { account: account.id });
     await logActivity(s.userId, "account.linked", "creator_account", account.id, { platform: p.data.platform, handle: account.handle, auto: true });
     refresh();
     if (account.link_status === "pending") return ok({ message: `@${account.handle} guardada. Como ya tienes el perfil aprobado, la revisamos antes de que cuente para tu precio: te avisamos por email.` });

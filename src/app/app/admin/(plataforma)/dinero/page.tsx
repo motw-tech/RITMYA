@@ -17,12 +17,11 @@ import { isRevolutIban } from "@/lib/creator/fiscal";
 import { formatIban } from "@/lib/invoices";
 import { adminPayoutStatusText, waitingFor } from "@/lib/admin-labels";
 import { payoutBreakdown } from "@/lib/money";
-import { dualApprovalThresholdCents } from "@/lib/money-ops";
 import { z } from "@/lib/validation";
 import type { AdminMoneyTotals, PayoutStatus } from "@/lib/database.types";
 import { AddEarningForm, ApprovalActions, CreatorInvoiceUpload, PayoutActions, PrivateFileLink } from "./AdminMoneyForms";
 import { ExportCard } from "./ExportCard";
-import { formatDateEs, formatDateTimeEs } from "@/lib/dates";
+import { formatDateTimeEs } from "@/lib/dates";
 
 const STATUS: [string, string][] = [
   ["abiertos", "Abiertos"],
@@ -51,13 +50,12 @@ export default async function AdminMoney({ searchParams }: { searchParams: Promi
   if (f.estado === "abiertos") pq = pq.in("status", ["requested", "invoice_received"]);
   else if (f.estado !== "todos") pq = pq.eq("status", f.estado as PayoutStatus);
   if (f.creador) pq = pq.eq("creator_id", f.creador);
-  const [payoutsRes, campaigns, totalsRes, approvalsRes, threshold] = await Promise.all([
+  const [payoutsRes, campaigns, totalsRes, approvalsRes] = await Promise.all([
     pq,
     // Todas las campañas del selector (solo id y nombre), sin el corte silencioso en 300.
     canAdjust ? fetchAll((a, b) => admin.from("campaigns").select("id, name").in("status", ["approved", "active", "paused", "finished"]).order("created_at", { ascending: false }).order("id").range(a, b)) : Promise.resolve([] as { id: string; name: string }[]),
     admin.rpc("admin_money_totals"),
     admin.from("money_approvals").select("*", { count: "exact" }).eq("status", "pending").order("created_at").limit(50),
-    dualApprovalThresholdCents(),
   ]);
   const params = { estado: f.estado, creador: f.creador };
   redirectPastEnd(payoutsRes, { page, size, base: "/app/admin/dinero", params });
@@ -66,6 +64,10 @@ export default async function AdminMoney({ searchParams }: { searchParams: Promi
   const totals = must(totalsRes, "totales") as unknown as AdminMoneyTotals;
   const { rows: approvals, count: approvalsCount } = mustCount(approvalsRes, "aprobaciones");
   const names = await creatorNames([...payouts.map((p) => p.creator_id), ...(f.creador ? [f.creador] : [])]);
+  // Quién pagó cada cobro (AD9 de la auditoría de Joan): el nombre de la persona del equipo, con fecha y hora.
+  const payerIds = [...new Set(payouts.map((p) => p.paid_by).filter((x): x is string => !!x))];
+  const { data: payers } = payerIds.length ? await admin.from("profiles").select("id, full_name").in("id", payerIds) : { data: [] };
+  const payerName = new Map((payers ?? []).map((x) => [x.id, x.full_name?.trim() || "alguien del equipo"]));
   // Particulares: no facturan. Hasta el 17/11/2026 cobraban por PayPal (los cobros de PayPal ya pedidos se pagan igual);
   // desde entonces, por transferencia a su IBAN como todos («sin factura»).
   const { data: payFiscal } = payouts.length ? await admin.from("creators").select("user_id, fiscal").in("user_id", [...new Set(payouts.map((p) => p.creator_id))]) : { data: [] };
@@ -97,9 +99,9 @@ export default async function AdminMoney({ searchParams }: { searchParams: Promi
       {/* Diferencias de la conciliación, con enlace a cada cobro, organización, campaña o creador. */}
       <Conciliacion canAdjust={canAdjust} />
       <Remesas canPay={canPay} />
-      {(approvals.length > 0 || threshold != null) && (
+      {approvals.length > 0 && (
         <Card title={`Aprobaciones de dinero pendientes (${approvalsCount})`} className="mb-6">
-          <p className="mb-3 text-xs text-muted">{threshold != null ? `Los pagos y ajustes de más de ${formatMoney(threshold)} los tiene que aprobar otra persona del equipo.` : "La doble aprobación está desactivada."} Se configura en Admins y permisos.</p>
+          <p className="mb-3 text-xs text-muted">Peticiones de antes de quitar la doble aprobación (y permisos que alguien se da a sí mismo): apruébalas o recházalas. Lo nuevo lo hace una sola persona y queda en Actividad. Los importes de organizaciones van en neto para influencers (los ingresos, lo que pagó el artista); el total del artista es neto ÷ (1 − su %).</p>
           {approvals.length ? (
             <ul className="divide-y divide-border text-sm">
               {approvals.map((a) => (
@@ -137,7 +139,7 @@ export default async function AdminMoney({ searchParams }: { searchParams: Promi
                       {p.method === "paypal" ? <><strong className="break-all text-foreground">PayPal {p.destination ?? paypalOf.get(p.creator_id) ?? "—"}</strong> (particular, sin factura) · </> : p.destination ? <>IBAN <strong className="select-all whitespace-nowrap font-mono text-foreground">{formatIban(p.destination)}</strong>{isRevolutIban(p.destination) ? (p.destination_revtag ? <> (Revolut <strong className="select-all text-foreground">@{p.destination_revtag}</strong>)</> : " (Revolut)") : ""}{particular.has(p.creator_id) ? " (particular, sin factura)" : ""} · </> : null}
                       Pedido el {formatDateTimeEs(p.requested_at)}
                       {p.status === "invoice_received" ? ` · factura recibida ${waitingFor(p.invoice_received_at ?? p.updated_at)}` : ""}
-                      {p.paid_at ? ` · pagado el ${formatDateEs(p.paid_at)}` : ""}
+                      {p.paid_at ? ` · pagado el ${formatDateTimeEs(p.paid_at)}${p.paid_by ? ` por ${payerName.get(p.paid_by) ?? "alguien del equipo"}` : ""}` : ""}
                       {p.payment_reference ? ` · ref. ${p.payment_reference}` : ""}
                       {p.invoice_number ? ` · factura nº ${p.invoice_number}` : ""}
                       {p.invoice_path ? <> · <PrivateFileLink path={p.invoice_path} label="Ver factura" /></> : p.method === "paypal" || particular.has(p.creator_id) ? null : p.status === "requested" ? " · sin factura todavía" : " · sin archivo de factura"}

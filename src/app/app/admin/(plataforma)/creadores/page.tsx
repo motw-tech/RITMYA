@@ -2,6 +2,7 @@ import Link from "next/link";
 import { PageTitle, StatusBadge, Empty } from "@/components/app/ui";
 import { FilterPills, Pagination, pageRange, redirectPastEnd } from "@/components/app/Pagination";
 import { requireRole } from "@/lib/auth";
+import { formatDateEs } from "@/lib/dates";
 import { hasPermission } from "@/lib/admin-permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { formatEur, formatMoney, formatNumber } from "@/lib/pricing";
@@ -72,7 +73,7 @@ export default async function AdminCreators({ searchParams }: { searchParams: Pr
     const probe = must(await search(1, 0), "búsqueda de creadores") ?? [];
     redirectPastEnd({ data: [], error: null, count: Number(probe[0]?.total ?? 0) }, { page, size, base: "/app/admin/creadores", params });
   }
-  const [creatorsRes, accountsRes, profilesRes, emails, minimums, macrosRes] = await Promise.all([
+  const [creatorsRes, accountsRes, profilesRes, emails, minimums, macrosRes, belowRes] = await Promise.all([
     ids.length ? admin.from("creators").select("*").in("user_id", ids) : Promise.resolve({ data: [], error: null }),
     ids.length ? admin.from("creator_accounts").select("*").in("creator_id", ids) : Promise.resolve({ data: [] as CreatorAccount[], error: null }),
     ids.length ? admin.from("profiles").select("id, country, status").in("id", ids) : Promise.resolve({ data: [] as { id: string; country: string | null; status: string }[], error: null }),
@@ -84,7 +85,10 @@ export default async function AdminCreators({ searchParams }: { searchParams: Pr
     }),
     // Macroinfluencers (16/11/2026): siempre a mano arriba (son pocos), con su precio fijo.
     admin.from("creators").select("user_id, display_name, macro_price_cents, macro_fee_pct").eq("macro", true).order("display_name"),
+    // AD5: quién se envió a revisión por debajo de los mínimos (lo decide el admin).
+    ids.length ? admin.from("creator_private").select("user_id, below_minimum_at").in("user_id", ids).not("below_minimum_at", "is", null) : Promise.resolve({ data: [] as { user_id: string; below_minimum_at: string | null }[], error: null }),
   ]);
+  const belowAt = new Map((must(belowRes, "mínimos") ?? []).map((r) => [r.user_id, r.below_minimum_at] as const));
   const macros = must(macrosRes, "macroinfluencers") ?? [];
   const byId = new Map((must(creatorsRes, "creadores") ?? []).map((c) => [c.user_id, c]));
   const creators = ids.map((id) => byId.get(id)).filter((c): c is NonNullable<typeof c> => !!c);
@@ -145,7 +149,7 @@ export default async function AdminCreators({ searchParams }: { searchParams: Pr
               <tr>
                 <th className="px-4 py-2">Creador</th>
                 <th className="px-4 py-2">Cuenta principal</th>
-                <th className="px-4 py-2 text-right">Mediana views</th>
+                <th className="px-4 py-2 text-right">Media views</th>
                 <th className="px-4 py-2">Mínimo TikTok</th>
                 <th className="px-4 py-2 text-right">Sugerido</th>
                 <th className="px-4 py-2 text-right">Precio</th>
@@ -184,13 +188,14 @@ export default async function AdminCreators({ searchParams }: { searchParams: Pr
                       {(() => {
                         if (!minimums) return <span className="text-muted">No se pudo comprobar</span>;
                         const m = minimums.get(c.user_id);
-                        if (!m) return <span className="text-muted">—</span>;
+                        if (!m) return belowAt.get(c.user_id) ? <span className="text-[11px] font-semibold text-warn">Enviado por debajo del mínimo el {formatDateEs(belowAt.get(c.user_id))}</span> : <span className="text-muted">—</span>;
                         const tone = m.status === "ok" ? "bg-ok/15 text-ok" : m.status === "below" ? "bg-warn/15 text-warn" : "bg-background text-muted";
                         return (
                           <>
                             <span className={`badge ${tone}`}>{MINIMUM_SHORT[m.status]}</span>
                             {m.followers != null && <div className="mt-0.5 text-[11px] text-muted">{formatNumber(m.followers)} seg. · {formatNumber(m.medianViews)} views</div>}
                             {m.status !== "ok" && m.overrideAt && c.review_status === "approved" && <div className="text-[11px] text-muted">aprobado con excepción</div>}
+                            {belowAt.get(c.user_id) && <div className="text-[11px] font-semibold text-warn">Enviado por debajo del mínimo el {formatDateEs(belowAt.get(c.user_id))}</div>}
                           </>
                         );
                       })()}

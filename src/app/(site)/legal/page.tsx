@@ -6,6 +6,7 @@ import { formatMoney } from "@/lib/pricing";
 import { LEGAL_DEFAULTS } from "@/lib/legal-defaults";
 import { formatPct } from "@/lib/format";
 import { pageMetadata } from "@/lib/seo";
+import { getCampaignFlow } from "@/lib/campaign-settings";
 
 export async function generateMetadata(): Promise<Metadata> {
   return pageMetadata("legal", { title: "Legal", description: "Aviso legal, privacidad, cookies y términos de Ritmya.", path: "/legal" });
@@ -20,7 +21,7 @@ const num = (n: number) => formatPct(n).replace(" %", "");
   Las comisiones salen de Parámetros. Secciones con ancla: #aviso, #privacidad, #cookies, #terminos, #terminos-artistas.
 */
 export default async function LegalPage() {
-  const [legal, nav, commissions, meta, panel, minimum] = await Promise.all([getLegal(), getNav(), getCommissions(), getPageMeta("legal"), getPanelContent(), getCreatorMinimum()]);
+  const [legal, nav, commissions, meta, panel, minimum, flow] = await Promise.all([getLegal(), getNav(), getCommissions(), getPageMeta("legal"), getPanelContent(), getCreatorMinimum(), getCampaignFlow()]);
   const email = legal.holder_email || nav.footer_email;
   const vars = {
     titular: legal.holder_name || "El titular de este sitio web (datos pendientes de completar)",
@@ -47,6 +48,8 @@ export default async function LegalPage() {
     premio_1: num(commissions.prize_first_pct),
     premio_2: num(commissions.prize_second_pct),
     premio_3: num(commissions.prize_third_pct),
+    // {premio_minimo}: cuántas veces su media tiene que hacer un vídeo para entrar en el ranking de premios (×1,1).
+    premio_minimo: num(flow.prize_min_ratio),
     // Mínimo de cobro real (Admin → Panel de creador), con su formato: «25 €».
     cobro_minimo: formatMoney(Math.round(panel.payout_min_eur * 100)),
     // Tope de la bolsa de premios (Parámetros) y las mismas variables que la home (auditoría 15/11/2026).

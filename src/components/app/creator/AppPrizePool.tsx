@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Icon } from "@/components/app/icons";
 import { formatMoney, formatNumber } from "@/lib/pricing";
-import { placeLabel } from "@/lib/prizes";
+import { placeLabel, prizeRuleText } from "@/lib/prizes";
 import type { CampaignPrizeInfo } from "@/lib/prize-data";
 
 /** «Vas 2.º en la bolsa de premios · 15 € extra» o «Tu posición: aún no puntúas». */
@@ -30,8 +30,8 @@ export function AppPrizePool({ info, meId }: { info: CampaignPrizeInfo; meId: st
           <span className="flex h-11 w-11 items-center justify-center rounded-full border border-cream/30 text-sm font-bold" aria-label="Cómo funciona">i</span>
         </summary>
         <div className="vz-app-dark-box mt-3 space-y-2 px-4 py-3 text-sm">
-          <p>Al cerrar la campaña, los 3 vídeos que mejor funcionan se reparten la bolsa.</p>
-          <p>Cuenta las views de tu vídeo frente a tu propia media, no las views totales: alguien con menos seguidores puede ganar.</p>
+          <p>{info.settleDays === 1 ? "Un día" : `${info.settleDays} días`} después de cerrar la campaña, los 3 vídeos que mejor funcionan se reparten la bolsa de premios.</p>
+          <p>Cuenta las views de tu vídeo frente a tu propia media, no las views totales: alguien con menos seguidores puede ganar.{prizeRuleText(info.minRatio) ? ` ${prizeRuleText(info.minRatio)}` : ""}</p>
           <p>El vídeo tiene que seguir publicado al menos 30 días para optar al premio. Si no ganas, cobras lo pactado igual.</p>
         </div>
       </details>

@@ -20,6 +20,7 @@ import {
   canReverseApproval,
   counterOfferProblem,
   isOverdue,
+  overdueExit,
   isSafeFilePath,
   memberCan,
   videosThatFit,
@@ -82,13 +83,15 @@ describe("propuestas", () => {
     expect(canRemoveCreator("accepted")).toBeNull();
     expect(canRemoveCreator("requested")).not.toBeNull();
   });
-  it("#151 contraoferta: euros enteros, distinta de lo pedido y dentro de la bolsa libre", () => {
+  it("#151 contraoferta: con céntimos, distinta de lo pedido y dentro de la bolsa libre", () => {
     expect(counterOfferProblem(15000, 20000, 100000)).toBeNull();
     expect(counterOfferProblem(20000, 20000, 100000)).toMatch(/lo mismo/);
     // Sin suelo en el mínimo del creador (22/11/2026): desde 1 €.
     expect(counterOfferProblem(100, 6000, 100000)).toBeNull();
     expect(counterOfferProblem(0, 6000, 100000)).toMatch(/mínimo 1 €/);
-    expect(counterOfferProblem(1250, 20000, null)).toMatch(/euros enteros/);
+    // Con céntimos (auditoría post-Joan): 12,50 € vale, como anuncia el formulario.
+    expect(counterOfferProblem(1250, 20000, null)).toBeNull();
+    expect(counterOfferProblem(1250.5, 20000, null)).toMatch(/mínimo 1 €/);
     expect(counterOfferProblem(30000, 20000, 10000)).toMatch(/no cabría/);
     expect(counterOfferProblem(50, 20000, null)).not.toBeNull();
     expect(videosThatFit(100000, 15000)).toBe(6);
@@ -194,7 +197,7 @@ describe("formulario de campaña", () => {
     expect(empty.success && [empty.data.budget_eur, empty.data.max_creators, empty.data.max_videos_per_creator]).toEqual([undefined, undefined, undefined]);
     const one = campaignContentSchema.safeParse({ name: "Ok", budget_eur: "1", max_creators: "1", max_videos_per_creator: "1" });
     expect(one.success).toBe(true);
-    for (const [field, msg] of [["budget_eur", /^Bolsa: mínimo 1 €/], ["max_creators", /^Máx\. creadores: mínimo 1/], ["max_videos_per_creator", /^Máx\. vídeos por creador: mínimo 1/]] as const) {
+    for (const [field, msg] of [["budget_eur", /^Presupuesto: mínimo 1 €/], ["max_creators", /^Máx\. creadores: mínimo 1/], ["max_videos_per_creator", /^Máx\. vídeos por creador: mínimo 1/]] as const) {
       const zero = campaignContentSchema.safeParse({ name: "Ok", [field]: "0" });
       expect(zero.success ? "" : zero.error.issues[0].message).toMatch(msg);
     }
@@ -260,5 +263,24 @@ describe("extendedDeadlineIso", () => {
   it("null si la campaña ya terminó o queda menos de una hora", () => {
     expect(extendedDeadlineIso(now, "2026-11-24T09:00:00Z")).toBeNull();
     expect(extendedDeadlineIso(now, "2026-11-24T10:30:00Z")).toBeNull();
+  });
+});
+
+describe("plazos automáticos (auditoría 05/12/2026)", () => {
+  const deadline = "2026-12-10T10:00:00.000Z";
+  it("sin tiempo extra: puede dárselo durante la ventana y sale al acabar", () => {
+    expect(overdueExit({ deadline_at: deadline, deadline_extended_at: null }, 24, new Date("2026-12-10T20:00:00.000Z"))).toEqual({ canExtend: true, exitAt: "2026-12-11T10:00:00.000Z" });
+    expect(overdueExit({ deadline_at: deadline, deadline_extended_at: null }, 24, new Date("2026-12-11T10:00:00.000Z")).canExtend).toBe(false);
+  });
+  it("con el tiempo extra ya dado: no se puede dar otra vez y sale al vencer (sin otra ventana)", () => {
+    expect(overdueExit({ deadline_at: deadline, deadline_extended_at: "2026-12-10T12:00:00.000Z" }, 24)).toEqual({ canExtend: false, exitAt: deadline });
+  });
+  it("sin plazo, nada", () => {
+    expect(overdueExit({ deadline_at: null }, 24)).toEqual({ canExtend: false, exitAt: null });
+  });
+  it("el tiempo extra usa las horas de Parámetros, con tope en el fin de la campaña", () => {
+    const now = new Date("2026-12-10T10:00:00.000Z");
+    expect(extendedDeadlineIso(now, null, 48)).toBe("2026-12-12T10:00:00.000Z");
+    expect(extendedDeadlineIso(now, "2026-12-11T00:00:00.000Z", 48)).toBe("2026-12-11T00:00:00.000Z");
   });
 });

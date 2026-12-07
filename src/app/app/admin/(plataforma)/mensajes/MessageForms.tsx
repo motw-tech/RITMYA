@@ -32,7 +32,7 @@ export function HandledButton({ id, handled }: { id: string; handled: boolean })
     <form action={action} className="inline-flex flex-wrap items-center gap-2">
       <input type="hidden" name="id" value={id} />
       <input type="hidden" name="handled" value={handled ? "0" : "1"} />
-      <button className="btn-ghost text-xs" disabled={pending}>{handled ? "Reabrir" : "Marcar gestionado"}</button>
+      <button className="btn-ghost text-xs" disabled={pending}>{handled ? "Reabrir" : "Cerrar sin responder"}</button>
       <FormMsg state={state} okText="" />
     </form>
   );

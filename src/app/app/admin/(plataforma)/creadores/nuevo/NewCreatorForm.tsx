@@ -46,7 +46,13 @@ export function NewCreatorForm({ scrapingPlatforms }: { scrapingPlatforms: strin
         <select className="input" {...f("audience_country")} defaultValue="ES">
           {AUDIENCE_COUNTRIES.map(([c, l]) => (<option key={c} value={c}>{l}</option>))}
         </select>
-        <p className="help">Cambia el factor del precio sugerido.</p>
+        <p className="help">Informativa para los artistas: no cambia el precio.</p>
+      </div>
+      <div>
+        <label className="label" htmlFor="nc-birth_date">Fecha de nacimiento</label>
+        <input className="input" {...f("birth_date")} type="date" min="1900-01-01" />
+        <p className="help">18 años o más. Obligatoria para crearlo aprobado; sin ella no podrá apuntarse a campañas.</p>
+        <FieldError state={state} name="birth_date" />
       </div>
 
       <div className="border-t border-border pt-4 sm:col-span-2">
@@ -113,6 +119,13 @@ export function NewCreatorForm({ scrapingPlatforms }: { scrapingPlatforms: strin
       <label className="flex items-center gap-2 text-sm" htmlFor="nc-ugc">
         <input id="nc-ugc" type="checkbox" name="accepts_ugc" defaultChecked />
         Acepta campañas UGC de marcas
+      </label>
+      <label className="flex items-start gap-2 text-sm sm:col-span-2" htmlFor="nc-content">
+        <input id="nc-content" type="checkbox" name="content_creator" className="mt-0.5" />
+        <span>
+          <span className="font-medium">Es creador de contenido</span>
+          <span className="block text-xs text-muted">Habla de música (no hace trends). Queda marcado para las campañas de «Creadores de contenido» (hoy «Pronto» para los artistas).</span>
+        </span>
       </label>
       <label className="flex items-start gap-2 text-sm sm:col-span-2" htmlFor="nc-macro">
         <input id="nc-macro" type="checkbox" name="macro" className="mt-0.5" checked={macro} onChange={(e) => setMacro(e.target.checked)} />

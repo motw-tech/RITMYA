@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { creatorMinimumStatus, DEFAULT_CREATOR_MINIMUM, minimumCheckLabel, minimumMessage, minimumSentence, minimumSubmitError, parseCreatorMinimum, type MinimumAccount } from "./minimum";
+import { canSubmitProfile, creatorMinimumStatus, DEFAULT_CREATOR_MINIMUM, minimumCheckLabel, minimumMessage, minimumSentence, minimumSubmitError, parseCreatorMinimum, type MinimumAccount } from "./minimum";
 
 const tiktok = (o: Partial<MinimumAccount> = {}): MinimumAccount => ({ platform: "tiktok", handle: "yo", followers: 12000, median_views_30d: 15000, verified: true, raw: [{}], link_status: "pending", ...o });
 
@@ -48,15 +48,16 @@ describe("mínimo para entrar (TikTok)", () => {
     expect(m.text).toContain("8.000 seguidores");
     expect(m.text).toContain("Te faltan 2.000 seguidores");
     expect(m.text).not.toContain("views más");
-    expect(m.text).toMatch(/Volver a medir/);
+    // AD5 (06/12/2026): sin llegar al mínimo también se envía; lo revisa Ritmya a mano.
+    expect(m.text).toMatch(/enviar tu perfil igualmente/);
     expect(minimumSubmitError(r)).toContain(m.title);
     expect(minimumMessage(creatorMinimumStatus([])).title).toMatch(/TikTok/);
     expect(minimumMessage(creatorMinimumStatus([tiktok({ raw: null, verified: false })])).title).toMatch(/Aún no/);
   });
 
   it("frases con separador de miles", () => {
-    expect(minimumSentence(DEFAULT_CREATOR_MINIMUM)).toBe("10.000 seguidores y una mediana de 10.000 views por vídeo en TikTok");
-    expect(minimumCheckLabel(creatorMinimumStatus([tiktok()]))).toContain("tiene 12.000 seguidores y 15.000 views de mediana");
+    expect(minimumSentence(DEFAULT_CREATOR_MINIMUM)).toBe("10.000 seguidores y una media de 10.000 views por vídeo en TikTok");
+    expect(minimumCheckLabel(creatorMinimumStatus([tiktok()]))).toContain("tiene 12.000 seguidores y 15.000 views de media");
   });
 
   it("valida el formulario de Parámetros", () => {
@@ -65,5 +66,14 @@ describe("mínimo para entrar (TikTok)", () => {
     expect(bad.ok).toBe(false);
     if (!bad.ok) expect(Object.keys(bad.errors).sort()).toEqual(["min_avg_views", "min_followers"]);
     expect(parseCreatorMinimum({ min_followers: -1, min_avg_views: 1 }).ok).toBe(false);
+  });
+});
+
+describe("enviar el perfil (AD5)", () => {
+  it("se envía llegando al mínimo o sin llegar (lo revisa el admin); sin TikTok o sin cifras, no", () => {
+    expect(canSubmitProfile("ok")).toBe(true);
+    expect(canSubmitProfile("below")).toBe(true);
+    expect(canSubmitProfile("no_tiktok")).toBe(false);
+    expect(canSubmitProfile("pending")).toBe(false);
   });
 });

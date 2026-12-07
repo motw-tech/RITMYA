@@ -5,6 +5,8 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
+-- Se pagaba al publicar cuando se escribieron estos tests (20261107120000); desde 20261208100000 se paga al aprobar.
+update public.config set value = value || '{"pay_on": "publication"}'::jsonb where key = 'campaigns';
 
 select plan(14);
 update public.config set value = value || '{"creator_markup_pct": 0, "creator_fee_pct": 10}'::jsonb where key = 'commissions';
@@ -14,7 +16,7 @@ insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, ra
   ('50222222-2222-2222-2222-222222222222', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'r-c2@test.local', '{"provider":"email"}', '{"full_name":"Creador R2"}', now(), now()),
   ('50333333-3333-3333-3333-333333333333', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'r-org@test.local', '{"provider":"email","role":"artist"}', '{"full_name":"Sello R"}', now(), now());
 update public.profiles set role = 'artist' where id = '50333333-3333-3333-3333-333333333333';
-update public.creators set review_status = 'approved' where user_id in ('50111111-1111-1111-1111-111111111111', '50222222-2222-2222-2222-222222222222');
+update public.creators set birth_date = coalesce(birth_date, '1990-01-01'), review_status = 'approved' where user_id in ('50111111-1111-1111-1111-111111111111', '50222222-2222-2222-2222-222222222222');
 insert into public.creator_accounts (creator_id, platform, handle, link_status, linked_at) values
   ('50111111-1111-1111-1111-111111111111', 'tiktok', 'creadora.r1', 'linked', now()),
   ('50222222-2222-2222-2222-222222222222', 'tiktok', 'creador.r2', 'linked', now());

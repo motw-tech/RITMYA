@@ -15,6 +15,13 @@ function Col({ title, children }: { title: string; children: React.ReactNode }) 
 }
 
 export function Footer({ logo, nav, siteName, corePages = [] }: { logo?: LogoImage; nav: NavContent; siteName: string; corePages?: NavLink[] }) {
+  // Tiendas y redes de Ritmya (Admin → Web → Menú); solo las que tienen enlace.
+  const outside = [
+    ["App Store", nav.app_store_url],
+    ["Google Play", nav.google_play_url],
+    ["Instagram", nav.instagram_url],
+    ["TikTok", nav.tiktok_url],
+  ].filter(([, href]) => href) as [string, string][];
   return (
     <footer className="r-rule relative overflow-hidden">
       <div aria-hidden className="r-dots absolute inset-0 opacity-60 [mask-image:linear-gradient(to_top,black,transparent)]" />
@@ -25,10 +32,10 @@ export function Footer({ logo, nav, siteName, corePages = [] }: { logo?: LogoIma
             {nav.footer_text && <p className="mt-6 max-w-sm text-base leading-relaxed text-muted">{nav.footer_text}</p>}
             <div className="mt-8 flex flex-wrap gap-3">
               <Link href="/registro" className="btn-primary">
-                Empezar como creador <Arrow />
+                Empezar a cobrar <Arrow />
               </Link>
-              <Link href="/contacto" className="btn-secondary">
-                Soy artista o sello
+              <Link href="/registro?tipo=artista" className="btn-secondary">
+                Soy artista
               </Link>
             </div>
             {nav.footer_email && (
@@ -39,7 +46,7 @@ export function Footer({ logo, nav, siteName, corePages = [] }: { logo?: LogoIma
               </p>
             )}
           </div>
-          <div className={`grid gap-10 sm:grid-cols-3 lg:col-span-7 ${corePages.length ? "" : ""}`}>
+          <div className="grid gap-10 sm:grid-cols-3 lg:col-span-7">
             <Col title={nav.footer_title || "Web"}>
               {nav.footer.map((l) => (
                 <li key={l.href + l.label}>
@@ -56,6 +63,17 @@ export function Footer({ logo, nav, siteName, corePages = [] }: { logo?: LogoIma
                     <Link className="hover:text-brand-ink" href={l.href}>
                       {l.label}
                     </Link>
+                  </li>
+                ))}
+              </Col>
+            )}
+            {outside.length > 0 && (
+              <Col title="Síguenos">
+                {outside.map(([label, href]) => (
+                  <li key={label}>
+                    <a className="hover:text-brand-ink" href={href} target="_blank" rel="noopener noreferrer">
+                      {label}
+                    </a>
                   </li>
                 ))}
               </Col>

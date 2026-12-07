@@ -12,7 +12,7 @@ export type ArtistCampaignView = Pick<
 
 /**
  * La campaña como la ve el artista (auditoría 14/11/2026), construida en el servidor: bolsa y máximos por vídeo con su
- * servicio dentro (+20 %). No viajan al navegador el % de servicio, el CPM, los premios ni las comisiones: con ellos y
+ * servicio dentro (÷ 0,80 con un 20 %). No viajan al navegador el % de servicio, el CPM, los premios ni las comisiones: con ellos y
  * el importe en bruto se podía deducir lo que se queda Ritmya.
  */
 export function artistCampaignView(c: Campaign, servicePct: number): ArtistCampaignView {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { campaignReportKpis, isPublishedVideo, reportVideoRows, viewsByPlatform, viewsByPublicationDay, type ReportVideo } from "@/lib/campaign-report";
+import { campaignReportKpis, isPublishedVideo, reportInvestmentShown, reportVideoRows, viewsByPlatform, viewsByPublicationDay, type ReportVideo } from "@/lib/campaign-report";
 
 let n = 0;
 const video = (over: Partial<ReportVideo> = {}): ReportVideo => ({
@@ -39,8 +39,9 @@ describe("KPIs del informe de campaña", () => {
     expect(k.published).toBe(2);
     expect(k.creators).toBe(2);
     expect(k.views).toBe(40_000);
-    expect(k.views7d).toBe(28_000);
-    expect(k.views30d).toBe(29_000);
+    // A6c: un solo criterio de medida (el de los premios); ya no se suman las views a 7 y 30 días.
+    expect(k.views7d).toBeNull();
+    expect(k.views30d).toBeNull();
     expect(k.likes).toBe(1000);
     expect(k.comments).toBe(12);
     expect(k.shares).toBeNull();
@@ -98,5 +99,15 @@ describe("tabla de vídeos", () => {
     expect(isPublishedVideo({ status: "approved", publication_status: "removed" })).toBe(true);
     expect(isPublishedVideo({ status: "approved", publication_status: "submitted" })).toBe(false);
     expect(isPublishedVideo({ status: "submitted", publication_status: "verified" })).toBe(false);
+  });
+});
+
+describe("reportInvestmentShown (Inversión del artista, auditoría de Joan 05/12/2026)", () => {
+  it("vídeos y premios con la misma regla que el saldo: neto ÷ (1 − %)", () => {
+    // NOSVAMOSDEAQUÍ: 233,67 € netos de vídeos y 50 € de premios al 20 % → 292,09 € + 62,50 €.
+    expect(reportInvestmentShown(23367, 5000, 20)).toEqual({ videos: 29209, prizes: 6250, total: 35459 });
+  });
+  it("sin premios ni servicio, el neto tal cual", () => {
+    expect(reportInvestmentShown(10000, 0, 0)).toEqual({ videos: 10000, prizes: 0, total: 10000 });
   });
 });

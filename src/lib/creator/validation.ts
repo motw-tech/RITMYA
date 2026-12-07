@@ -1,8 +1,9 @@
 import { z } from "zod";
-import { COUNTRIES, FAVORITE_ARTISTS, FISCAL_COUNTRIES, LANGS, MAX_FAVORITE_ARTISTS, MAX_NICHES, NICHES } from "@/lib/niches";
+import { ARTIST_NAME_MAX, COUNTRIES, FISCAL_COUNTRIES, foldText, LANGS, MAX_FAVORITE_ARTISTS, MAX_NICHES, NICHES, normalizeArtist } from "@/lib/niches";
 import { AUDIENCE_COUNTRIES } from "@/lib/pricing";
 import { cleanIban, cleanRevolutTag, cleanTaxId, ibanError, isRevolutIban, revolutTagError, spanishTaxIdError } from "@/lib/creator/fiscal";
 import { birthDateError } from "@/lib/creator/demographics";
+import { eurAmountSchema } from "@/lib/money-input";
 
 /**
  * Esquemas compartidos del perfil del creador (#115, #233): listas cerradas para nichos, idioma y países, y un
@@ -20,12 +21,25 @@ export const nichesSchema = z
   .min(1, "Elige al menos un tipo de sonido.")
   .max(MAX_NICHES, `Como máximo ${MAX_NICHES} tipos de sonido.`)
   .transform((xs) => [...new Set(xs)]);
-/** Artistas que suele usar (16/11/2026): de la lista, de 1 a 4. */
+/**
+ * Artistas que suele usar (16/11/2026): de 1 a 4. Desde el 06/12/2026 (C15 de la auditoría de Joan) también escritos a
+ * mano: los de la lista se guardan por su clave y los demás por su nombre (normalizeArtist).
+ */
 export const favoriteArtistsSchema = z
-  .array(z.enum(keys(FAVORITE_ARTISTS), { error: "Ese artista no está en la lista." }))
-  .min(1, "Elige al menos un artista.")
-  .max(MAX_FAVORITE_ARTISTS, `Como máximo ${MAX_FAVORITE_ARTISTS} artistas.`)
-  .transform((xs) => [...new Set(xs)]);
+  .array(z.string({ error: "Escribe el nombre del artista." }).max(200, "Nombre de artista demasiado largo."), { error: "Elige al menos un artista." })
+  .transform((xs, ctx) => {
+    const out: string[] = [];
+    for (const x of xs) {
+      const n = normalizeArtist(x);
+      if (!n) {
+        ctx.addIssue({ code: "custom", message: `Escribe el nombre del artista (de 2 a ${ARTIST_NAME_MAX} caracteres).` });
+        return z.NEVER;
+      }
+      if (!out.some((y) => foldText(y) === foldText(n))) out.push(n);
+    }
+    return out;
+  })
+  .pipe(z.array(z.string()).min(1, "Elige al menos un artista.").max(MAX_FAVORITE_ARTISTS, `Como máximo ${MAX_FAVORITE_ARTISTS} artistas.`));
 
 /** ¿Necesita factura? (reunión del 07/11/2026): autónomos y sociedades facturan; los particulares, no. */
 export const FISCAL_KINDS = [
@@ -50,8 +64,8 @@ export const demographicsSchema = z.object({ city: citySchema, birth_date: birth
 export const basicsSchema = z.object({ display_name: displayNameSchema, country: countrySchema, fiscal_kind: fiscalKindSchema }).extend(demographicsSchema.shape);
 export const nicheSchema = z.object({ niches: nichesSchema, content_language: languageSchema, favorite_artists: favoriteArtistsSchema });
 export const profileSchema = z.object({ niches: nichesSchema, content_language: languageSchema, audience_country: audienceSchema });
-/** Precio por vídeo del perfil: euros enteros. Los límites dependen del sugerido y se comprueban aparte. */
-export const priceEurSchema = z.number({ error: "Indica tu precio en euros." }).int("Indica el precio en euros, sin decimales.").min(1, "El precio mínimo es 1 €.").max(10_000, "El precio máximo es 10.000 €.");
+/** Precio por vídeo del perfil, con céntimos (C10). Los límites dependen del sugerido y se comprueban aparte. */
+export const priceEurSchema = eurAmountSchema({ min: 1, max: 10_000, required: "Indica tu precio en euros.", minText: "El precio mínimo es 1 €.", maxText: "El precio máximo es 10.000 €." });
 
 export const fiscalSchema = z
   .object({
@@ -97,6 +111,24 @@ export function fiscalKindOf(f: { kind?: string | null; is_company?: boolean | n
 /** ¿Cobra sin factura? Los particulares (07/11/2026); desde el 17/11/2026 también por transferencia a su IBAN. */
 export const invoiceFree = (f: Parameters<typeof fiscalKindOf>[0]) => fiscalKindOf(f) === "particular";
 export type FiscalData = z.output<typeof fiscalSchema>;
+
+/**
+ * Todos los errores de zod a la vez (C12 de la auditoría de Joan: antes salían de uno en uno). Un mensaje por campo
+ * (el primero de cada uno), y `error` resume cuántos hay para el aviso general del formulario.
+ */
+export function allIssues(error: z.ZodError): { error: string; field?: string; fieldErrors: Record<string, string> } {
+  const fieldErrors: Record<string, string> = {};
+  const loose: string[] = [];
+  for (const i of error.issues) {
+    const key = i.path?.[0] != null ? String(i.path[0]) : null;
+    if (key == null) loose.push(i.message);
+    else if (!(key in fieldErrors)) fieldErrors[key] = i.message;
+  }
+  const keys = Object.keys(fieldErrors);
+  const n = keys.length + loose.length;
+  const first = keys.length ? fieldErrors[keys[0]] : (loose[0] ?? "Revisa los datos.");
+  return { error: n > 1 ? `Hay ${n} datos por corregir: los tienes marcados debajo de cada campo.` : first, field: keys[0], fieldErrors };
+}
 
 /** Primer error de zod como { error, field }. */
 export function firstIssue(error: z.ZodError): { error: string; field?: string } {

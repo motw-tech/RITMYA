@@ -20,6 +20,7 @@ import { formatMoney } from "@/lib/pricing";
 import { COUNTRIES, LANGS, NICHES } from "@/lib/niches";
 import { priceEurSchema } from "@/lib/creator/validation";
 import { maskIban } from "@/lib/creator/fiscal";
+import { ageCheck, ageFromBirthDate } from "@/lib/creator/demographics";
 
 const LABELS: Record<string, string> = {
   display_name: "Nombre",
@@ -27,6 +28,7 @@ const LABELS: Record<string, string> = {
   country: "País",
   content_language: "Idioma",
   audience_country: "Audiencia principal",
+  birth_date: "Fecha de nacimiento",
   suggested_override_eur: "Precio sugerido manual",
   price_eur: "Precio fijado",
   internal_rating: "Valoración interna",
@@ -39,7 +41,7 @@ const LABELS: Record<string, string> = {
 };
 
 /** Valoración y nota internas: viven en creator_private (solo admin), no en la fila que lee el creador (#72). */
-async function saveCreatorPrivate(userId: string, patch: { internal_note?: string | null; internal_rating?: number | null; min_override_note?: string | null; min_override_at?: string | null; min_override_by?: string | null }) {
+async function saveCreatorPrivate(userId: string, patch: { internal_note?: string | null; internal_rating?: number | null; min_override_note?: string | null; min_override_at?: string | null; min_override_by?: string | null; below_minimum_at?: string | null }) {
   const admin = createAdminClient();
   return checked("creador: notas internas", await admin.from("creator_private").upsert({ user_id: userId, ...patch }, { onConflict: "user_id" }));
 }
@@ -116,6 +118,9 @@ export async function setReviewStatus(_prev: ActionState, formData: FormData): P
     } catch (e) {
       return { error: e instanceof Error ? e.message : "No se pudo comprobar el perfil." };
     }
+    // La edad no se puede forzar (C3): sin fecha de nacimiento o con una de menor, no se aprueba.
+    const age = checklist.find((r) => r.key === "age" && !r.ok);
+    if (age) return { error: `No se puede aprobar. ${age.label}.` };
     missing = checklist.filter((r) => !r.ok).map((r) => r.label.toLowerCase());
     belowMinimum = checklist.some((r) => r.key === "minimum" && !r.ok);
     const minNoteMissing = belowMinimum && (min_note ?? "").length < 3;
@@ -140,6 +145,8 @@ export async function setReviewStatus(_prev: ActionState, formData: FormData): P
   const rejectedFinal = status === "rejected";
   const { error } = await admin.from("creators").update({ review_status: dbStatus, rejected_final: rejectedFinal, review_note: note || null }).eq("user_id", id);
   if (error) return { error: dbErrorMessage(error) };
+  // Aprobado: ya no está «pendiente de revisar sin el mínimo» (AD5). La excepción, si la hubo, queda en min_override_*.
+  if (status === "approved") await saveCreatorPrivate(id, { below_minimum_at: null });
   await audit(s.userId, `creator.${status}`, "creator", id, { before, after: { review_status: dbStatus, rejected_final: rejectedFinal, review_note: note || null }, ...(missing.length ? { forced: true, missing } : {}), ...(belowMinimum ? { minimum_override: min_note } : {}) });
 
   // Correo al creador. "Pendiente" no avisa.
@@ -247,6 +254,8 @@ const profileSchema = z.object({
   country: z.string().trim().refine((c) => COUNTRIES.some(([k]) => k === c), "Elige un país de la lista."),
   content_language: z.string().trim().refine((c) => LANGS.some(([k]) => k === c), "Elige un idioma de la lista."),
   audience_country: z.string().trim().min(2).max(10),
+  // Vacío = se deja como estaba. Cualquier fecha real (también de menor: así queda bloqueado), C3.
+  birth_date: z.string().trim().optional().refine((v) => !v || ageFromBirthDate(v) != null, "Fecha de nacimiento no válida."),
   niches: z.string().optional(),
   suggested_override_eur: optionalNumber(z.number().min(0).max(100_000)),
   // Mismos límites que el creador en su perfil: euros enteros de 1 a 10.000.
@@ -273,7 +282,7 @@ export async function updateCreatorProfile(_prev: ActionState, formData: FormDat
   if (gone) return { error: gone };
   const admin = createAdminClient();
   const [{ data: before, error: e1 }, { data: profileBefore, error: e2 }] = await Promise.all([
-    admin.from("creators").select("display_name, content_language, audience_country, niches, price_cents, suggested_override_cents, suggested_price_cents").eq("user_id", d.id).maybeSingle(),
+    admin.from("creators").select("display_name, content_language, audience_country, birth_date, niches, price_cents, suggested_override_cents, suggested_price_cents").eq("user_id", d.id).maybeSingle(),
     admin.from("profiles").select("full_name, country").eq("id", d.id).maybeSingle(),
   ]);
   if (e1 || e2) return { error: dbErrorMessage(e1 ?? e2) };
@@ -314,6 +323,7 @@ export async function updateCreatorProfile(_prev: ActionState, formData: FormDat
     display_name: d.display_name,
     content_language: d.content_language,
     audience_country: d.audience_country,
+    ...(d.birth_date ? { birth_date: d.birth_date } : {}),
     niches: cleanNiches(d.niches),
     price_cents: d.price_eur == null ? null : Math.round(d.price_eur * 100),
     // Vacío = sin valor manual: se usa el calculado (#166).
@@ -340,7 +350,7 @@ export async function updateCreatorProfile(_prev: ActionState, formData: FormDat
   revalidatePath("/app/admin/creadores");
   revalidatePath(`/app/admin/creadores/${d.id}`);
   if (recomputeError) return { ok: true, info: `Ficha guardada, pero no se pudo recalcular el sugerido: ${recomputeError}` };
-  const notes = [emailChanged ? "Email cambiado: hemos avisado a la dirección antigua y a la nueva." : "", suggested != null && suggested !== before.suggested_price_cents ? `Sugerido: ${formatMoney(suggested)}.` : ""].filter(Boolean);
+  const notes = [emailChanged ? "Email cambiado: hemos avisado a la dirección antigua y a la nueva." : "", d.birth_date && ageCheck(d.birth_date) !== "ok" ? "Ojo: con esa fecha de nacimiento es menor de edad; no se le puede aprobar ni apuntar a campañas." : "", suggested != null && suggested !== before.suggested_price_cents ? `Sugerido: ${formatMoney(suggested)}.` : ""].filter(Boolean);
   return { ok: true, info: notes.join(" ") || undefined };
 }
 
@@ -494,7 +504,7 @@ export async function deleteCreator(id: string, force = false): Promise<ActionSt
 /**
  * Cobro de un creador dado de baja (ya no puede entrar a pedirlo): crea el cobro de todo su disponible en su nombre
  * (función admin_request_payout → request_payout, con el admin como actor). Exige «Pagar cobros». No mueve dinero:
- * pagarlo sigue el flujo de Dinero → Cobros (factura o pago sin factura, y la doble aprobación por encima del umbral).
+ * pagarlo sigue el flujo de Dinero → Cobros (factura o pago sin factura).
  */
 export async function requestPayoutForDeleted(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
@@ -519,6 +529,7 @@ export async function requestPayoutForDeleted(_prev: ActionState, formData: Form
     if (error.hint === "below_early_minimum") return { error: `El cobro anticipado es a partir de ${formatMoney(Math.round(com.early_payout_min_eur * 100))}: crea el cobro sin anticipar.` };
     if (error.hint === "open_payout" || error.code === "23505") return { error: "Ya tiene un cobro en curso: gestiónalo desde Dinero → Cobros." };
     if (error.hint === "below_minimum") return { error: "No tiene saldo disponible para cobrar." };
+    if (error.hint === "video_removed") return { error: `Lo que tiene disponible es de vídeos borrados o archivados: no se puede cobrar hasta que los vuelva a publicar. ${error.message}` };
     return { error: dbErrorMessage(error) };
   }
   const r = data as { payout_id: string; amount_cents: number; fee_cents: number; net_cents: number };
@@ -534,17 +545,14 @@ export async function requestPayoutForDeleted(_prev: ActionState, formData: Form
  * Datos de cobro de un creador desde el admin (decisiones del 07/11/2026: el admin lo puede todo y se ve). Exige
  * «Pagar cobros». Un cobro abierto pasa al IBAN nuevo (salvo si ya está en una remesa o en Adyen). Se avisa al creador.
  */
-export async function saveCreatorFiscalAdmin(creatorId: string, input: import("@/lib/creator/validation").FiscalInput): Promise<{ ok: boolean; error?: string; field?: string }> {
+export async function saveCreatorFiscalAdmin(creatorId: string, input: import("@/lib/creator/validation").FiscalInput): Promise<{ ok: boolean; error?: string; field?: string; fieldErrors?: Record<string, string> }> {
   const s = await requireRole("admin");
   const denied = permissionError(s.profile, "money.pay");
   if (denied) return { ok: false, error: denied };
   if (!uuid().safeParse(creatorId).success) return { ok: false, error: "Creador no válido." };
-  const { fiscalSchema, fiscalKindOf } = await import("@/lib/creator/validation");
+  const { allIssues, fiscalSchema, fiscalKindOf } = await import("@/lib/creator/validation");
   const p = fiscalSchema.safeParse(input);
-  if (!p.success) {
-    const i = p.error.issues[0];
-    return { ok: false, error: i?.message ?? "Datos no válidos.", field: i?.path?.[0] ? String(i.path[0]) : undefined };
-  }
+  if (!p.success) return { ok: false, ...allIssues(p.error) };
   const kind = fiscalKindOf(p.data);
   const admin = createAdminClient();
   const { data: row, error: readError } = await admin.from("creators").select("fiscal").eq("user_id", creatorId).maybeSingle();
@@ -583,6 +591,7 @@ export async function saveCreatorFiscalAdmin(creatorId: string, input: import("@
 const macroSchema = z.object({
   id: uuid(),
   macro: z.enum(["on"]).optional(),
+  content_creator: z.enum(["on"]).optional(),
   macro_price_eur: optionalNumber(z.number().min(1, "Mínimo 1 €.").max(100_000, "Ese precio es demasiado alto.")),
   macro_fee_pct: optionalNumber(z.number().min(0, "Entre 0 y 50 %.").max(50, "Entre 0 y 50 %.")),
 });
@@ -604,17 +613,21 @@ export async function setCreatorMacro(_prev: ActionState, formData: FormData): P
   const gone = await deletedCreatorError(d.id);
   if (gone) return { error: gone };
   const admin = createAdminClient();
-  const { data: before, error: e1 } = await admin.from("creators").select("macro, macro_price_cents, macro_fee_pct").eq("user_id", d.id).maybeSingle();
+  const { data: before, error: e1 } = await admin.from("creators").select("macro, macro_price_cents, macro_fee_pct, content_creator").eq("user_id", d.id).maybeSingle();
   if (e1) return { error: dbErrorMessage(e1) };
   if (!before) return { error: "Creador no encontrado." };
+  // Creador de contenido (auditoría de Joan, 05/12/2026: A8): se marca aquí, con el tipo de perfil.
+  const content = d.content_creator === "on";
   const patch: TablesUpdate<"creators"> = on
-    ? { macro: true, macro_price_cents: Math.round(d.macro_price_eur! * 100), macro_fee_pct: d.macro_fee_pct ?? null }
-    : { macro: false, macro_price_cents: null, macro_fee_pct: null };
+    ? { macro: true, macro_price_cents: Math.round(d.macro_price_eur! * 100), macro_fee_pct: d.macro_fee_pct ?? null, content_creator: content }
+    : { macro: false, macro_price_cents: null, macro_fee_pct: null, content_creator: content };
   const { error } = await admin.from("creators").update(patch).eq("user_id", d.id);
   if (error) return { error: dbErrorMessage(error) };
   await audit(s.userId, on ? (before.macro ? "creator.macro_updated" : "creator.macro_on") : "creator.macro_off", "creator", d.id, { before, after: patch });
+  if (before.content_creator !== content) await audit(s.userId, content ? "creator.content_on" : "creator.content_off", "creator", d.id, {});
   revalidatePath("/app/admin/creadores");
   revalidatePath(`/app/admin/creadores/${d.id}`);
   revalidatePath("/app/artista/macroinfluencers");
-  return { ok: true, info: on ? `Macroinfluencer: ${formatMoney(patch.macro_price_cents!)} por vídeo.` : "Ya no es macroinfluencer." };
+  const contentText = content ? " Marcado como creador de contenido." : "";
+  return { ok: true, info: (on ? `Macroinfluencer: ${formatMoney(patch.macro_price_cents!)} por vídeo.` : before.macro ? "Ya no es macroinfluencer." : "Guardado.") + contentText };
 }

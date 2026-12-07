@@ -13,10 +13,10 @@ insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, ra
   ('63222222-2222-2222-2222-222222222222', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'ref-i@test.local', '{"provider":"email"}', '{"full_name":"Invitado IBAN"}', now(), now()),
   ('63333333-3333-3333-3333-333333333333', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'ref-j@test.local', '{"provider":"email"}', '{"full_name":"Invitado de verdad"}', now(), now()),
   ('63444444-4444-4444-4444-444444444444', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'ref-k@test.local', '{"provider":"email"}', '{"full_name":"Invitado NIF"}', now(), now());
-update public.creators set review_status = 'approved',
+update public.creators set birth_date = coalesce(birth_date, '1990-01-01'), review_status = 'approved',
   fiscal = '{"kind":"autonomo","fiscal_name":"Padrino","tax_id":"X1234567L","address":"Calle 1","city":"Madrid","postal_code":"28001","country":"ES","iban":"ES91 2100 0418 4502 0005 1332"}'
   where user_id = '63111111-1111-1111-1111-111111111111';
-update public.creators set review_status = 'approved', referred_by = '63111111-1111-1111-1111-111111111111', referred_at = now(),
+update public.creators set birth_date = coalesce(birth_date, '1990-01-01'), review_status = 'approved', referred_by = '63111111-1111-1111-1111-111111111111', referred_at = now(),
   fiscal = case user_id
     when '63222222-2222-2222-2222-222222222222' then '{"tax_id":"Y7654321G","iban":"ES7620770024003102575766"}'::jsonb
     when '63333333-3333-3333-3333-333333333333' then '{"tax_id":"Z1111111H","iban":"ES1000492352082414205416"}'::jsonb

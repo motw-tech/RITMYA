@@ -7,6 +7,7 @@
 import { formatMoney } from "@/lib/pricing";
 import type { ApplicationStatus, CampaignStatus, MemberRole, VideoStatus } from "@/lib/database.types";
 import { todayMadrid } from "@/lib/creator/rules";
+import { durationProblem } from "@/lib/campaign-form";
 
 type No = string | null;
 
@@ -60,9 +61,9 @@ export function canCancelCampaign(status: CampaignStatus, pendingVideos: number)
 }
 
 export function canExtendBudget(status: CampaignStatus, budgetCents: number | null): No {
-  if (budgetCents == null) return "Esta campaña no tiene bolsa: el único límite es tu saldo.";
+  if (budgetCents == null) return "Esta campaña no tiene presupuesto: el único límite es tu saldo.";
   if (status === "approved" || status === "active" || status === "paused") return null;
-  if (status === "pending_review" || status === "pending_approval") return "Antes de publicarse, cambia la bolsa editando la campaña.";
+  if (status === "pending_review" || status === "pending_approval") return "Antes de publicarse, cambia el presupuesto editando la campaña.";
   return "La campaña está cerrada.";
 }
 
@@ -92,16 +93,18 @@ export function canRejectProposal(app: ApplicationStatus): No {
 /** Aceptar exige que en la bolsa libre quepa un vídeo a ese precio (igual que accept_application). */
 export function acceptBudgetProblem(freeCents: number | null, priceCents: number | null): No {
   if (freeCents == null || priceCents == null) return null;
-  return priceCents > freeCents ? "No cabe en la bolsa libre: amplía la bolsa (o pídeselo al responsable) o haz una contraoferta más baja." : null;
+  return priceCents > freeCents ? "No cabe en el presupuesto libre: amplía el presupuesto (o pídeselo al responsable) o haz una contraoferta más baja." : null;
 }
 
-/** Validación de una contraoferta (#151): euros enteros, distinta de lo pedido y dentro de la bolsa libre. */
+/**
+ * Validación de una contraoferta (#151): distinta de lo pedido y dentro de la bolsa libre. Con céntimos (fase 8: el
+ * formulario y la acción ya los admiten; la regla de euros enteros los rechazaba siempre, auditoría post-Joan).
+ */
 export function counterOfferProblem(counterCents: number, proposedCents: number | null, freeCents: number | null): No {
   if (!Number.isInteger(counterCents) || counterCents < 100) return "Indica la contraoferta en euros (mínimo 1 €).";
-  if (counterCents % 100 !== 0) return "La contraoferta va en euros enteros.";
   if (proposedCents != null && counterCents === proposedCents) return "Es lo mismo que pide: acéptala en lugar de contraofertar.";
   // Sin suelo en el mínimo del creador (22/11/2026): desde 1 €, como su propuesta.
-  if (freeCents != null && counterCents > freeCents) return "Con lo que queda libre en la bolsa no cabría ni un vídeo a ese precio. Amplía la bolsa (o pídeselo al responsable) o baja la contraoferta.";
+  if (freeCents != null && counterCents > freeCents) return "Con lo que queda libre en el presupuesto no cabría ni un vídeo a ese precio. Amplía el presupuesto (o pídeselo al responsable) o baja la contraoferta.";
   return null;
 }
 
@@ -157,16 +160,22 @@ export function bonusPoolLeft(b: { bonus_pool_cents?: number | null; bonus_charg
  * Coherencia de una campaña publicada tras cambiar sus datos (#341): la usan «Aplicar» una propuesta de cambios de la
  * organización (decideChangeRequest) y la edición directa del admin (updateCampaign). `endChanged`: solo entonces se
  * mira si la fecha de fin ya ha pasado (una campaña en marcha puede tener la suya en el pasado hasta que la tarea
- * diaria la termine).
+ * diaria la termine). Una campaña publicada (no de macroinfluencers) siempre tiene fin y dura como mucho un mes (A6/N9
+ * de la auditoría de Joan, 06/12/2026; la base de datos lo vuelve a comprobar en campaigns_one_month).
  */
 export function changeRequestError(
-  c: { start_date: string | null; end_date: string | null; suggested_min_cents: number | null; suggested_max_cents: number | null; max_creators: number | null; delivery_days: number | null },
+  c: { start_date: string | null; end_date: string | null; suggested_min_cents: number | null; suggested_max_cents: number | null; max_creators: number | null; delivery_days: number | null; kind?: string | null },
   accepted: number,
   endChanged = false,
   today = todayMadrid(),
 ): No {
   if (endChanged && c.end_date && c.end_date < today) return "la fecha de fin ya ha pasado.";
   if (c.start_date && c.end_date && c.start_date > c.end_date) return "la fecha de fin quedaría antes de la de inicio.";
+  if (c.kind !== "macro" && !c.end_date) return "la campaña necesita una fecha de fin.";
+  if (endChanged) {
+    const long = durationProblem(c.start_date, c.end_date, c.kind);
+    if (long) return long.charAt(0).toLowerCase() + long.slice(1);
+  }
   if (c.suggested_min_cents != null && c.suggested_max_cents != null && c.suggested_min_cents > c.suggested_max_cents) return "la orientación mínima quedaría por encima de la máxima.";
   if (c.max_creators != null && c.max_creators < accepted) return `el máximo de creadores (${c.max_creators}) quedaría por debajo de los ya aceptados (${accepted}).`;
   if (c.delivery_days != null && (!Number.isInteger(c.delivery_days) || c.delivery_days < 1 || c.delivery_days > 90)) return "el plazo para entregar el vídeo tiene que estar entre 1 y 90 días.";
@@ -223,18 +232,34 @@ export function isOverdue(app: { status: string; deadline_at: string | null }, v
   return !videos.some(countsForDeadline);
 }
 
-/** «Darle 24 horas más» (especificación de RITMYA, Pendientes de publicar): horas que se dan a un creador fuera de plazo. */
+/**
+ * «Darle más tiempo» (especificación de RITMYA, Pendientes de publicar): horas que se dan a un creador fuera de plazo
+ * por defecto. Las reales, en Admin → Parámetros (extend_hours).
+ */
 export const DEADLINE_EXTRA_HOURS = 24;
 
 /**
- * Nuevo plazo al darle más tiempo a un creador fuera de plazo: 24 h desde ahora, sin pasar del fin de la campaña
+ * Nuevo plazo al darle más tiempo a un creador fuera de plazo: `hours` desde ahora, sin pasar del fin de la campaña
  * (`campaignEndIso`, fin del último día en Madrid). null si la campaña ya ha terminado o le quedaría menos de una hora.
  */
-export function extendedDeadlineIso(now: Date, campaignEndIso: string | null): string | null {
-  const want = now.getTime() + DEADLINE_EXTRA_HOURS * 3_600_000;
+export function extendedDeadlineIso(now: Date, campaignEndIso: string | null, hours: number = DEADLINE_EXTRA_HOURS): string | null {
+  const want = now.getTime() + hours * 3_600_000;
   const end = campaignEndIso ? new Date(campaignEndIso).getTime() : Infinity;
   const at = Math.min(want, end);
   return at - now.getTime() < 3_600_000 ? null : new Date(at).toISOString();
+}
+
+/**
+ * Plazos automáticos (auditoría de Joan, 05/12/2026; expire_deadlines_queued): hasta cuándo puede el artista darle más
+ * tiempo a un creador fuera de plazo (`windowHours` desde que venció) y cuándo saldrá solo. Con el tiempo extra ya
+ * dado, sale al vencer este (sin otra ventana), y ya no se puede dar más. Pasada la ventana tampoco (la tarea horaria
+ * lo da de baja en la siguiente pasada).
+ */
+export function overdueExit(app: { deadline_at: string | null; deadline_extended_at?: string | null }, windowHours: number, now: Date = new Date()): { canExtend: boolean; exitAt: string | null } {
+  if (!app.deadline_at) return { canExtend: false, exitAt: null };
+  if (app.deadline_extended_at) return { canExtend: false, exitAt: app.deadline_at };
+  const exitAt = new Date(new Date(app.deadline_at).getTime() + windowHours * 3_600_000);
+  return { canExtend: exitAt.getTime() > now.getTime(), exitAt: exitAt.toISOString() };
 }
 
 /* ---------- Vídeos ---------- */

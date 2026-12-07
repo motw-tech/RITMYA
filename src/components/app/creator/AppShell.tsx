@@ -1,10 +1,13 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useRef, useState, ViewTransition } from "react";
+import { backAction, isForwardNav } from "@/lib/app-nav";
+import { haptic } from "@/lib/native";
 import { Logo, type LogoImage } from "@/components/Logo";
 import { Icon, type IconName } from "@/components/app/icons";
 import { BottomSheet } from "./BottomSheet";
+import "./app-transitions.css";
 
 export interface AppMenuItem {
   href: string;
@@ -51,6 +54,16 @@ const NAV: Record<AppRole, { home: string; left: Tab; center: Tab; right: Tab; r
 };
 
 /**
+ * Transiciones entre pantallas (fase 9): solo en las navegaciones marcadas, no en cada acción del servidor. Pestañas:
+ * fundido corto («vz-tab»); volver: la pantalla sale hacia la derecha («vz-back»). Ver «Transiciones de la app» en
+ * globals.css (sin animación con «reducir movimiento»). Si el WebView no tiene View Transitions, se cambia sin más.
+ */
+const TAB_TRANSITION = ["vz-tab"];
+const BACK_TRANSITION = ["vz-back"];
+/** Pantalla interior: entra deslizándose desde la derecha (auditoría de Joan, 05/12/2026). */
+const FORWARD_TRANSITION = ["vz-forward"];
+
+/**
  * Panel dentro de la app de iOS (especificación «RITMYA · app móvil», 20/11/2026), para el creador y el artista.
  * Cabecera con el logo (o volver en las páginas interiores); en el creador, además, la pastilla de la cartera (→ Mi
  * cartera) y «+» (hoja «Más»). El artista no tiene nada arriba. En la web se usa PaperShell.
@@ -86,13 +99,22 @@ export function AppShell({
     const onClick = (e: MouseEvent) => {
       if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       const a = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
-      if (!a || a.target !== "_blank" || a.hasAttribute("download")) return;
+      if (!a || a.hasAttribute("download")) return;
       let url: URL;
       try {
         url = new URL(a.href, window.location.href);
       } catch {
         return;
       }
+      // Pantalla interior (auditoría de Joan: «al tocar, la pantalla entra deslizándose»): la navegación la hace el
+      // router con el tipo «vz-forward» (Link ve el preventDefault y no navega otra vez). Lo demás sigue como estaba.
+      if (!a.target && !a.closest("[data-no-slide]") && isForwardNav(window.location.pathname, url, window.location.origin, nav.roots, nav.parentOf(window.location.pathname))) {
+        e.preventDefault();
+        haptic("tap");
+        router.push(url.pathname + url.search + url.hash, { transitionTypes: FORWARD_TRANSITION });
+        return;
+      }
+      if (a.target !== "_blank") return;
       if (url.protocol !== "https:" && url.protocol !== "http:") return;
       // Lo propio (Ritmya y los archivos de Supabase) la app lo abre dentro: se deja como está.
       if (url.origin === window.location.origin || /(^|\.)(ritmya\.com|supabase\.co)$/i.test(url.hostname)) return;
@@ -101,17 +123,52 @@ export function AppShell({
     };
     document.addEventListener("click", onClick, true);
     return () => document.removeEventListener("click", onClick, true);
-  }, []);
-  const goBack = () => {
-    if (window.history.length > 1) router.back();
-    else router.push(nav.parentOf(pathname));
+  }, [nav, router]);
+  // Volver con el historial (router.back) no lleva tipo de transición: mientras vuelve, la salida hacia la derecha es la
+  // animación por defecto, y se quita en cuanto cambia la ruta (las acciones del servidor no se animan).
+  const [backing, setBacking] = useState<string | null>(null);
+  if (backing && backing !== pathname) setBacking(null);
+  const goBack = (tap = true) => {
+    if (tap) haptic("tap");
+    if (window.history.length > 1) {
+      setBacking(pathname);
+      router.back();
+    } else router.push(nav.parentOf(pathname), { transitionTypes: BACK_TRANSITION });
   };
+  // Botón o gesto Atrás de Android (M9 del code review final): MainActivity pregunta a window.ritmyaBack. Cierra la hoja
+  // abierta, vuelve de una pantalla interior, va de otra pestaña a la de inicio y solo en inicio deja salir de la app.
+  // Sin este panel (acceso, onboarding…), la app vuelve con el historial de la vista web. En la web no se usa.
+  const goBackRef = useRef(goBack);
+  useEffect(() => {
+    goBackRef.current = goBack;
+  });
+  useEffect(() => {
+    const w = window as Window & { ritmyaBack?: () => string };
+    const handler = () => {
+      const dialogOpen = document.querySelector('[role="dialog"][aria-modal="true"]') !== null;
+      const action = backAction(window.location.pathname, nav.roots, nav.home, dialogOpen);
+      if (action === "exit") return "exit";
+      // Fuera de la llamada de Android (que espera la respuesta), como un toque más.
+      setTimeout(() => {
+        if (action === "close") document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+        else if (action === "home") router.push(nav.home, { transitionTypes: TAB_TRANSITION });
+        else goBackRef.current(false);
+      }, 0);
+      return "handled";
+    };
+    w.ritmyaBack = handler;
+    return () => {
+      if (w.ritmyaBack === handler) delete w.ritmyaBack;
+    };
+  }, [nav, router]);
+  // Pestañas: datos completos precargados (prefetch) y vibración corta al tocar.
+  const onTab = () => haptic("tap");
 
   const sideTab = (t: Tab, dot: boolean) => {
     const active = t.match(pathname);
     return (
       <li className="flex-1">
-        <Link href={t.href} aria-current={active ? "page" : undefined} className={`flex h-full flex-col items-center justify-center gap-1 text-[12px] font-semibold ${active ? "text-brand-ink" : "text-muted"}`}>
+        <Link href={t.href} prefetch transitionTypes={TAB_TRANSITION} onClick={onTab} aria-current={active ? "page" : undefined} className={`flex h-full flex-col items-center justify-center gap-1 text-[12px] font-semibold ${active ? "text-brand-ink" : "text-muted"}`}>
           <span className="relative">
             <Icon name={t.icon} size={24} strokeWidth={active ? 2.1 : 1.8} />
             {dot && <span className="vz-tabbar-dot" aria-hidden="true" />}
@@ -139,7 +196,7 @@ export function AppShell({
           {isRoot ? (
             <span className="vz-app-logo"><Logo href={nav.home} image={logo} /></span>
           ) : (
-            <button type="button" onClick={goBack} className="vz-app-round" aria-label="Volver">
+            <button type="button" onClick={() => goBack()} className="vz-app-round" aria-label="Volver">
               <Icon name="back" size={20} />
             </button>
           )}
@@ -177,13 +234,17 @@ export function AppShell({
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-lg px-5 pb-6 pt-2 [--vz-px:1.25rem]">{children}</main>
+      <ViewTransition update={{ "vz-tab": "vz-page-fade", "vz-back": "vz-page-back", "vz-forward": "vz-page-forward", default: backing ? "vz-page-back" : "none" }} default="none">
+        <main className="mx-auto w-full max-w-lg px-5 pb-6 pt-2 [--vz-px:1.25rem]">{children}</main>
+      </ViewTransition>
 
-      <nav aria-label="Navegación principal" className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)]">
+      {/* data-no-slide: las pestañas llevan su fundido; sin él, «Crear» del artista (fuera de roots) entraba deslizando
+          y vibraba dos veces (auditoría post-Joan). */}
+      <nav data-no-slide aria-label="Navegación principal" className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)]">
         <ul className="mx-auto flex h-[4.75rem] max-w-lg items-stretch">
           {sideTab(nav.left, pendingDot)}
           <li className="flex-1">
-            <Link href={nav.center.href} aria-current={centerActive ? "page" : undefined} className={`flex h-full flex-col items-center justify-start gap-1 text-[12px] font-semibold ${centerActive ? "text-brand-ink" : "text-muted"}`}>
+            <Link href={nav.center.href} prefetch transitionTypes={TAB_TRANSITION} onClick={onTab} aria-current={centerActive ? "page" : undefined} className={`flex h-full flex-col items-center justify-start gap-1 text-[12px] font-semibold ${centerActive ? "text-brand-ink" : "text-muted"}`}>
               <span className="vz-tabbar-center">
                 <Icon name={nav.center.icon} size={role === "artista" ? 30 : 26} strokeWidth={2.2} />
               </span>

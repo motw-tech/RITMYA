@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { supabasePublicEnv } from "@/lib/env";
+import { supabasePublicEnv } from "@/lib/env-public";
 import { extensionError, privateFolder, quotaErrorText, quotaFull, storagePath, uploadErrorText } from "@/lib/upload-rules";
 
 export { storagePath, uploadErrorText } from "@/lib/upload-rules";

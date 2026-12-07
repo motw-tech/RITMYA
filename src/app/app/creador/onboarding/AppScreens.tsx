@@ -1,9 +1,10 @@
 "use client";
 import Link from "next/link";
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { Icon } from "@/components/app/icons";
-import { appBuild, supportsPush } from "@/lib/app-client";
+import { pushEnabled } from "@/lib/app-client";
 import { askPushPermission } from "@/components/app/PushRegistration";
+import { nativePushReady } from "@/lib/native";
 
 const STEPS = [
   "Ves las campañas de los artistas.",
@@ -44,9 +45,22 @@ const noSubscribe = () => () => {};
  * permiso del sistema en la app), el perfil en revisión, los datos para cobrar cuando quiera cobrar y «Ver campañas».
  */
 export function OnboardingDone() {
-  const build = useSyncExternalStore(noSubscribe, () => appBuild(navigator.userAgent), () => null);
   const [push, setPush] = useState<"idle" | "asking" | "granted" | "denied">("idle");
-  const canPush = supportsPush(build);
+  const inPushApp = useSyncExternalStore(noSubscribe, () => pushEnabled(navigator.userAgent), () => false);
+  // Una build de Android sin Firebase no puede tener push: sin la tarjeta, en vez de mandar a los ajustes del móvil, que
+  // no servirían de nada (L-A4 del code review final). En iOS, nativePushReady() es siempre true.
+  const [pushReady, setPushReady] = useState(false);
+  useEffect(() => {
+    if (!inPushApp) return;
+    let live = true;
+    void nativePushReady().then((ready) => {
+      if (live) setPushReady(ready);
+    });
+    return () => {
+      live = false;
+    };
+  }, [inPushApp]);
+  const canPush = inPushApp && pushReady;
   return (
     <div>
       <p className="font-mono text-xs font-semibold uppercase tracking-[0.18em] text-brand">Listo</p>
@@ -58,7 +72,7 @@ export function OnboardingDone() {
           {push === "granted" ? (
             <p className="mt-3 text-sm font-semibold text-[#7ee2a8]">Notificaciones activadas</p>
           ) : push === "denied" ? (
-            <p className="mt-3 text-sm text-white/75">Puedes activarlas cuando quieras en los ajustes de tu iPhone.</p>
+            <p className="mt-3 text-sm text-white/75">Puedes activarlas cuando quieras en los ajustes de tu móvil.</p>
           ) : (
             <button type="button" className="vz-auth-primary mt-4 min-h-[52px] text-base" disabled={push === "asking"} onClick={async () => { setPush("asking"); setPush((await askPushPermission()) ? "granted" : "denied"); }}>
               {push === "asking" ? "Un momento…" : "Activar notificaciones"}

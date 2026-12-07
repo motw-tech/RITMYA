@@ -74,7 +74,7 @@ export function BudgetBar({ total, spent, prizes = 0, label = "disponibles", lig
         {!over && prizeWidth > 0 && <div className={`ml-auto h-full ${light ? "bg-muted/40" : "bg-foreground/10"}`} style={{ width: `${prizeWidth}%` }} />}
       </div>
       <p className={`mt-1 text-[11px] ${over ? "text-danger" : light ? "text-muted" : "text-dim"}`}>
-        {over ? `${usedLabel} por encima de la bolsa: +${eur(over)}` : reserved > 0 ? `${usedLabel} ${pct} % de lo que paga vídeos · ${eur(reserved)} para premios (top 3)` : `${usedLabel} ${pct} %`}
+        {over ? `${usedLabel} por encima del presupuesto: +${eur(over)}` : reserved > 0 ? `${usedLabel} ${pct} % de lo que paga vídeos · ${eur(reserved)} para premios (top 3)` : `${usedLabel} ${pct} %`}
       </p>
     </div>
   );

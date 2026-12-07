@@ -1,7 +1,7 @@
 import type { CapacitorConfig } from "@capacitor/cli";
 
 /**
- * App de iOS (Capacitor): un contenedor nativo que abre la web de producción. El panel necesita el servidor (sesión,
+ * App de iOS y Android (Capacitor): un contenedor nativo que abre la web de producción. El panel necesita el servidor (sesión,
  * acciones de servidor), así que no se empaqueta como archivos estáticos: cada despliegue en Vercel actualiza la app
  * sin pasar por la App Store. `capacitor/www` solo se ve si no se puede cargar la web (sin conexión).
  *
@@ -12,6 +12,9 @@ import type { CapacitorConfig } from "@capacitor/cli";
  * y vuelven por ritmya://auth/callback (esquema registrado en Info.plist).
  * Desde la build 4, notificaciones push (APNs): la web pide permiso y guarda el token (src/lib/push/*). Con la app
  * abierta, la notificación también se enseña (presentationOptions).
+ * Desde la build 5 (fase 9, 06/12/2026): StatusBar, SplashScreen y Haptics (src/lib/native.ts, NativeChrome) y la app
+ * de Android, con push por FCM (google-services.json, fuera de git: docs/app-movil.md → Android). La pantalla de
+ * arranque se quita sola al pintar la web (NativeChrome); launchShowDuration es solo el tope si la web no llega a cargar.
  */
 const config: CapacitorConfig = {
   appId: "com.majotek.ritmya",
@@ -24,14 +27,42 @@ const config: CapacitorConfig = {
     errorPath: "index.html",
   },
   ios: {
-    appendUserAgent: "RitmyaApp/4",
+    appendUserAgent: "RitmyaApp/5",
     contentInset: "automatic",
     backgroundColor: "#0c0c0e",
     limitsNavigationsToAppBoundDomains: false,
   },
+  android: {
+    // Mismo número de build que iOS: la web decide qué ofrecer por él (src/lib/app-client.ts). Sin google-services.json
+    // la build no tiene push (RitmyaNativePlugin.pushAvailable): registrar cerraría la app.
+    appendUserAgent: "RitmyaApp/5",
+    backgroundColor: "#0c0c0e",
+    // Solo https: nada de contenido mixto.
+    allowMixedContent: false,
+  },
   plugins: {
     PushNotifications: {
       presentationOptions: ["badge", "sound", "banner", "list"],
+    },
+    SplashScreen: {
+      launchAutoHide: true,
+      launchShowDuration: 4000,
+      launchFadeOutDuration: 200,
+      backgroundColor: "#0c0c0e",
+      showSpinner: false,
+      androidScaleType: "CENTER_CROP",
+      splashFullScreen: false,
+      splashImmersive: false,
+    },
+    // Android 15+ (borde a borde): iconos claros sobre el negro del arranque hasta que NativeChrome pinta cada pantalla
+    // (RitmyaNativePlugin.setBars). Sin esto, SystemBars los ponía según el modo claro/oscuro del sistema.
+    SystemBars: {
+      style: "DARK",
+    },
+    StatusBar: {
+      // Texto claro sobre el negro del arranque; NativeChrome lo cambia a oscuro en las pantallas de fondo Papel.
+      style: "DARK",
+      backgroundColor: "#0c0c0e",
     },
   },
 };

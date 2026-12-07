@@ -138,7 +138,7 @@ export async function measureTikTokProfile(handle: string, params: PricingParams
   const live = videos.live;
   const profile = parseChartexProfile(metadata, videos.json, handle);
   if (profile.videos.length === 0) throw new ScrapeError(profile.privateAccount ? "La cuenta es privada" : "No se han encontrado vídeos públicos en ese perfil", "no_data");
-  return { followers: live ?? profile.followers, bio: profile.bio, raw: profile.raw, avatarUrl: profile.avatarUrl, ...summarizeVideos(profile.videos, params) };
+  return { followers: live ?? profile.followers, bio: profile.bio, raw: profile.raw, avatarUrl: profile.avatarUrl, userId: profile.userId, ...summarizeVideos(profile.videos, params) };
 }
 
 /** Bio pública de una cuenta de TikTok (null si no se puede leer). */

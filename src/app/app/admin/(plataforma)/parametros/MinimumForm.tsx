@@ -7,7 +7,7 @@ import { saveCreatorMinimum } from "./minimum-actions";
 
 const FIELDS: { k: keyof CreatorMinimum; label: string; help: string }[] = [
   { k: "min_followers", label: "Seguidores mínimos en TikTok", help: "Los que lee la medición automática de su cuenta." },
-  { k: "min_avg_views", label: "Mediana de views mínima (últimos 30 días)", help: "La misma mediana de views por vídeo con la que se calcula el precio sugerido." },
+  { k: "min_avg_views", label: "Media de views mínima (últimos 30 días)", help: "La misma media de views por vídeo con la que se calcula el precio sugerido." },
 ];
 
 /** Mínimo para entrar como creador (solo TikTok por ahora). Vaciar un campo no envía 0 (#167). */

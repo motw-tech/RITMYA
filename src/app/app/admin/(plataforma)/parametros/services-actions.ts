@@ -28,7 +28,7 @@ export async function saveServicePrices(input: unknown, version: string | null):
   if (!p.success) return invalid(p.error);
   const r = await saveConfig("services", p.data, s.userId, {
     expectedUpdatedAt: version,
-    description: "Servicios de Ritmya con cuota fija: elegir creadores (€ por cada 1.000 € de bolsa, con mínimo), crear el trend y gestionar las aprobaciones",
+    description: "Servicios de Ritmya con cuota fija: elegir creadores (€ por cada 1.000 € de presupuesto, con mínimo), crear el trend y gestionar las aprobaciones",
     revalidate: [["/app/artista", "layout"], ["/app/admin/parametros", "page"]],
   });
   return r.ok ? { ok: true, version: r.updatedAt, info: "Las campañas ya enviadas conservan la cuota con la que se enviaron." } : { error: r.error };

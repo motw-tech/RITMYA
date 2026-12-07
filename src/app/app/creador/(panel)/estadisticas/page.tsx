@@ -59,7 +59,7 @@ export default async function CreatorStats() {
         <div className="contents md:block md:space-y-5">
           <section className="vz-app-card order-1 p-4 md:order-none md:p-6" aria-labelledby="subir-titulo">
             <h2 id="subir-titulo" className="text-lg font-extrabold tracking-tight">Sube tus estadísticas</h2>
-            <p className="mt-1 text-sm text-muted">Si tu audiencia es de {audienceLabel ?? "tu país"}, tu precio sube y te llegan más campañas.</p>
+            <p className="mt-1 text-sm text-muted">Los artistas ven de dónde es tu audiencia, su edad y su sexo, y así te eligen para las campañas que encajan contigo.</p>
             <ol className="mt-4 grid gap-3 md:grid-cols-3">
               {["Perfil → Herramientas del creador → Análisis", "Periodo: últimos 30 días", "Graba Visión general y Espectadores"].map((t, i) => (
                 <li key={t} className="flex items-start gap-2.5 text-sm font-bold">
@@ -105,7 +105,7 @@ export default async function CreatorStats() {
             </div>
             {audience ? (
               <div className="mt-3 space-y-4 text-sm">
-                {stale && <Notice tone="warn" title="Estos datos tienen más de 60 días">Sube una grabación nueva para que tu precio refleje tu audiencia actual.</Notice>}
+                {stale && <Notice tone="warn" title="Estos datos tienen más de 60 días">Sube una grabación nueva para que los artistas vean tu audiencia actual.</Notice>}
                 {audience.views_30d != null && <p className="text-foreground/80">Views en 30 días: <strong className="text-foreground">{formatNumber(audience.views_30d)}</strong></p>}
                 {(audience.female_pct != null || audience.male_pct != null) && (
                   <div>
@@ -147,7 +147,7 @@ export default async function CreatorStats() {
         </div>
 
         <div className="order-5 md:col-span-2">
-          <Notice tone="info" title="¿Por qué lo pedimos?">Los artistas pagan por audiencia real. Si vemos que la mayoría de tus views son de {audienceLabel ?? "tu país"}, con la edad y el sexo que buscan, tu precio sube y recibes más campañas.</Notice>
+          <Notice tone="info" title="¿Por qué lo pedimos?">Los artistas buscan audiencia real. Con tus estadísticas saben de dónde son tus views (la mayoría, de {audienceLabel ?? "tu país"}), con qué edad y sexo, y te eligen para las campañas que encajan contigo. Tu precio no cambia: sale de tus views.</Notice>
         </div>
       </div>
     </>

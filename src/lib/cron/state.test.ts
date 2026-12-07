@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
-import { cronProblem, cronState, itemErrors } from "@/lib/cron/state";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("server-only", () => ({}));
+import { CRON_TASKS, cronMaxGapH, cronProblem, cronState, itemErrors } from "@/lib/cron/state";
 import { cronRunsCheck, cronSecretCheck, paymentCheck, sepaCheck } from "@/lib/health-checks";
 
 const NOW = new Date("2026-11-04T12:00:00Z").getTime();
@@ -24,6 +26,14 @@ describe("estado de las tareas programadas (#313)", () => {
   });
   it("más de 26 h sin ejecutarse → sin ejecutar", () => {
     expect(cronState({ started_at: h(30), finished_at: h(29.9), ok: true, error: null, summary: {} }, NOW).state).toBe("late");
+  });
+  it("«plazos» es horaria: a las 3 h sin ejecutarse ya está parada (L-P6)", () => {
+    const run = { started_at: h(4), finished_at: h(3.9), ok: true, error: null, summary: {} };
+    expect(cronMaxGapH("plazos")).toBe(3);
+    expect(cronMaxGapH("views")).toBe(26);
+    expect(cronState(run, NOW, cronMaxGapH("plazos")).state).toBe("late");
+    expect(cronState(run, NOW, cronMaxGapH("views")).state).toBe("ok");
+    expect(CRON_TASKS.find((t) => t.job === "plazos")?.label).toBe("Plazos y aprobación automática");
   });
   it("lo que está en marcha o bien no es un problema", () => {
     expect(cronProblem("ok")).toBe(false);

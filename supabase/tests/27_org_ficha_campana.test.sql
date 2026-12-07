@@ -22,7 +22,7 @@ insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, ra
   ('e7222222-2222-2222-2222-222222222222', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'ofc-dos@test.local', '{"provider":"email"}', '{"full_name":"Creador Propuesta"}', now(), now()),
   ('e7333333-3333-3333-3333-333333333333', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'ofc-org@test.local', '{"provider":"email","role":"artist"}', '{"full_name":"Sello Ficha"}', now(), now());
 update public.profiles set role = 'artist' where id = 'e7333333-3333-3333-3333-333333333333';
-update public.creators set review_status = 'approved' where user_id in ('e7111111-1111-1111-1111-111111111111', 'e7222222-2222-2222-2222-222222222222');
+update public.creators set birth_date = coalesce(birth_date, '1990-01-01'), review_status = 'approved' where user_id in ('e7111111-1111-1111-1111-111111111111', 'e7222222-2222-2222-2222-222222222222');
 insert into public.organizations (id, name, service_pct) values ('e7000000-0000-4000-a000-0000000000aa', 'Sello Ficha', 0);
 insert into public.organization_members (org_id, user_id, email, role, status) values
   ('e7000000-0000-4000-a000-0000000000aa', 'e7333333-3333-3333-3333-333333333333', 'ofc-org@test.local', 'owner', 'active');

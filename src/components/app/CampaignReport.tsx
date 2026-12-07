@@ -8,9 +8,9 @@ import { CAMPAIGN_STATUS } from "@/lib/org-types";
 import { toOrgGross, toOrgPrice } from "@/lib/economics";
 import { cpmCents } from "@/lib/campaign-metrics";
 import { videoCost } from "@/lib/campaign-metrics";
-import { campaignReportKpis, reportVideoRows, viewsByPlatform, viewsByPublicationDay } from "@/lib/campaign-report";
+import { campaignReportKpis, reportInvestmentShownByVideo, reportVideoRows, viewsByPlatform, viewsByPublicationDay } from "@/lib/campaign-report";
 import { platformLabel } from "@/lib/platforms";
-import { PRIZE_WAIT_TEXT } from "@/lib/prizes";
+import { prizeWaitText } from "@/lib/prizes";
 import { formatMoney, formatNumber } from "@/lib/pricing";
 import { formatDateEs, formatDateTimeEs } from "@/lib/dates";
 import type { Campaign, CampaignVideo } from "@/lib/database.types";
@@ -71,23 +71,27 @@ const shortUrl = (u: string) => {
 export function CampaignReport({ campaign: c, orgName, servicePct, videos, names, prizes, audience, logo, homeHref, backHref, spotifyUrl, measureDays = 30, sound = null }: CampaignReportProps) {
   const admin = audience === "admin";
   const pct = Number(servicePct) || 0;
-  // Como en el resto del panel (docs/precios-y-comisiones.md): la bolsa, con su % dentro (toOrgGross); los precios de
-  // los vídeos, el del creador + el % (toOrgPrice); los premios, euros reales del total, tal cual.
+  // Una sola regla para el artista (docs/precios-y-comisiones.md): todo con su % dentro, neto ÷ (1 − %): el presupuesto,
+  // los precios de los vídeos y también los premios (62,50 € de bolsa al 20 % = 50 € para los creadores), como en Saldo
+  // y facturas. Auditoría de Joan, 05/12/2026.
   const gross = (cents: number) => toOrgGross(cents, pct);
   const price = (cents: number) => toOrgPrice(cents, pct);
-  /** Precio para la organización; en la versión admin, también el neto debajo. `real`: premios, sin conversión. */
-  const money = (cents: number | null | undefined, big = false, real = false) =>
+  /** Precio para la organización; debajo, el neto (admin) o lo que se lleva el creador (`creator`: premios). */
+  const money = (cents: number | null | undefined, big = false, creator = false) =>
     cents == null ? (
       <>—</>
     ) : (
       <>
-        {formatMoney(real ? cents : price(cents))}
+        {formatMoney(price(cents))}
+        {creator && !admin && <span className={`block font-sans font-normal text-muted ${big ? "text-xs" : "text-[10px]"}`}>{formatMoney(cents)} para el creador</span>}
         {admin && <span className={`block font-sans font-normal text-muted ${big ? "text-xs" : "text-[10px]"}`}>neto {formatMoney(cents)}</span>}
       </>
     );
 
   const kpis = campaignReportKpis(videos, { prizesAwardedCents: c.prizes_settled_at ? c.prizes_awarded_cents : 0 });
-  const shownInvestment = price(kpis.videosCents) + kpis.prizesCents;
+  // Suma del bruto de cada vídeo (lo que el artista ve en cada fila), no el bruto del total (A14d).
+  const investment = reportInvestmentShownByVideo(videos, kpis.prizesCents, pct);
+  const shownInvestment = investment.total;
   const shownCpm = cpmCents(shownInvestment, kpis.views);
   const days = viewsByPublicationDay(videos);
   const platforms = viewsByPlatform(videos);
@@ -102,12 +106,10 @@ export function CampaignReport({ campaign: c, orgName, servicePct, videos, names
     { label: "Vídeos publicados", value: formatNumber(kpis.published), hint: `${kpis.approved} aprobado${kpis.approved === 1 ? "" : "s"}` },
     { label: "Creadores", value: formatNumber(kpis.creators), hint: "con vídeo aprobado" },
     { label: "Views totales", value: formatNumber(kpis.views), hint: "actuales, vídeos medidos" },
-    ...(kpis.views7d != null ? [{ label: "Views a 7 días", value: formatNumber(kpis.views7d), hint: "de cada publicación" }] : []),
-    ...(kpis.views30d != null ? [{ label: "Views a 30 días", value: formatNumber(kpis.views30d), hint: "de cada publicación" }] : []),
     ...(kpis.likes != null ? [{ label: "Likes", value: formatNumber(kpis.likes) }] : []),
     ...(kpis.comments != null ? [{ label: "Comentarios", value: formatNumber(kpis.comments) }] : []),
     ...(kpis.shares != null ? [{ label: "Compartidos", value: formatNumber(kpis.shares) }] : []),
-    { label: "Inversión", value: <>{formatMoney(shownInvestment)}{admin && <span className="block font-sans text-xs font-normal text-muted">neto {formatMoney(kpis.investmentCents)}</span>}</>, hint: kpis.prizesCents ? `vídeos ${formatMoney(price(kpis.videosCents))} + premios ${formatMoney(kpis.prizesCents)}` : "pagado por los vídeos" },
+    { label: "Inversión", value: <>{formatMoney(shownInvestment)}{admin && <span className="block font-sans text-xs font-normal text-muted">neto {formatMoney(kpis.investmentCents)}</span>}</>, hint: kpis.prizesCents ? `vídeos ${formatMoney(investment.videos)} + premios ${formatMoney(investment.prizes)}` : "pagado por los vídeos" },
     // El CPM solo en el informe del admin: el artista no lo ve (reglas del 14/11/2026).
     ...(admin ? [{ label: "CPM real", value: shownCpm == null ? "—" : formatMoney(shownCpm), hint: "inversión / views × 1.000" }] : []),
   ];
@@ -173,7 +175,7 @@ export function CampaignReport({ campaign: c, orgName, servicePct, videos, names
             {admin
               ? `Importes como los ve la organización (servicio del ${pct} %) y, debajo, en neto.`
               : ""}{" "}
-            Bolsa de la campaña: {c.budget_cents != null ? formatMoney(gross(c.budget_cents)) : "sin tope"}
+            Presupuesto de la campaña: {c.budget_cents != null ? formatMoney(gross(c.budget_cents)) : "sin tope"}
             {admin && c.budget_cents != null ? ` (neto ${formatMoney(c.budget_cents)})` : ""}. Las views se miden cada día durante {measureDays} días desde cada publicación.
           </p>
         </section>
@@ -241,18 +243,17 @@ export function CampaignReport({ campaign: c, orgName, servicePct, videos, names
                   <li key={p.rank} className="rounded-xl border border-border px-4 py-3">
                     <p className="font-display text-2xl font-extrabold text-brand-ink">{p.rank}.º</p>
                     <p className="font-semibold">{p.name}</p>
-                    <p className="text-xs text-muted">{formatNumber(p.views)} views a 7 días</p>
+                    <p className="text-xs text-muted">{formatNumber(p.views)} views al cierre</p>
                     <p className="mt-1 text-sm font-semibold">{money(p.cents, false, true)}</p>
                   </li>
                 ))}
               </ol>
             ) : (
-              <p className="mt-2 text-sm text-muted">{(prizes.wait && PRIZE_WAIT_TEXT[prizes.wait]) ?? "Aún no hay vídeos en el ranking."}</p>
+              <p className="mt-2 text-sm text-muted">{prizeWaitText(prizes.wait, prizes.settleDays) ?? "Aún no hay vídeos en el ranking."}</p>
             )}
             {prizes !== "error" && prizes.poolCents != null && (
               <p className="mt-2 text-[11px] text-muted">
-                Bolsa de premios: {formatMoney(prizes.poolCents)}
-                {admin ? ` (neto ${formatMoney(prizes.poolCents)})` : ""}
+                Bolsa de premios: {formatMoney(gross(prizes.poolCents))} ({formatMoney(prizes.poolCents)} en premios para los creadores)
                 {prizes.settledAt ? ` · repartida el ${formatDateEs(prizes.settledAt)}` : " · se reparte al cerrar la campaña"}.
               </p>
             )}

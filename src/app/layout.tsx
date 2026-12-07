@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Script from "next/script";
 import "./globals.css";
 import { interTight, jakarta, jetbrainsMono, outfit } from "./fonts";
+import NativeChrome from "@/components/app/NativeChrome";
 import { getTheme, themeCss } from "@/lib/config";
 import { siteUrl } from "@/lib/env";
 import { defaultTitle, SITE_DESCRIPTION } from "@/lib/seo";
@@ -35,6 +36,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       </head>
       <body className="min-h-full flex flex-col">
         {children}
+        {/* Solo en la app (Capacitor): pantalla de arranque y barra de estado. En la web no hace nada. */}
+        <NativeChrome />
         {/*
           Vercel Web Analytics (activado en el proyecto de Vercel): visitas agregadas y anónimas, sin cookies. Es el
           script oficial servido por Vercel en el mismo dominio (cumple la CSP); sigue solo los cambios de página.

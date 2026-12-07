@@ -10,11 +10,12 @@ import { audit } from "@/lib/audit";
 import { permissionError } from "@/lib/admin-permissions";
 import { COUNTRIES, LANGS, NICHES } from "@/lib/niches";
 import { priceEurSchema } from "@/lib/creator/validation";
+import { ageCheck, ageFromBirthDate, birthDateError } from "@/lib/creator/demographics";
 import { AUDIENCE_COUNTRIES } from "@/lib/pricing";
 import { invalid, optionalInt, optionalNumber, z } from "@/lib/validation";
 import type { ActionState } from "@/lib/action-state";
 
-const LABELS = { full_name: "Nombre", email: "Email", country: "País", content_language: "Idioma", audience_country: "Audiencia principal", platform: "Plataforma", handle: "Usuario", followers: "Seguidores", median_views: "Views habituales", price_eur: "Precio por vídeo", internal_note: "Nota interna" };
+const LABELS = { full_name: "Nombre", email: "Email", birth_date: "Fecha de nacimiento", country: "País", content_language: "Idioma", audience_country: "Audiencia principal", platform: "Plataforma", handle: "Usuario", followers: "Seguidores", median_views: "Views habituales", price_eur: "Precio por vídeo", internal_note: "Nota interna" };
 
 /** Mismos campos y valores que la ficha (#168): selectores de país, idioma y audiencia; cifras con coma decimal. */
 const schema = z.object({
@@ -23,6 +24,11 @@ const schema = z.object({
   country: z.string().refine((c) => COUNTRIES.some(([k]) => k === c), "Elige un país de la lista."),
   content_language: z.string().refine((c) => LANGS.some(([k]) => k === c), "Elige un idioma de la lista."),
   audience_country: z.string().refine((c) => AUDIENCE_COUNTRIES.some(([k]) => k === c), "Elige una audiencia de la lista."),
+  // 18 años o más (C3 de la auditoría de Joan). Opcional si queda pendiente; obligatoria para crearlo aprobado.
+  birth_date: z.string().trim().optional().superRefine((v, ctx) => {
+    const e = v ? birthDateError(v) : null;
+    if (e) ctx.addIssue({ code: "custom", message: ageFromBirthDate(v) != null && ageCheck(v) === "minor" ? "Tiene que tener 18 años o más." : "Revisa la fecha de nacimiento." });
+  }),
   platform: z.enum(["tiktok", "instagram", "youtube"]),
   handle: z.string().trim().min(2, "Escribe el usuario o el enlace.").max(120),
   followers: optionalInt(0, 500_000_000),
@@ -39,6 +45,7 @@ const schema = z.object({
   internal_note: z.string().trim().max(2000).optional(),
   // Macroinfluencer (16/11/2026): precio fijo por vídeo (lo que cobra) y comisión especial opcional.
   macro: z.string().optional(),
+  content_creator: z.string().optional(),
   macro_price_eur: optionalNumber(z.number().min(1, "Mínimo 1 €.").max(100_000, "Ese precio es demasiado alto.")),
   macro_fee_pct: optionalNumber(z.number().min(0, "Entre 0 y 50 %.").max(50, "Entre 0 y 50 %.")),
 });
@@ -52,6 +59,9 @@ export async function createCreator(_prev: ActionState, formData: FormData): Pro
   if (!parsed.success) return invalid(parsed.error, LABELS);
   if (parsed.data.macro === "on" && parsed.data.macro_price_eur == null) {
     return { error: "Indica el precio fijo por vídeo del macroinfluencer.", fieldErrors: { macro_price_eur: "Obligatorio para un macroinfluencer." } };
+  }
+  if (parsed.data.status === "approved" && !parsed.data.birth_date) {
+    return { error: "Para crearlo aprobado hace falta su fecha de nacimiento (18 años o más).", fieldErrors: { birth_date: "Obligatoria para crearlo aprobado." } };
   }
   const d = parsed.data;
   const known = new Set<string>(NICHES.map(([k]) => k));
@@ -101,8 +111,10 @@ export async function createCreator(_prev: ActionState, formData: FormData): Pro
       content_language: d.content_language,
       audience_country: d.audience_country,
       accepts_ugc: d.accepts_ugc === "on",
+      content_creator: d.content_creator === "on",
       price_cents: d.price_eur != null ? Math.round(d.price_eur * 100) : null,
       review_status: d.status,
+      ...(d.birth_date ? { birth_date: d.birth_date } : {}),
       onboarding_step: 5,
       ...(d.macro === "on" ? { macro: true, macro_price_cents: Math.round(d.macro_price_eur! * 100), macro_fee_pct: d.macro_fee_pct ?? null } : {}),
     })

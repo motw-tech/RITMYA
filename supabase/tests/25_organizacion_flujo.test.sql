@@ -21,7 +21,7 @@ insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, ra
   ('e5111111-1111-1111-1111-111111111111', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'of-creador@test.local', '{"provider":"email"}', '{"full_name":"Creadora Flujo"}', now(), now()),
   ('e5333333-3333-3333-3333-333333333333', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'of-org@test.local', '{"provider":"email","role":"artist"}', '{"full_name":"Sello Flujo"}', now(), now());
 update public.profiles set role = 'artist' where id = 'e5333333-3333-3333-3333-333333333333';
-update public.creators set review_status = 'approved' where user_id = 'e5111111-1111-1111-1111-111111111111';
+update public.creators set birth_date = coalesce(birth_date, '1990-01-01'), review_status = 'approved' where user_id = 'e5111111-1111-1111-1111-111111111111';
 insert into public.organizations (id, name, service_pct) values ('e5000000-0000-4000-a000-0000000000aa', 'Sello Flujo', 0);
 insert into public.organization_members (org_id, user_id, email, role, status) values
   ('e5000000-0000-4000-a000-0000000000aa', 'e5333333-3333-3333-3333-333333333333', 'of-org@test.local', 'owner', 'active');

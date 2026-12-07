@@ -3,13 +3,14 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getPricingParams } from "@/lib/config";
 import { adminRecipients, contactNotificationMail, creatorSubmittedMail, sendEmail } from "@/lib/email";
 import { creatorPricing } from "@/lib/pricing";
-import { logActivity } from "@/lib/db";
+import { logActivity, reportError } from "@/lib/db";
 import type { ReviewStatus } from "@/lib/database.types";
 import { audienceSchema, favoriteArtistsSchema, firstIssue, languageSchema, nichesSchema, priceEurSchema } from "@/lib/creator/validation";
 import { isRejectedFinal, notifyLater, REJECTED_TEXT, toUserError } from "@/lib/creator/server";
 import { fail, ok, type ActionResult } from "@/lib/creator/result";
 import { minimumStatusFor } from "@/lib/creator-minimum";
-import { minimumSubmitError } from "@/lib/creator/minimum";
+import { canSubmitProfile, minimumSubmitError } from "@/lib/creator/minimum";
+import { eurToCents, formatEurInput } from "@/lib/money-input";
 
 /**
  * Perfil y precio del creador en una sola escritura (#115): se valida todo (listas cerradas y precio dentro de los
@@ -22,44 +23,48 @@ import { minimumSubmitError } from "@/lib/creator/minimum";
  */
 export async function saveProfileAndPrice(
   s: { userId: string; email: string; profile: { full_name: string | null } },
-  input: { niches?: string[]; favorite_artists?: string[]; content_language?: string; audience_country: string; price_eur: number },
+  input: { niches?: string[]; favorite_artists?: string[]; content_language?: string; audience_country?: string; price_eur: number },
   opts: { onboarding?: boolean; resubmit?: boolean } = {},
 ): Promise<ActionResult<{ submitted: boolean }>> {
   const parsed = {
     niches: input.niches !== undefined ? nichesSchema.safeParse(input.niches) : null,
     favorite_artists: input.favorite_artists !== undefined ? favoriteArtistsSchema.safeParse(input.favorite_artists) : null,
     content_language: input.content_language !== undefined ? languageSchema.safeParse(input.content_language) : null,
-    audience_country: audienceSchema.safeParse(input.audience_country),
+    // Opcional (AD6: ya no se pregunta en el alta); sin ella se deja la que tuviera.
+    audience_country: input.audience_country !== undefined ? audienceSchema.safeParse(input.audience_country) : null,
     price: priceEurSchema.safeParse(input.price_eur),
   };
   for (const [field, r] of Object.entries(parsed)) {
     if (r && !r.success) return fail(firstIssue(r.error).error, field === "price" ? "price" : field);
   }
-  const audience = parsed.audience_country.success ? parsed.audience_country.data : "ES";
+  const givenAudience = parsed.audience_country?.success ? parsed.audience_country.data : null;
   const price = parsed.price.success ? parsed.price.data : 0;
 
   const admin = createAdminClient();
   const [params, { data: creator, error: e1 }, { data: accounts }] = await Promise.all([
     getPricingParams(),
-    admin.from("creators").select("review_status, rejected_final, display_name, suggested_override_cents").eq("user_id", s.userId).maybeSingle(),
+    admin.from("creators").select("review_status, rejected_final, display_name, suggested_override_cents, audience_country").eq("user_id", s.userId).maybeSingle(),
     admin.from("creator_accounts").select("platform, median_views_30d, verified, link_status").eq("creator_id", s.userId).neq("link_status", "unlinked"),
   ]);
   if (e1 || !creator) return fail(toUserError(e1, "saveProfileAndPrice: leer"));
   if (creator.review_status === "suspended") return fail("Tu perfil está suspendido. Escríbenos desde Ayuda.");
   if (isRejectedFinal(creator)) return fail(REJECTED_TEXT);
+  const audience = givenAudience ?? creator.audience_country ?? "ES";
 
   const pricing = creatorPricing(accounts ?? [], audience, params, creator.suggested_override_cents);
   const { min, max } = pricing.bounds;
   if (price < min || price > max) {
     const basis = pricing.manual ? "según el precio sugerido que ha fijado Ritmya" : pricing.confirmed ? "según las views de tu cuenta vinculada" : pricing.estimated ? "según las views que hemos medido" : "mientras no tengamos tus views medidas";
     // Al creador solo se le dice el mínimo, nunca el tope (16/11/2026).
-    return fail(price < min ? `Tu precio no puede bajar de tu mínimo asegurado: ${min} € (${basis}).` : `Ese precio es más alto de lo que te podemos poner ${basis}: prueba con uno más bajo.`, "price");
+    return fail(price < min ? `Tu precio no puede bajar de ${min} € (${basis}).` : `Ese precio es más alto de lo que te podemos poner ${basis}: prueba con uno más bajo.`, "price");
   }
 
   const from: ReviewStatus = creator.review_status;
   const next: ReviewStatus = from === "incomplete" && opts.onboarding ? "pending" : from === "rejected" && (opts.resubmit || opts.onboarding) ? "pending" : from;
-  // Mínimo para entrar (TikTok): sin llegar no se envía el perfil a revisión. Misma regla que la pantalla
-  // (creator_minimum_status en la base de datos). Sin cifras leídas es una espera, no un rechazo: no se envía todavía.
+  // Mínimo para entrar (TikTok, creator_minimum_status en la base de datos). Sin llegar se puede enviar igualmente y
+  // queda marcado para que lo revise el admin (AD5 de la auditoría de Joan). Sin cifras leídas es una espera, no un
+  // rechazo: no se envía todavía.
+  let belowMinimum = false;
   if (next === "pending" && from !== "pending") {
     let minimum;
     try {
@@ -67,14 +72,15 @@ export async function saveProfileAndPrice(
     } catch (e) {
       return fail(toUserError(e, "saveProfileAndPrice: mínimo"));
     }
-    if (minimum.status !== "ok") return fail(minimumSubmitError(minimum), "minimum");
+    if (!canSubmitProfile(minimum.status)) return fail(minimumSubmitError(minimum), "minimum");
+    belowMinimum = minimum.status === "below";
   }
   const patch = {
     ...(parsed.niches?.success ? { niches: parsed.niches.data } : {}),
     ...(parsed.favorite_artists?.success ? { favorite_artists: parsed.favorite_artists.data } : {}),
     ...(parsed.content_language?.success ? { content_language: parsed.content_language.data } : {}),
-    audience_country: audience,
-    price_cents: price * 100,
+    ...(givenAudience ? { audience_country: givenAudience } : {}),
+    price_cents: eurToCents(price),
     // El sugerido manual del admin no se pisa al guardar el perfil (#430); el calculado va aparte.
     suggested_price_cents: pricing.manual ?? pricing.confirmed?.cents ?? null,
     suggested_computed_cents: pricing.confirmed?.cents ?? null,
@@ -90,13 +96,18 @@ export async function saveProfileAndPrice(
 
   const submitted = next === "pending" && from !== "pending";
   if (submitted) {
+    // La marca interna (creator_private, solo admin): se pone o se quita en cada envío.
+    const { error: markError } = await admin.from("creator_private").upsert({ user_id: s.userId, below_minimum_at: belowMinimum ? new Date().toISOString() : null }, { onConflict: "user_id" });
+    if (markError) reportError("saveProfileAndPrice: marca sin mínimo", markError, { creator: s.userId });
+  }
+  if (submitted) {
     // Primera vez que envía el perfil (o lo reenvía tras cambios): confirmación al creador y aviso al equipo.
     const name = s.profile.full_name ?? creator.display_name ?? "creador";
-    await logActivity(s.userId, from === "rejected" ? "creator.resubmit" : "creator.submitted", "creator", s.userId);
+    await logActivity(s.userId, from === "rejected" ? "creator.resubmit" : "creator.submitted", "creator", s.userId, belowMinimum ? { below_minimum: true } : null);
     notifyLater("perfil enviado a revisión", async () => {
       await sendEmail(creatorSubmittedMail(s.email, name));
       const admins = await adminRecipients();
-      if (admins.length) await sendEmail(contactNotificationMail(admins, { name, email: s.email, kind: "creador para aprobar", message: `${name} ha ${from === "rejected" ? "reenviado" : "enviado"} su perfil (${price} €/vídeo). Revísalo en Admin → Bandeja.` }, `/app/admin/creadores/${s.userId}`));
+      if (admins.length) await sendEmail(contactNotificationMail(admins, { name, email: s.email, kind: "creador para aprobar", message: `${name} ha ${from === "rejected" ? "reenviado" : "enviado"} su perfil (${formatEurInput(price)} €/vídeo).${belowMinimum ? " No llega al mínimo para entrar: revisa su cuenta a mano." : ""} Revísalo en Admin → Bandeja.` }, `/app/admin/creadores/${s.userId}`));
     });
   }
   return ok({ submitted });

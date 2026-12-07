@@ -8,7 +8,7 @@ import { sendOnce } from "@/lib/cron/run";
 import { notifyOrg, userEmail } from "@/lib/notify";
 import { fetchAll } from "@/lib/paginate";
 import { placeLabel } from "@/lib/prizes";
-import { orgMoney } from "@/lib/campaign-flow";
+import { campaignMoney, orgMoney } from "@/lib/campaign-flow";
 
 /**
  * Reparto de la bolsa de premios (tarea diaria «bonus», después de medir). El dinero lo mueve SQL
@@ -133,11 +133,14 @@ async function notifySettled(campaignId: string, r: SettleResult): Promise<boole
   if (!r.org_id) return all;
   const orgId = r.org_id;
   const org = await sendOnce(`prizes-org:${campaignId}`, async () => {
-    const list = winners.map((w) => `${placeLabel(w.rank)} ${w.name} (${formatMoney(w.cents)})`).join(", ");
+    // A la organización, en bruto con el % de la campaña (62,50 € por 50 € a los creadores con un 20 %), como el informe,
+    // la barra y Saldo y facturas; antes salían en neto (auditoría post-Joan).
+    const money = await campaignMoney(campaignId, orgId);
+    const list = winners.map((w) => `${placeLabel(w.rank)} ${w.name} (${money(w.cents)})`).join(", ");
     const released = r.released_cents ?? 0;
     const text = winners.length
-      ? `Hemos repartido la bolsa de premios de «${name}»: ${list}. Total ${formatMoney(r.awarded_cents ?? 0)}, cargado desde lo reservado.${released > 0 ? ` Lo no adjudicado (${formatMoney(released)}) vuelve a vuestro saldo libre.` : ""}`
-      : `La bolsa de premios de «${name}» se ha cerrado sin premiados (ningún vídeo publicado y verificado). Los ${formatMoney(released)} reservados vuelven a vuestro saldo libre.`;
+      ? `Hemos repartido la bolsa de premios de «${name}»: ${list}. Total ${money(r.awarded_cents ?? 0)}, cargado desde lo reservado.${released > 0 ? ` Lo no adjudicado (${money(released)}) vuelve a vuestro saldo libre.` : ""}`
+      : `La bolsa de premios de «${name}» se ha cerrado sin premiados (ningún vídeo publicado y verificado). Los ${money(released)} reservados vuelven a vuestro saldo libre.`;
     await notifyOrg(orgId, `Premios repartidos · ${name}`, text, `/app/artista/campanas/${campaignId}`, { kind: "charge", wait: true });
     return true;
   });
@@ -147,12 +150,14 @@ async function notifySettled(campaignId: string, r: SettleResult): Promise<boole
 /** Sin saldo para los premios: aviso a Ritmya y a los responsables (la primera vez; se reintenta a diario). */
 async function notifyNoBalance(campaignId: string, r: SettleResult): Promise<boolean> {
   const name = r.name ?? "la campaña";
-  const text = `Los premios de la bolsa de «${name}» suman ${formatMoney(r.cents ?? 0)}, pero el saldo de la organización (${formatMoney(r.balance_cents ?? 0)}) no llega. Se reparten en cuanto haya saldo.`;
+  const text = `Los premios de la campaña «${name}» suman ${formatMoney(r.cents ?? 0)}, pero el saldo de la organización (${formatMoney(r.balance_cents ?? 0)}) no llega. Se reparten en cuanto haya saldo.`;
   const admins = await sendOnce(`prizes-no-balance:${campaignId}:admins`, async () => listDone(await sendEmails((await adminRecipients()).map((to) => simpleMail(to, `Premios sin saldo · ${name}`, text, { label: "Ver la campaña", href: `${siteUrl()}/app/admin/campanas/${campaignId}` })))));
   const org = !r.org_id || (await sendOnce(`prizes-no-balance:${campaignId}:org`, async () => {
-    // A la organización, su saldo como lo ve en el panel (con su % de servicio dentro); los premios, euros reales.
+    // A la organización, su saldo como lo ve en el panel (con su % de servicio dentro) y los premios con el % de la
+    // campaña, como en el resto de su panel (auditoría post-Joan).
     const orgBalance = (await orgMoney(r.org_id!))(r.balance_cents ?? 0);
-    const orgText = `Los premios de la bolsa de «${name}» suman ${formatMoney(r.cents ?? 0)}, pero vuestro saldo (${orgBalance}) no llega. Se reparten en cuanto haya saldo.`;
+    const prizes = (await campaignMoney(campaignId, r.org_id!))(r.cents ?? 0);
+    const orgText = `Los premios de la campaña «${name}» suman ${prizes}, pero vuestro saldo (${orgBalance}) no llega. Se reparten en cuanto haya saldo.`;
     await notifyOrg(r.org_id!, `Premios pendientes de saldo · ${name}`, `${orgText} Añade saldo para que los creadores los reciban.`, `/app/artista/dinero?org=${r.org_id}`, { kind: "budget", onlyOwners: true, wait: true });
     return true;
   }));

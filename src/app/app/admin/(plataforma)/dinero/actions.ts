@@ -11,7 +11,7 @@ import { madridYmd } from "@/lib/dates";
 import { userContact } from "@/lib/notify";
 import { removeUpload, verifyUpload } from "@/lib/creator/server";
 import { permissionError } from "@/lib/admin-permissions";
-import { cancelApproval, decideApproval, execAddEarning, execEarningStatus, execPayoutStatus, execReturnPayout, maybeRequireApproval, pendingPayoutApproval } from "@/lib/money-ops";
+import { cancelApproval, decideApproval, execAddEarning, execEarningStatus, execPayoutStatus, execReturnPayout, pendingPayoutApproval } from "@/lib/money-ops";
 import { parseCountryShares } from "@/lib/countries";
 import { invalid, optionalInt, optionalNumber, requiredNumber, uuid, z } from "@/lib/validation";
 import type { ActionState } from "@/lib/action-state";
@@ -37,8 +37,7 @@ const earningSchema = z.object({
 const EARNING_LABELS = { creator_id: "Creador", amount_eur: "Importe", campaign_id: "Campaña", description: "Motivo" };
 
 /**
- * Añade un bonus o un ajuste. Pide confirmación con importes altos o si deja el disponible en negativo, y por
- * encima del umbral de doble aprobación queda pendiente de otra persona (#264).
+ * Añade un bonus o un ajuste. Pide confirmación con importes altos o si deja el disponible en negativo; lo hace un admin y queda en Actividad (sin doble aprobación, AD9).
  */
 export async function addEarning(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
@@ -62,8 +61,6 @@ export async function addEarning(_prev: ActionState, formData: FormData): Promis
     if (cents < 0 && available + cents < 0) return { confirm: `El disponible de ${name} quedará en ${formatMoney(available + cents)} (ahora ${formatMoney(available)}). ¿Seguro?` };
   }
   const input = { creator_id: d.creator_id, kind: d.kind, cents, campaign_id: d.campaign_id || null, cost_bearer: d.cost_bearer ?? null, sound: d.sound || null, description: d.description || null, status: d.status, request_id: d.request_id ?? null };
-  const pending = await maybeRequireApproval(s.userId, "earning", cents, input, `${d.kind === "bonus" ? "Premio" : "Ajuste"} de ${formatMoney(cents)} a ${name}${d.description ? ` (${d.description})` : ""}`, d.request_id);
-  if (pending) return pending;
   return execAddEarning(s.userId, input);
 }
 
@@ -79,23 +76,17 @@ export async function setEarningStatus(_prev: ActionState, formData: FormData): 
   const p = z.object({ id: uuid(), status: z.enum(["pending", "available", "cancelled"]), reason: z.string().trim().max(300).optional() }).safeParse(Object.fromEntries(formData));
   if (!p.success) return invalid(p.error, { reason: "Motivo" });
   if (p.data.status === "cancelled" && (p.data.reason ?? "").length < 3) return { error: "Escribe el motivo de la cancelación: lo recibe el creador.", fieldErrors: { reason: "Obligatorio." } };
-  // Cambiar el estado mueve el mismo dinero que el movimiento (cancelar un ajuste negativo lo devuelve al
-  // disponible): por encima del umbral, doble aprobación como al crearlo (#318).
   const { data: e, error: readError } = await createAdminClient().from("earnings").select("creator_id, amount_cents, kind, status").eq("id", p.data.id).maybeSingle();
   if (readError) return { error: dbErrorMessage(readError) };
   if (!e) return { error: "Movimiento no encontrado." };
   const input = { id: p.data.id, status: p.data.status, reason: p.data.reason || null };
-  const { name } = await userContact(e.creator_id);
-  const verb = p.data.status === "cancelled" ? "Cancelar" : p.data.status === "pending" ? "Dejar en pendiente" : "Dejar disponible";
-  const pending = await maybeRequireApproval(s.userId, "earning_status", e.amount_cents, input, `${verb} un movimiento de ${formatMoney(e.amount_cents)} de ${name}${p.data.reason ? ` (${p.data.reason})` : ""}`);
-  if (pending) return pending;
   return execEarningStatus(s.userId, input);
 }
 
 /* ---------- Cobros ---------- */
 /**
- * Cambia el estado de un cobro (máquina de estados de set_payout_status). Exige el permiso «Pagar cobros» y, para
- * pagar por encima del umbral, la aprobación de otra persona (#264).
+ * Cambia el estado de un cobro (máquina de estados de set_payout_status). Exige el permiso «Pagar cobros». Pagar ya no
+ * pasa por la doble aprobación (AD9 de la auditoría de Joan, 06/12/2026): queda registrado quién pagó y cuándo.
  */
 export async function setPayoutStatus(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
@@ -138,10 +129,6 @@ export async function setPayoutStatus(_prev: ActionState, formData: FormData): P
         ? { error: "La factura no está subida.", confirm: "La factura llegó por email y no está subida aquí (puedes subirla en su nombre). ¿Pagarlo igualmente? Quedará registrado sin archivo." }
         : { error: "Este cobro no tiene factura.", confirm: "Este cobro no tiene factura. ¿Pagarlo igualmente? Quedará registrado." };
     }
-    const net = payout.net_cents ?? payout.amount_cents;
-    const { name } = await userContact(payout.creator_id);
-    const pending = await maybeRequireApproval(s.userId, "payout_paid", net, input, `Pagar ${formatMoney(net)} a ${name}${payout.method === "paypal" ? ` por PayPal (ref. ${input.reference})` : input.without_invoice ? " (sin factura)" : ""}`);
-    if (pending) return pending;
   }
   return execPayoutStatus(s.userId, input);
 }
@@ -228,15 +215,11 @@ export async function returnPayout(_prev: ActionState, formData: FormData): Prom
   const waiting = await pendingPayoutApproval(p.data.id);
   if (waiting && "error" in waiting) return { error: waiting.error };
   if (waiting) return { error: `Este cobro ya tiene una petición pendiente de aprobación: «${waiting.summary}».` };
-  const net = payout.net_cents ?? payout.amount_cents;
-  const { name } = await userContact(payout.creator_id);
   const input = { id: p.data.id, reason: p.data.reason };
-  const pending = await maybeRequireApproval(s.userId, "payout_return", net, input, `Transferencia devuelta: ${formatMoney(net)} de ${name} vuelven a estar pendientes de pago (${p.data.reason})`);
-  if (pending) return pending;
   return execReturnPayout(s.userId, input);
 }
 
-/** Aprueba o rechaza una operación pendiente de doble aprobación (#264). */
+/** Aprueba o rechaza una petición pendiente (de antes de quitar la doble aprobación, o permisos para uno mismo). */
 export async function decideMoneyApproval(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
   const p = z.object({ id: uuid(), decision: z.enum(["approve", "reject", "cancel"]), note: z.string().trim().max(300).optional() }).safeParse(Object.fromEntries(formData));

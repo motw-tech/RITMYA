@@ -1,5 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
+import { billingPublishProblem, publishRulesProblem } from "@/lib/campaign-publish-rules";
+import { campaignServicePct } from "@/lib/campaign-service";
 import { after } from "next/server";
 import { announceCampaign } from "@/lib/push/broadcast";
 import { z } from "zod";
@@ -47,12 +49,18 @@ export async function approveCampaignReview(input: { id: string; cpm_by_format?:
   if (!p.success) return { ok: false, error: p.error.issues[0]?.message ?? "Datos no válidos" };
   const admin = createAdminClient();
   // Sin brief no se publica (#F12): se devuelve a la organización para que lo escriba.
-  const { data: cur, error: readError } = await admin.from("campaigns").select("brief, trend_by_ritmya, formats, content_type, cpm_eur, cpm_by_format").eq("id", p.data.id).maybeSingle();
+  const { data: cur, error: readError } = await admin.from("campaigns").select("id, org_id, kind, sound_url, artist_name, song_title, budget_cents, brief, trend_by_ritmya, formats, content_type, cpm_eur, cpm_by_format").eq("id", p.data.id).maybeSingle();
   if (readError) return { ok: false, error: dbErrorMessage(readError) };
   const noBrief = briefProblem(cur?.brief);
   // «Creadme el trend»: el brief lo escribe Ritmya antes de publicarla (la organización la envió sin él).
   if (cur?.trend_by_ritmya && noBrief) return { ok: false, error: `Ritmya tiene que crear el trend: escribe el brief en «Datos de la campaña» (mínimo ${MIN_BRIEF} caracteres) antes de publicarla.` };
   if (cur && noBrief) return { ok: false, error: `${noBrief} Devuélvesela a la organización para que lo complete.` };
+  // A4 de la auditoría de Joan: sin sound de TikTok, artista, canción o el presupuesto mínimo no se publica.
+  const badRules = cur ? await publishRulesProblem(cur) : null;
+  if (badRules) return { ok: false, error: `${badRules} Corrígelo en «Datos de la campaña» o devuélvesela a la organización.` };
+  // A17: datos fiscales y factura pagada o contrato.
+  const badBilling = cur ? await billingPublishProblem(cur.org_id, "admin") : null;
+  if (badBilling) return { ok: false, error: badBilling };
   // CPM por formato (13/11/2026): todas las campañas nuevas van por él. Lo que no se escriba, el de Parámetros.
   const formats = cur ? campaignFormats(cur) : [];
   let cpmPatch: { cpm_by_format: Record<string, number> } | null = null;
@@ -81,18 +89,18 @@ export async function approveCampaignReview(input: { id: string; cpm_by_format?:
   // Si no se puede leer el saldo, no se avisa (en lugar de comparar con 0 €).
   let short = false;
   let credit = 0;
-  // La organización ve los importes en bruto, con su % de servicio dentro (reunión del 06/11/2026).
+  // La organización ve los importes en bruto, con el % de la campaña dentro (reunión del 06/11/2026; 05/12/2026).
   let servicePct = 0;
   if (c.budget_cents != null) {
     const [{ data: free, error: freeError }, { data: org }] = await Promise.all([admin.rpc("org_free_balance", { p_org: c.org_id }), admin.from("organizations").select("credit_limit_cents, service_pct").eq("id", c.org_id).maybeSingle()]);
     credit = org?.credit_limit_cents ?? 0;
-    servicePct = Number(org?.service_pct ?? 0);
+    servicePct = await campaignServicePct(c.id, Number(org?.service_pct ?? 0));
     short = !freeError && free != null && Number(free) + credit < 0;
   }
-  const shortText = short && c.budget_cents != null ? `La bolsa de esta campaña (${formatMoney(toOrgGross(c.budget_cents, servicePct))}) supera vuestro saldo libre${credit ? " y el crédito permitido" : ""}: la diferencia se suma a vuestro saldo como «Bolsa de la campaña».` : "";
-  await notifyOrg(c.org_id, `Campaña publicada: ${c.name}`, `Ritmya ha revisado y publicado «${c.name}». ${c.cpm_eur != null ? "Los creadores ya pueden verla y apuntarse a su precio por CPM." : "Los creadores ya pueden verla y proponer su precio."}${feeCents ? ` Hemos cargado ${formatMoney(feeCents)} de los servicios contratados a vuestro saldo.` : ""}${shortText ? ` ${shortText}` : ""}`, `/app/artista/campanas/${c.id}`, { kind: "campaign_published", panel: false });
+  const shortText = short && c.budget_cents != null ? `El presupuesto de esta campaña (${formatMoney(toOrgGross(c.budget_cents, servicePct))}) supera vuestro saldo libre${credit ? " y el crédito permitido" : ""}: la diferencia queda pendiente de ingresar (vuestro saldo quedará en negativo).` : "";
+  await notifyOrg(c.org_id, `Campaña publicada: ${c.name}`, `Ritmya ha revisado y publicado «${c.name}». Los creadores ya pueden verla y proponer su precio.${feeCents ? ` Hemos cargado ${formatMoney(feeCents)} de los servicios contratados a vuestro saldo.` : ""}${shortText ? ` ${shortText}` : ""}`, `/app/artista/campanas/${c.id}`, { kind: "campaign_published", panel: false });
   refresh(c.id);
-  return { ok: true, info: `Publicada. Avisamos a la organización.${feeCents ? ` Servicios cobrados: ${formatMoney(feeCents)}.` : ""}${short ? ` La bolsa (${formatMoney(c.budget_cents ?? 0)}) supera su saldo libre${credit ? " y el crédito permitido" : ""}: la diferencia se suma a su saldo como «Bolsa de la campaña».` : ""}` };
+  return { ok: true, info: `Publicada. Avisamos a la organización.${feeCents ? ` Servicios cobrados: ${formatMoney(feeCents)}.` : ""}${short ? ` El presupuesto (${formatMoney(c.budget_cents ?? 0)}) supera su saldo libre${credit ? " y el crédito permitido" : ""}: la diferencia queda pendiente de ingresar.` : ""}` };
 }
 
 /** Devuelve la campaña a la organización con lo que tiene que cambiar (sigue en revisión). */
@@ -205,7 +213,7 @@ export async function decideBudgetRequest(input: { id: string; apply: boolean; c
     if (e1 || e2) return { ok: false, error: dbErrorMessage(e1 ?? e2) };
     const room = Number(free ?? 0) + (org?.credit_limit_cents ?? 0);
     if (room < r.amount_cents) {
-      return { ok: false, confirm: `Ni con el crédito permitido (${formatMoney(org?.credit_limit_cents ?? 0)}) hay saldo para ${formatMoney(r.amount_cents)}: queda ${formatMoney(room)}. La bolsa se amplía y la diferencia se suma a su saldo como «Bolsa de la campaña».` };
+      return { ok: false, confirm: `Ni con el crédito permitido (${formatMoney(org?.credit_limit_cents ?? 0)}) hay saldo para ${formatMoney(r.amount_cents)}: queda ${formatMoney(room)}. El presupuesto se amplía y la diferencia queda pendiente de ingresar (su saldo quedará en negativo).` };
     }
   }
   const { data, error } = p.data.apply
@@ -216,7 +224,7 @@ export async function decideBudgetRequest(input: { id: string; apply: boolean; c
   if (!p.data.apply) {
     const { data: c } = await admin.from("campaigns").select("name").eq("id", r.campaign_id).maybeSingle();
     const name = c?.name ?? "tu campaña";
-    await notifyOrg(r.org_id, `Ampliación de bolsa anulada · ${name}`, `Ritmya ha anulado la ampliación de ${formatMoney(toOrgGross(r.amount_cents, (await admin.from("organizations").select("service_pct").eq("id", r.org_id).maybeSingle()).data?.service_pct ?? 0))} pendiente en «${name}»${p.data.note ? `: ${p.data.note}` : "."} Si la sigues necesitando, vuelve a pedirla desde la campaña.`, `/app/artista/campanas/${r.campaign_id}`, { kind: "budget" });
+    await notifyOrg(r.org_id, `Ampliación de presupuesto anulada · ${name}`, `Ritmya ha anulado la ampliación de ${formatMoney(toOrgGross(r.amount_cents, await campaignServicePct(r.campaign_id, (await admin.from("organizations").select("service_pct").eq("id", r.org_id).maybeSingle()).data?.service_pct ?? 0)))} pendiente en «${name}»${p.data.note ? `: ${p.data.note}` : "."} Si la sigues necesitando, vuelve a pedirla desde la campaña.`, `/app/artista/campanas/${r.campaign_id}`, { kind: "budget" });
   }
   refresh(r.campaign_id);
   return { ok: true, info: p.data.apply ? (data ? "Ampliación aplicada." : "No se pudo aplicar (la campaña ya no la admite).") : "Ampliación anulada. Avisamos a la organización." };

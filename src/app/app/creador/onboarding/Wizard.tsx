@@ -42,7 +42,8 @@ export function Wizard({ initialStep, termsPending: initialTermsPending = false,
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [accounts, setAccounts] = useState<CreatorAccount[]>(initialAccounts);
-  const [audience, setAudience] = useState(creator.audience_country || "ES");
+  // La audiencia ya no se pregunta en el alta (AD6): se usa la que tuviera (por defecto, España) solo para el ejemplo.
+  const audience = creator.audience_country || "ES";
   // Lo ya guardado de cada paso vive aquí: al volver con «Atrás» el paso se abre con lo último guardado.
   const [basics, setBasics] = useState({ name: creator.display_name, country: creator.country, fiscalKind: creator.fiscal_kind, city: creator.city, birthDate: creator.birth_date, gender: creator.gender });
   // Términos pendientes (alta con Apple, Google o Discord): se aceptan en el paso 1, una vez.
@@ -72,7 +73,7 @@ export function Wizard({ initialStep, termsPending: initialTermsPending = false,
       {step === 2 && <StepAccounts {...shared} accounts={accounts} setAccounts={setAccounts} scrapingEnabled={scrapingEnabled} minimum={minimum} />}
       {step === 3 && <StepSounds go={go} value={niche} onChange={setNiche} />}
       {step === 4 && <StepArtists {...shared} value={niche} onSaved={setNiche} />}
-      {step === 5 && <StepPrice {...shared} accounts={accounts} setAccounts={setAccounts} params={params} minimum={minimum} scrapingEnabled={scrapingEnabled} audience={audience} setAudience={setAudience} initialPriceCents={creator.price_cents} feePct={feePct} contactHref={contactHref} onFinished={inApp ? () => setDone(true) : undefined} />}
+      {step === 5 && <StepPrice {...shared} accounts={accounts} setAccounts={setAccounts} params={params} minimum={minimum} scrapingEnabled={scrapingEnabled} audience={audience} initialPriceCents={creator.price_cents} feePct={feePct} contactHref={contactHref} onFinished={inApp ? () => setDone(true) : undefined} />}
     </>
   );
 

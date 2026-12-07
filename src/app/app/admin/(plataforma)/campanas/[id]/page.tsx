@@ -1,4 +1,5 @@
 import { reviewLink } from "@/lib/publication";
+import { campaignServicePct } from "@/lib/campaign-service";
 import Link from "next/link";
 import { OnBehalfForms } from "../OnBehalfForms";
 import { notFound } from "next/navigation";
@@ -36,6 +37,9 @@ import { CampaignServiceBadges, CampaignFormatBadges } from "@/components/app/ca
 import { campaignFormats, cpmsForFormats, defaultFormatCpms, FORMAT_INFO, formatLabel, parseCpmByFormat, usesFormatCpm } from "@/lib/campaign-formats";
 import { getPricingParams } from "@/lib/config";
 
+// Pegar el enlace en nombre del creador lee el vídeo y abre enlaces cortos: más que el límite por defecto.
+export const maxDuration = 60;
+
 export default async function AdminCampaignDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ aviso?: string }> }) {
   const s = await requireRole("admin");
   // Sin «Gestionar campañas…» el admin solo consulta; la bolsa se cambia con «Mover dinero».
@@ -56,7 +60,7 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
     admin.from("campaign_budget_requests").select("id, amount_cents, note, created_at").eq("campaign_id", id).eq("status", "pending").order("created_at"),
   ]);
   const changeRequests = must(changesRes, "cambios propuestos") ?? [];
-  const budgetRequests = must(budgetReqRes, "ampliaciones de bolsa") ?? [];
+  const budgetRequests = must(budgetReqRes, "ampliaciones de presupuesto") ?? [];
   const c = must(cRes, "campaña");
   if (!c) notFound();
   const creatorIds = [...new Set([...apps.map((a) => a.creator_id), ...videos.map((v) => v.creator_id)])];
@@ -77,14 +81,14 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
   const feeTx = must(feeRes, "cuota de servicios");
   const services = campaignServices(c);
   const org = must(orgRes, "organización");
-  // Precios como los ve el artista (con su % de servicio dentro); el neto, al lado (13/11/2026).
-  const svc = Number(org?.service_pct ?? 0);
+  // Precios como los ve el artista (con el % de la campaña dentro, fijado al crearla); el neto, al lado (13/11/2026).
+  const svc = await campaignServicePct(c.id, Number(org?.service_pct ?? 0));
   const gp = (cents: number | null | undefined) => formatMoney(toOrgPrice(cents ?? null, svc));
   const balance = Number(must(balanceRes, "saldo de la organización") ?? 0);
   const orgLocked = apps.some((a) => a.status === "accepted") || budget.spent_cents > 0 || budget.charges_cents > 0;
   // La lista de organizaciones (solo id y nombre) hace falta únicamente si la campaña aún puede cambiar de organización.
   const orgs = orgLocked ? [] : await fetchAll((from, to) => admin.from("organizations").select("id, name, service_pct").order("name").order("id").range(from, to));
-  const orgOptions = (orgLocked || !orgs.length ? (org ? [org] : []) : orgs).map((o) => ({ id: o.id, name: o.name, service_pct: Number(o.service_pct), balance_cents: o.id === c.org_id ? balance : undefined }));
+  const orgOptions = (orgLocked || !orgs.length ? (org ? [org] : []) : orgs).map((o) => ({ id: o.id, name: o.name, service_pct: o.id === c.org_id ? svc : Number(o.service_pct), balance_cents: o.id === c.org_id ? balance : undefined }));
   const st = CAMPAIGN_STATUS[c.status];
   const creators = new Map(creatorRows.map((x) => [x.user_id, x]));
   const accByCreator = new Map<string, CreatorAccount[]>();
@@ -139,14 +143,14 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
       {!canManage && <p role="status" className="mb-4 rounded-lg border border-border bg-surface px-4 py-3 text-sm text-muted">Solo puedes consultar: no tienes el permiso «Gestionar campañas, creadores y vinculaciones».</p>}
       {aviso && <p role="status" className="mb-6 rounded-[var(--radius-card)] border border-border bg-surface p-4 text-sm">{aviso.slice(0, 500)}</p>}
       {orgPaused && <p role="status" className="mb-6 rounded-[var(--radius-card)] border border-border bg-surface p-4 text-sm text-warn">La organización está en pausa: mientras lo esté, sus campañas no admiten creadores ni corren sus plazos.</p>}
-      {/* Cifras como las ve el artista (11/11/2026): todo en total, sin bolsa neta, servicio, comprometido ni libre. */}
+      {/* Cifras como las ve el artista (total del artista, con su % de servicio dentro) y debajo el neto para influencers. */}
       <div className="mb-6 grid gap-3 sm:grid-cols-3">
         {[
-          ["Presupuesto total", c.budget_cents != null ? formatMoney(toOrgGross(c.budget_cents, org?.service_pct ?? 0)) : "Sin tope"],
-          ["Gastado", formatMoney(toOrgGross(budget.spent_cents, org?.service_pct ?? 0))],
-          ["Pendiente de aprobar", `${formatMoney(toOrgGross(budget.pending_cents, org?.service_pct ?? 0))} · ${budget.pending_videos} vídeo(s)`],
-        ].map(([l, v]) => (
-          <div key={l} className="card py-4"><p className="text-xs uppercase tracking-wide text-muted">{l}</p><p className="mt-1 text-xl font-bold">{v}</p></div>
+          ["Presupuesto · total del artista", c.budget_cents != null ? formatMoney(toOrgGross(c.budget_cents, svc)) : "Sin tope", c.budget_cents != null ? `neto para influencers ${formatMoney(c.budget_cents)}` : ""],
+          ["Gastado · total del artista", formatMoney(toOrgGross(budget.spent_cents, svc)), `neto para influencers ${formatMoney(budget.spent_cents)}`],
+          ["Pendiente de aprobar · total del artista", `${formatMoney(toOrgGross(budget.pending_cents, svc))} · ${budget.pending_videos} vídeo(s)`, `neto para influencers ${formatMoney(budget.pending_cents)}`],
+        ].map(([l, v, n]) => (
+          <div key={l} className="card py-4"><p className="text-xs uppercase tracking-wide text-muted">{l}</p><p className="mt-1 text-xl font-bold">{v}</p>{n && <p className="mt-0.5 text-xs text-muted">{n}</p>}</div>
         ))}
       </div>
 
@@ -201,7 +205,7 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
               {budgetRequests.map((b) => (
                 <div key={b.id} className="flex flex-wrap items-center gap-3 border-b border-border py-2.5 text-sm last:border-0">
                   <div className="min-w-0 flex-1">
-                    <p>Ampliación de bolsa de <strong>{formatMoney(b.amount_cents)}</strong></p>
+                    <p>Ampliación de presupuesto de <strong>{formatMoney(toOrgGross(b.amount_cents, svc))}</strong> (total del artista) · neto para influencers {formatMoney(b.amount_cents)}</p>
                     <p className="text-xs text-muted">{formatDateTimeEs(b.created_at)} · se aplica sola al registrar el ingreso{b.note ? ` · «${b.note}»` : ""}</p>
                   </div>
                   {canManage && <BudgetRequestButtons id={b.id} canApply={canMoney} />}
@@ -226,9 +230,9 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
                         <span className="text-xs text-muted">{main ? `@${main.handle} · ${formatNumber(main.median_views_30d)} views` : ""} · sugerido {formatEur(toOrgPrice(x?.suggested_price_cents ?? null, svc))}</span>
                       </div>
                       <div className="mt-1 grid gap-x-4 gap-y-0.5 text-xs text-muted sm:grid-cols-4">
-                        <span>{a.format ? `${formatLabel(a.format)} · propone` : "Propone"}: <strong className="text-foreground">{gp(a.proposed_cents)}</strong> · neto {formatMoney(a.proposed_cents)}</span>
-                        {a.counter_cents != null && <span>Contraoferta: <strong className="text-foreground">{gp(a.counter_cents)}</strong> · neto {formatMoney(a.counter_cents)}{a.counter_note ? ` (${a.counter_note})` : ""}</span>}
-                        {a.agreed_cents != null && <span>Acordado: <strong className="text-ok">{gp(a.agreed_cents)}</strong> · neto {formatMoney(a.agreed_cents)}</span>}
+                        <span>{a.format ? `${formatLabel(a.format)} · propone` : "Propone"}: <strong className="text-foreground">{gp(a.proposed_cents)}</strong> · neto para influencers {formatMoney(a.proposed_cents)}</span>
+                        {a.counter_cents != null && <span>Contraoferta: <strong className="text-foreground">{gp(a.counter_cents)}</strong> · neto para influencers {formatMoney(a.counter_cents)}{a.counter_note ? ` (${a.counter_note})` : ""}</span>}
+                        {a.agreed_cents != null && <span>Acordado: <strong className="text-ok">{gp(a.agreed_cents)}</strong> · neto para influencers {formatMoney(a.agreed_cents)}</span>}
                       </div>
                       {a.message && <p className="mt-1 text-xs text-muted">«{a.message}»</p>}
                       {a.status === "accepted" && a.deadline_at && (
@@ -268,7 +272,7 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
                         {v.file_path && <span className="text-xs"><PrivateFileLink path={v.file_path} label="Ver archivo" /></span>}
                       </div>
                       {v.caption && <p className="mt-1 text-xs text-muted">«{v.caption}»</p>}
-                      <p className="mt-1 text-xs text-muted">{price != null ? `${gp(price)} por vídeo · neto ${formatMoney(price)}` : "Sin propuesta aceptada en esta campaña: no se puede aprobar"}{v.org_comment ? ` · comentario: ${v.org_comment}` : ""}</p>
+                      <p className="mt-1 text-xs text-muted">{price != null ? `${gp(price)} por vídeo (total del artista) · neto para influencers ${formatMoney(price)}` : "Sin propuesta aceptada en esta campaña: no se puede aprobar"}{v.org_comment ? ` · comentario: ${v.org_comment}` : ""}</p>
                       {canManage && <div className="mt-2"><VideoReview id={v.id} campaignId={c.id} status={v.status} priceLabel={price != null ? gp(price) : undefined} creatorName={cr(v.creator_id)?.display_name ?? undefined} payOn={flow.pay_on} changesBlocked={canRequestChanges(v.status, c, todayMadrid()) ?? undefined} canApprove={canMoney} /></div>}
                       {/* Aprobado sin pagar ni verificar (abono al publicar): si no se va a publicar, se libera lo comprometido (#F2). */}
                       {canManage && v.status === "approved" && !v.earning_id && !v.payment_pending_at && v.publication_status !== "verified" && <div className="mt-2"><ReleaseCommitmentAdmin videoId={v.id} campaignId={c.id} priceLabel={price != null ? gp(price) : undefined} /></div>}
@@ -313,15 +317,15 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
           <Card title="Resultados">
             <CampaignPerformance videos={videos ?? []} names={Object.fromEntries([...creators.values()].map((x) => [x.user_id, x.display_name ?? "Creador"]))} light />
             {budget.bonus_reserved_cents || budget.bonus_charged_cents ? (
-              <p className="mt-3 text-xs text-muted">Bonus: {formatMoney(budget.bonus_reserved_cents ?? 0)} reservados de la bolsa · {formatMoney(budget.bonus_charged_cents ?? 0)} ya cargados{budget.bonus_pool_cents != null ? ` · tope de bonus ${formatMoney(budget.bonus_pool_cents)}` : ""}.</p>
+              <p className="mt-3 text-xs text-muted">Bonus: {formatMoney(budget.bonus_reserved_cents ?? 0)} reservados del presupuesto · {formatMoney(budget.bonus_charged_cents ?? 0)} ya cargados{budget.bonus_pool_cents != null ? ` · tope de bonus ${formatMoney(budget.bonus_pool_cents)}` : ""}.</p>
             ) : null}
           </Card>
           <details className="card [&[open]>summary]:mb-3">
             <summary className="cursor-pointer text-sm font-semibold">Cómo se reparte el dinero</summary>
             <ol className="list-decimal space-y-1.5 pl-5 text-sm">
               <li>La organización ingresa dinero. De cada ingreso se descuenta su <strong>% de servicio</strong> (se fija en su ficha) como movimiento aparte.</li>
-              <li>Lo que queda es saldo para campañas. La <strong>bolsa</strong> de cada campaña va íntegra a creadores{c.prize_pool_pct != null && Number(c.prize_pool_pct) > 0 ? <>: el <strong>{formatPct(Math.round(Number(c.prize_pool_pct) * (100 - Number(org?.service_pct ?? 0))) / 100)} del total</strong> de la campaña (lo que paga la organización) se reserva para los premios del top 3 y el resto paga vídeos</> : null}.</li>
-              <li>Cada vídeo aprobado descuenta de la bolsa <strong>exactamente el precio acordado</strong> con ese creador.</li>
+              <li>Lo que queda es saldo para campañas. El <strong>presupuesto</strong> de cada campaña va íntegro a creadores{c.prize_pool_pct != null && Number(c.prize_pool_pct) > 0 ? <>: el <strong>{formatPct(Math.round(Number(c.prize_pool_pct) * (100 - svc)) / 100)} del total</strong> de la campaña (lo que paga la organización) se reserva para los premios del top 3 y el resto paga vídeos</> : null}.</li>
+              <li>Cada vídeo aprobado descuenta del presupuesto <strong>exactamente el precio acordado</strong> con ese creador.</li>
               <li>Al creador le llega ese precio <strong>menos su comisión</strong> (10 % en Parámetros: propone 100 € → recibe 90 €), al cobrarse cada vídeo. Si retira antes del plazo, se le descuenta además el % de cobro anticipado.</li>
             </ol>
           </details>

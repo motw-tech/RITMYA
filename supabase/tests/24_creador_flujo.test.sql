@@ -27,7 +27,7 @@ insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, ra
   ('d4555555-5555-5555-5555-555555555555', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'cf-bloqueado@test.local', '{"provider":"email"}', '{"full_name":"Creador Bloqueado"}', now(), now()),
   ('d4666666-6666-6666-6666-666666666666', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'cf-admin@test.local', '{"provider":"email"}', '{"full_name":"Admin Flujo"}', now(), now());
 update public.profiles set role = 'admin' where id = 'd4666666-6666-6666-6666-666666666666';
-update public.creators set review_status = 'approved'
+update public.creators set birth_date = coalesce(birth_date, '1990-01-01'), review_status = 'approved'
   where user_id in ('d4111111-1111-1111-1111-111111111111', 'd4222222-2222-2222-2222-222222222222', 'd4333333-3333-3333-3333-333333333333',
                     'd4444444-4444-4444-4444-444444444444', 'd4555555-5555-5555-5555-555555555555');
 update public.creators set fiscal = '{"fiscal_name":"Bloqueado","kind":"autonomo","tax_id":"X1111111A","iban":"ES9121000418450200051332"}'
@@ -110,7 +110,7 @@ select is((select status from public.campaign_videos where id = 'd4000000-0000-4
 select ok(not exists (select 1 from public.publish_deadline_videos(now() - interval '7 days', now() + interval '2 days') where id = 'd4000000-0000-4000-a000-0000000000f4'),
   'ni recibe avisos de publicación');
 update public.creators set unapproved_at = now() - interval '2 days' where user_id = 'd4222222-2222-2222-2222-222222222222';
-update public.creators set review_status = 'approved' where user_id = 'd4222222-2222-2222-2222-222222222222';
+update public.creators set birth_date = coalesce(birth_date, '1990-01-01'), review_status = 'approved' where user_id = 'd4222222-2222-2222-2222-222222222222';
 select ok(pg_temp.near((select publish_deadline_at from public.campaign_videos where id = 'd4000000-0000-4000-a000-0000000000f4'), now() + interval '3 days'),
   'al volver a aprobarle, su plazo de publicación se alarga lo que estuvo sin aprobar');
 select ok(pg_temp.near((select deadline_at from public.campaign_applications where id = pg_temp.app('d4000000-0000-4000-a000-0000000000c2', 'd4222222-2222-2222-2222-222222222222')), now()),

@@ -46,7 +46,7 @@ export async function decidePublication(by: "org" | "admin", actorId: string, in
     await sendEmail(
       p.data.ok
         ? simpleMail(email, `Publicación verificada · ${c?.name ?? "campaña"}`, `Tu vídeo publicado en «${c?.name ?? "la campaña"}» está verificado.${r.paid ? " El pago ya está en tu saldo." : r.no_balance ? ` ${PAYMENT_PENDING_TEXT}` : ""} Seguiremos sus views durante ${flow.bonus_day} días.`, { label: "Mis vídeos", href: `${siteUrl()}/app/creador/videos` })
-        : simpleMail(email, `Revisa tu publicación · ${c?.name ?? "campaña"}`, `Tu vídeo publicado en «${c?.name ?? "la campaña"}» no cumple: ${p.data.note}. Corrígelo y pega el enlace de nuevo desde Mis vídeos.`, { label: "Mis vídeos", href: `${siteUrl()}/app/creador/videos` }),
+        : simpleMail(email, `Revisa tu publicación · ${c?.name ?? "campaña"}`, `Tu vídeo publicado en «${c?.name ?? "la campaña"}» no cumple: ${p.data.note}. Corrígelo y pega el enlace de nuevo desde Mis campañas → Pendientes de publicar.`, { label: "Mis campañas", href: `${siteUrl()}/app/creador/mis-campanas?apartado=pendientes` }),
     );
   }
   // Con pay_on = 'publication' verificar = cargar: la organización recibe el aviso del cargo y de la bolsa (#304).
@@ -123,6 +123,29 @@ export async function recordManualViews(actorId: string, input: { video_id: stri
   revalidatePath("/app/artista", "layout");
   revalidatePath("/app/creador", "layout");
   return { ok: true, info: r.removed ? "Marcado como retirado de la red." : "Views guardadas." };
+}
+
+/**
+ * «No es otra cuenta» (revisión final, A7): el admin quita la marca author_mismatch_at de un vídeo cuando la lectura
+ * de la publicación se equivocó de autor. Su dinero deja de estar retenido (earning_on_hold). Con el motivo en
+ * Actividad (video.author_mismatch_cleared).
+ */
+export async function clearAuthorMismatch(actorId: string, input: { video_id: string; note: string }): Promise<{ ok: boolean; error?: string; info?: string }> {
+  const p = z.object({ video_id: z.string().uuid(), note: z.string().trim().min(3).max(500) }).safeParse(input);
+  if (!p.success) return { ok: false, error: "Escribe por qué no es de otra cuenta (mínimo 3 caracteres)." };
+  const { data, error } = await createAdminClient()
+    .from("campaign_videos")
+    .update({ author_mismatch_at: null })
+    .eq("id", p.data.video_id)
+    .not("author_mismatch_at", "is", null)
+    .select("campaign_id, creator_id")
+    .maybeSingle();
+  if (error) return { ok: false, error: dbErrorMessage(error) };
+  if (!data) return { ok: false, error: "Este vídeo no está marcado como de otra cuenta." };
+  await audit(actorId, "video.author_mismatch_cleared", "campaign_video", p.data.video_id, { note: p.data.note, campaign_id: data.campaign_id, creator_id: data.creator_id });
+  revalidatePath(`/app/admin/campanas/${data.campaign_id}`);
+  revalidatePath("/app/creador", "layout");
+  return { ok: true, info: "Quitada la marca de «otra cuenta»: su dinero deja de estar retenido." };
 }
 
 /**

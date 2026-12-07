@@ -19,15 +19,25 @@ export const SENT_BY_RITMYA = "Enviado por Ritmya en tu nombre";
 export async function sendVideoLink(creatorId: string, campaignId: string, url: string, by: { kind: "creator"; name: string | null } | { kind: "admin"; actorId: string }): Promise<{ ok: boolean; error?: string; videoId?: string }> {
   const [{ parseAnyVideoUrl }, { expandShortVideoUrl }, { isProductPlatform }] = await Promise.all([import("@/lib/scraping/urls"), import("@/lib/scraping/short-links"), import("@/lib/platforms")]);
   const admin = createAdminClient();
-  const { data: app } = await admin.from("campaign_applications").select("id, platform, status").eq("campaign_id", campaignId).eq("creator_id", creatorId).maybeSingle();
+  const { data: app } = await admin.from("campaign_applications").select("id, platform, status, format, account_handle").eq("campaign_id", campaignId).eq("creator_id", creatorId).maybeSingle();
   if (!app || app.status !== "accepted" || !isProductPlatform(app.platform)) return { ok: false, error: by.kind === "admin" ? "Ese creador no está dentro de esta campaña." : "Solo puedes enviar vídeos a campañas en las que estás dentro." };
   // El enlace corto de «Compartir» en TikTok (vm.tiktok.com/…) se abre aquí: el creador no tiene que buscar la dirección completa.
-  // Cualquier enlace https vale (20/11/2026): los que no tienen la forma de un vídeo conocido quedan para revisión manual.
+  // La forma habitual o cualquier otra que sepamos leer, siempre con su clave (M6: lo que no se sabe leer se rechaza).
   const link = parseAnyVideoUrl(await expandShortVideoUrl(url), app.platform);
   if (!link.ok) return { ok: false, error: link.error };
   if (link.platform !== app.platform) {
     return { ok: false, error: `En esta campaña participa con ${platformLabel(app.platform)}: el enlace tiene que ser de un vídeo de ${platformLabel(app.platform)}.` };
   }
+  // Formato de su propuesta (A7, 06/12/2026): fotos o vídeo, cuando el enlace lo dice (TikTok …/photo/… o …/video/…).
+  // register_publication lo vuelve a comprobar en SQL.
+  const { postKindMismatch } = await import("@/lib/video-links");
+  const wrongKind = postKindMismatch(link.kind, app.format);
+  if (wrongKind) return { ok: false, error: by.kind === "admin" ? wrongKind.replace("participas", "participa").replace("pega el enlace de tu", "el enlace tiene que ser de su") : wrongKind };
+  // De su cuenta, por el id del autor, antes de que lo revise el artista (A7/AD2). Si no se puede leer, se acepta y se
+  // comprueba al verificar. Completa el @ de los enlaces de TikTok que no lo llevan (M6).
+  const { checkPastedLink } = await import("@/lib/video-link-author");
+  const pasted = await checkPastedLink(creatorId, { platform: link.platform, url: link.url, handle: link.handle }, app.account_handle ?? null);
+  if (!pasted.ok) return { ok: false, error: by.kind === "admin" ? pasted.error.replace("tu cuenta vinculada", "su cuenta vinculada").replace("Pega el enlace de una publicación tuya.", "Tiene que ser una publicación suya.") : pasted.error };
   // Un vídeo suyo que «No cumple» y aún no se ha pagado sigue reservando su precio en la bolsa: el enlace nuevo lo
   // sustituye (submit_publication sobre ese mismo vídeo) en vez de crear otro, para no reservar dos veces.
   const { data: failed } = await admin
@@ -48,21 +58,21 @@ export async function sendVideoLink(creatorId: string, campaignId: string, url: 
         .rpc("submit_publication", {
           p_creator: creatorId,
           p_video: failed.id,
-          p_url: link.url,
+          p_url: pasted.url,
           p_platform: link.platform,
           p_external_id: link.key?.split(":")[1] ?? null,
           p_video_key: link.key ?? undefined,
-          p_handle: link.handle,
+          p_handle: pasted.handle,
         })
         .then((r) => ({ data: r.error ? null : { video_id: failed.id }, error: r.error }))
     : await admin.rpc("submit_video_link", {
     p_creator: creatorId,
     p_campaign: campaignId,
-    p_url: link.url,
+    p_url: pasted.url,
     p_platform: link.platform,
     p_external_id: link.key?.split(":")[1] ?? null,
     p_video_key: link.key ?? undefined,
-    p_handle: link.handle,
+    p_handle: pasted.handle,
   });
   if (error) {
     // Sin bolsa o sin saldo de la organización (11/11/2026): el mensaje de la base de datos es para el artista (su saldo,

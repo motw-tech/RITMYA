@@ -26,7 +26,7 @@ insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, ra
   ('a1966666-6666-6666-6666-666666666666', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'seg-app@test.local', '{"provider":"email","deleted":true}', '{"full_name":"Usuario"}', now(), now()),
   ('a1977777-7777-7777-7777-777777777777', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'baja-a1977777-7777-7777-7777-777777777777@usuarios.viralizamos.invalid', '{"provider":"email"}', '{}', now(), now());
 update public.profiles set role = 'admin' where id in ('a1911111-1111-1111-1111-111111111111', 'a1922222-2222-2222-2222-222222222222');
-update public.creators set review_status = 'approved', fiscal = '{"fiscal_name":"Creadora Seg","tax_id":"X1234567Z","iban":"ES9121000418450200051332"}'
+update public.creators set birth_date = coalesce(birth_date, '1990-01-01'), review_status = 'approved', fiscal = '{"fiscal_name":"Creadora Seg","tax_id":"X1234567Z","iban":"ES9121000418450200051332"}'
   where user_id = 'a1933333-3333-3333-3333-333333333333';
 -- El admin A tiene la verificación en dos pasos activada.
 insert into auth.mfa_factors (id, user_id, friendly_name, factor_type, status, created_at, updated_at, secret) values

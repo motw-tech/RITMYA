@@ -79,11 +79,12 @@ describe("plantillas", () => {
     expect(creatorApprovedMail("a@b.es", "Ana", "publication").text).toContain("publicado");
     expect(creatorApprovedMail("a@b.es", "Ana", "publication").text).not.toMatch(/48 horas/);
   });
-  it("sin nombre no hay «Hola ,» y la vinculación lleva a Cuentas vinculadas", async () => {
+  it("sin nombre no hay «Hola ,» y la vinculación lleva a Cuenta de TikTok, sin código en la bio", async () => {
     const { memberRemovedMail, accountLinkMail } = await import("@/lib/email");
     expect(memberRemovedMail("a@b.es", "", "Org").text).toContain("Hola,");
     expect(memberRemovedMail("a@b.es", "", "Org").text).not.toContain("Hola ,");
     expect(accountLinkMail("a@b.es", "Ana", "ana", "linked").text).toContain("/app/creador/cuentas-vinculadas");
+    for (const s of ["linked", "rejected", "unlinked"] as const) expect(accountLinkMail("a@b.es", "Ana", "ana", s).text).not.toMatch(/bio/);
   });
 });
 

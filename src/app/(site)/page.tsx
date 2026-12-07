@@ -5,23 +5,38 @@ import { Equalizer } from "@/components/site/Equalizer";
 import { Testimonials } from "@/components/site/Testimonials";
 import { Stories } from "@/components/site/Stories";
 import { GoodbyeNotice } from "@/components/site/GoodbyeNotice";
-import { fillVars, getClosing, getCommissions, getCreatorMinimum, getFaq, getHero, getHomeStats, getPricingParams, getSteps, getStories, getTestimonials } from "@/lib/config";
-import { formatCompact, formatEur, formatInt, formatPct } from "@/lib/format";
-import { jsonLd, pageMetadata, SITE_DESCRIPTION } from "@/lib/seo";
+import { StepTabs } from "@/components/site/StepTabs";
+import { fillVars, getClosing, getCommissions, getCreatorMinimum, getFaq, getHero, getSteps, getStories, getTestimonials } from "@/lib/config";
+import { getCampaignFlow } from "@/lib/campaign-settings";
+import { formatEur, formatInt, formatPct } from "@/lib/format";
+import { cpmEurText } from "@/lib/site-content";
+import { HOME_DESCRIPTION, HOME_KEYWORDS, homeTitle, jsonLd, pageMetadata } from "@/lib/seo";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const hero = await getHero();
-  return pageMetadata("home", { description: hero.subtitle || SITE_DESCRIPTION, path: "/" });
+  // SEO de la home para influencers (auditoría de Joan, 05/12/2026): título, descripción y palabras clave propios.
+  return pageMetadata("home", { title: await homeTitle(), absoluteTitle: true, description: HOME_DESCRIPTION, keywords: HOME_KEYWORDS, path: "/" });
 }
 
+/** Campañas abiertas ahora mismo (franja del hero: «+N campañas activas»). Sin dato, no se enseña. */
+async function activeCampaigns(): Promise<number> {
+  try {
+    const { count, error } = await createAdminClient().from("campaigns").select("id", { count: "exact", head: true }).in("status", ["approved", "active"]);
+    return error ? 0 : (count ?? 0);
+  } catch {
+    return 0;
+  }
+}
+
+const money = (eur: number) => formatEur(eur, eur % 1 ? 2 : 0);
+
 /*
-  Portada (rediseño del 11/11/2026). Textos editables desde Admin → Web: hero (titular, entradilla y botones), pasos,
-  historias, testimonios, preguntas frecuentes y cierre. Las cifras (precio por views, comisiones, plazos, premios)
-  salen de Parámetros, así que nunca se quedan desfasadas.
+  Portada (textos de Joan del 05/12/2026: la home es para influencers, con una pestaña y una tarjeta para artistas).
+  Editables desde Admin → Web: hero (titular, entradilla y botones), pasos de influencers, historias, testimonios,
+  preguntas frecuentes y cierre. Las cifras (comisiones, plazos, premios, referidos) salen de Parámetros.
 */
 export default async function HomePage() {
-  const [stats, faq, testimonials, hero, steps, stories, closing, commissions, pricing, minimum] = await Promise.all([
-    getHomeStats(),
+  const [faq, testimonials, hero, steps, stories, closing, commissions, minimum, flow, active] = await Promise.all([
     getFaq(),
     getTestimonials(),
     getHero(),
@@ -29,24 +44,47 @@ export default async function HomePage() {
     getStories(),
     getClosing(),
     getCommissions(),
-    getPricingParams(),
     getCreatorMinimum(),
+    getCampaignFlow(),
+    activeCampaigns(),
   ]);
-  const vars = { comision_retirada: formatPct(commissions.early_payout_pct).replace(" %", ""), plazo_cobro: String(commissions.payout_wait_days), cobro_anticipado_minimo: formatEur(commissions.early_payout_min_eur, commissions.early_payout_min_eur % 1 ? 2 : 0), comision_banco: formatEur(commissions.bank_transfer_fee_eur, commissions.bank_transfer_fee_eur % 1 ? 2 : 0), comision_servicio: formatPct(commissions.artist_pct).replace(" %", ""), comision_creador: formatPct(commissions.creator_fee_pct).replace(" %", ""), cobro_100: formatPct(100 - commissions.creator_fee_pct).replace(" %", ""), minimo_seguidores: formatInt(minimum.min_followers), minimo_views: formatInt(minimum.min_avg_views) };
+  const vars = {
+    comision_retirada: formatPct(commissions.early_payout_pct).replace(" %", ""),
+    plazo_cobro: String(commissions.payout_wait_days),
+    cobro_anticipado_minimo: money(commissions.early_payout_min_eur),
+    comision_banco: money(commissions.bank_transfer_fee_eur),
+    comision_servicio: formatPct(commissions.artist_pct).replace(" %", ""),
+    comision_creador: formatPct(commissions.creator_fee_pct).replace(" %", ""),
+    cobro_100: formatPct(100 - commissions.creator_fee_pct).replace(" %", ""),
+    minimo_seguidores: formatInt(minimum.min_followers),
+    minimo_views: formatInt(minimum.min_avg_views),
+    cpm_maximo: cpmEurText(),
+    plazo_respuesta: String(flow.counter_hours),
+    plazo_publicar: String(flow.publish_days * 24),
+    plazo_revision: String(flow.review_hours),
+  };
   const faqItems = faq.enabled ? faq.items.map((f) => ({ q: f.q, a: fillVars(f.a, vars) })) : [];
   const faqLd = faqItems.length
     ? { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: faqItems.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } })) }
     : null;
 
-  // Línea en mono bajo los botones: cifras reales si las hay; si no, las reglas del juego.
-  const proof = [
-    stats.creators > 0 && `${formatInt(stats.creators)} creadores`,
-    stats.videos > 0 && `${formatInt(stats.videos)} vídeos publicados`,
-    stats.views > 0 && `${formatCompact(stats.views)} views`,
-  ].filter(Boolean) as string[];
-  const rules = [`Mínimo ${formatInt(minimum.min_avg_views)} views de mediana`, "Pago por vídeo verificado", `Cobro gratis a ${commissions.payout_wait_days} días`];
-  const cpm = Number(pricing.cpm_eur) || 1;
+  // Franja bajo los botones: siempre la de Joan (L8b), «+N campañas activas · Tú pones el precio · Retiro gratis a N
+  // días»; las cifras de Admin → Web (influencers, vídeos, views) ya no la sustituyen.
+  const rules =[active > 0 && `+${formatInt(active)} campañas activas`, "Tú pones el precio", `Retiro gratis a ${commissions.payout_wait_days} días`].filter(Boolean) as string[];
   const accentWord = hero.words[0] ?? "";
+  const pool = formatPct(commissions.prize_pool_pct);
+  const poolMax = Number(commissions.prize_pool_max_eur) > 0 ? ` (hasta ${Number(commissions.prize_pool_max_eur).toLocaleString("es-ES")} €)` : "";
+  const pct = (n: number) => formatPct(n);
+
+  // Pestaña Artistas: los 6 pasos con los plazos de Parámetros (sin «tope máximo de fee»).
+  const artistSteps = [
+    { title: "Crea tu campaña", text: "Pon el sound de TikTok, el brief y el presupuesto. La revisamos y la publicamos para los influencers." },
+    { title: "Recibe propuestas", text: "Cada influencer te propone su precio dentro del rango que le asignamos según su alcance y su engagement." },
+    { title: "Decide a quién pagas", text: `Aceptas, haces una contraoferta o rechazas: tú decides a qué influencer pagas y cuánto. Tienen ${flow.counter_hours} h para responder a una contraoferta.` },
+    { title: "Publican con tu canción", text: `Cada influencer tiene ${flow.publish_days * 24} h para publicar su vídeo y pegar el enlace. Comprobamos que es de su cuenta.` },
+    { title: "Apruebas cada vídeo", text: `Tienes ${flow.review_hours} h para aprobarlo o pedir cambios. Tu dinero no sale hasta que apruebas el vídeo.` },
+    { title: "Mide y premia", text: `Sigue los resultados en tu panel. El ${pool} premia a los 3 vídeos que más rinden; lo que no se gasta vuelve a tu saldo.` },
+  ];
 
   return (
     <>
@@ -58,7 +96,7 @@ export default async function HomePage() {
         <div aria-hidden className="r-glow absolute inset-0" />
         <Equalizer className="pointer-events-none absolute inset-x-0 bottom-0 h-[34%] opacity-70 [mask-image:linear-gradient(to_top,black,transparent)] sm:h-[42%]" />
         <Container className="relative pb-28 pt-14 sm:pb-40 sm:pt-24">
-          <Kicker>{hero.eyebrow || "Marketplace de creadores para música"}</Kicker>
+          <Kicker>{hero.eyebrow || "Gana dinero haciendo campañas de audio en TikTok"}</Kicker>
           <h1 className="mt-7 max-w-5xl text-[3.2rem] sm:text-[5.5rem] lg:text-[7rem]">
             {hero.title}
             {accentWord && (
@@ -75,11 +113,11 @@ export default async function HomePage() {
             </SiteLink>
             {hero.secondary_label && hero.secondary_href && (
               <SiteLink href={hero.secondary_href} className="btn-secondary btn-lg">
-                {hero.secondary_label} <Arrow dir="down" />
+                {hero.secondary_label} <Arrow />
               </SiteLink>
             )}
           </div>
-          <p className="r-mono mt-8 text-[11px] leading-relaxed text-muted">{(proof.length ? proof : rules).join(" · ")}</p>
+          <p className="r-mono mt-8 text-[11px] leading-relaxed text-muted">{rules.join(" · ")}</p>
         </Container>
       </section>
 
@@ -88,7 +126,7 @@ export default async function HomePage() {
         <Container className="flex flex-col gap-5 py-8 lg:flex-row lg:items-center lg:gap-10">
           <p className="r-mono shrink-0 text-[11px] text-brand-ink">En cada campaña</p>
           <ul className="flex flex-wrap gap-2.5">
-            {["Creadores con cara y audiencia real", "Vídeos verificados uno a uno", "Presupuesto cerrado", `Bolsa de premios del ${formatPct(commissions.prize_pool_pct)}${Number(commissions.prize_pool_max_eur) > 0 ? ` (hasta ${Number(commissions.prize_pool_max_eur).toLocaleString("es-ES")} €)` : ""}`, "Sin exclusividad"].map((t) => (
+            {["Influencers con cara y audiencia real", "Precio según tu alcance", `Premio para los 3 vídeos que más rinden: bolsa del ${pool}${poolMax}`, "Sin exclusividad"].map((t) => (
               <li key={t} className="r-chip">
                 {t}
               </li>
@@ -97,23 +135,23 @@ export default async function HomePage() {
         </Container>
       </section>
 
-      {/* 01 · Para quién */}
-      <Section n={1} eyebrow="Para quién es" title="Dos lados," accent="un mismo ritmo." intro="Artistas y sellos que quieren su canción en cuentas reales, y creadores con audiencia propia que quieren cobrar por lo que ya hacen.">
+      {/* 01 · Para quién (la tarjeta de influencers primero: la home es para ellos) */}
+      <Section n={1} eyebrow="Para quién es" title="Meritocracia" accent="por los dos lados." intro="Artistas que quieren su canción en cuentas reales sin pagar de más, e influencers que quieren cobrar lo que se merecen por lo que ya hacen.">
         <div className="grid gap-4 lg:grid-cols-2">
           {[
             {
-              tag: "Artistas, sellos y managers",
-              title: "Tu canción en decenas de cuentas reales.",
-              points: ["Eliges a los creadores por sus métricas, o lo hacemos por ti.", "Solo se pagan los vídeos publicados que cumplen tu brief.", `El ${formatPct(commissions.prize_pool_pct)} premia a los 3 vídeos que más rinden.`],
-              href: "/artistas",
-              cta: "Lanzar una campaña",
+              tag: "Influencers",
+              title: "Ahora tú decides cuánto ganas por tus TikToks.",
+              points: ["Tu precio va según tu alcance: si tu alcance sube, cobras más.", "Pones tu precio y ves desde el principio cuánto vas a recibir.", `Retira cuando quieras: gratis a los ${commissions.payout_wait_days} días o con un ${pct(commissions.early_payout_pct)} antes.`],
+              href: "/registro",
+              cta: "Empezar a cobrar",
             },
             {
-              tag: "Creadores de contenido",
-              title: "Cobra por vídeo, haga las views que haga.",
-              points: [`Tu precio sale de tus views: ${formatEur(cpm, cpm % 1 ? 2 : 0)} por cada 1.000 de mediana.`, "Propones en las campañas que te encajan, sin exclusividad.", `Cobro gratis a los ${commissions.payout_wait_days} días por transferencia (sin comisión a Revolut).`],
-              href: "/creadores",
-              cta: "Crear mi perfil",
+              tag: "Artistas, sellos y managers",
+              title: "Agiliza tus campañas y deja de pagar de más.",
+              points: ["Tú decides a qué influencer quieres pagar y cuánto quieres pagarle a cada uno.", `CPM máximo estimado de ${cpmEurText()}.`, "Tu dinero no sale hasta que apruebas el vídeo.", `El ${pool} premia a los 3 vídeos que más rinden.`],
+              href: "/artistas",
+              cta: "Lanzar mi campaña",
             },
           ].map((c, i) => (
             <article key={c.tag} className="r-card r-card-hover flex flex-col p-7 sm:p-10" data-reveal data-reveal-delay={String(i * 100)}>
@@ -135,10 +173,15 @@ export default async function HomePage() {
         </div>
       </Section>
 
-      {/* 02 · Cómo funciona (Admin → Web → Pasos) */}
+      {/* 02 · Cómo funciona: pestañas Influencers (Admin → Web → Pasos) y Artistas, con los plazos a la vista */}
       {steps.enabled && steps.steps.length > 0 && (
-        <Section n={2} id="como-funciona" eyebrow={steps.eyebrow || "Cómo funciona"} title={steps.title} accent={steps.highlight} intro={<>Del brief al cobro, cada paso queda registrado en la plataforma. <Link href="/como-funciona" className="text-foreground underline decoration-brand underline-offset-4">Ver el proceso completo</Link>.</>}>
-          <NumberedRows items={steps.steps.map((s) => ({ title: s.title, text: s.text }))} />
+        <Section n={2} id="como-funciona" eyebrow={steps.eyebrow || "Cómo funciona"} title={steps.title} accent={steps.highlight} intro={<>{`${vars.plazo_respuesta} h para responder, ${vars.plazo_publicar} h para publicar. `}<Link href="/como-funciona" className="text-foreground underline decoration-brand underline-offset-4">Ver el proceso completo</Link>.</>}>
+          <StepTabs
+            tabs={[
+              { label: "Influencers", content: <NumberedRows items={steps.steps.map((s) => ({ title: s.title, text: fillVars(s.text, vars) }))} /> },
+              { label: "Artistas", content: <NumberedRows items={artistSteps} /> },
+            ]}
+          />
           {steps.cta_label && steps.cta_href && (
             <div className="mt-10" data-reveal>
               <SiteLink href={steps.cta_href} className="btn-primary btn-lg">
@@ -149,10 +192,34 @@ export default async function HomePage() {
         </Section>
       )}
 
+      {/* 03 · Invita y gana (referidos de influencers, de Parámetros) */}
+      <Section
+        n={3}
+        id="invita"
+        eyebrow="Invita y gana · Por tiempo limitado"
+        title="Invita a tus amigos"
+        accent="y gana con sus campañas."
+        intro={`${pct(commissions.referral_creator_pct)} de sus ${commissions.referral_creator_campaigns} primeras campañas con tus ${commissions.referral_creator_first_n} primeros amigos; ${pct(commissions.referral_creator_top_pct)} a partir del ${commissions.referral_creator_first_n + 1}.º. Lo pagamos nosotros: a tu amigo no se le quita nada.`}
+      >
+        <SiteLink href="/registro" className="btn-secondary btn-lg">
+          Consigue tu enlace <Arrow />
+        </SiteLink>
+      </Section>
+
+      {/* 04 · Retira tu dinero */}
+      <Section
+        n={4}
+        id="retira"
+        eyebrow="Retiradas"
+        title="Retira tu dinero"
+        accent="cuando quieras."
+        intro={`Entero a los ${commissions.payout_wait_days} días o con un ${pct(commissions.early_payout_pct)} si lo quieres antes. A Revolut, gratis.`}
+      />
+
       {/* Historias y testimonios: solo con contenido real (Admin → Web). */}
       {stories.enabled && stories.cards.length > 0 && <Stories content={stories} />}
       {testimonials.enabled && testimonials.items.length > 0 && (
-        <Section n={3} eyebrow={testimonials.eyebrow || "Opiniones"} title={testimonials.title}>
+        <Section n={5} eyebrow={testimonials.eyebrow || "Opiniones"} title={testimonials.title}>
           <Testimonials items={testimonials.items} />
         </Section>
       )}

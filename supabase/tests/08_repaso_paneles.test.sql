@@ -21,7 +21,7 @@ update public.config set value = value || '{"creator_markup_pct": 0}'::jsonb whe
 insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, raw_user_meta_data, created_at, updated_at) values
   ('f8111111-1111-1111-1111-111111111111', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'paneles-c@test.local', '{"provider":"email"}', '{"full_name":"Creadora Paneles"}', now(), now()),
   ('f8333333-3333-3333-3333-333333333333', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'paneles-org@test.local', '{"provider":"email","role":"artist"}', '{"full_name":"Sello Paneles"}', now(), now());
-update public.creators set review_status = 'approved' where user_id = 'f8111111-1111-1111-1111-111111111111';
+update public.creators set birth_date = coalesce(birth_date, '1990-01-01'), review_status = 'approved' where user_id = 'f8111111-1111-1111-1111-111111111111';
 insert into public.creator_accounts (creator_id, platform, handle, median_views_30d, verified, link_status, linked_at)
   values ('f8111111-1111-1111-1111-111111111111', 'tiktok', 'cuentagrande', 10000, true, 'linked', now());
 insert into public.organizations (id, name, service_pct) values ('f8eeeeee-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Sello Paneles', 0);
@@ -79,7 +79,7 @@ select is(public.campaign_free_cents('f8eeeeee-cccc-cccc-cccc-cccccccccc02'), 0:
 select is(public.campaign_free_cents('f8eeeeee-cccc-cccc-cccc-cccccccccc02'), (public.campaign_budget('f8eeeeee-cccc-cccc-cccc-cccccccccc02') ->> 'free_cents')::bigint,
   'mismo libre que campaign_budget');
 select is(public.campaign_availability('f8eeeeee-cccc-cccc-cccc-cccccccccc02'), 'sin_bolsa', 'la campaña sale como bolsa agotada');
-select throws_like($$ select pg_temp.new_video(4, 'f8eeeeee-cccc-cccc-cccc-cccccccccc02') $$, '%bolsa de esta campaña está agotada%',
+select throws_like($$ select pg_temp.new_video(4, 'f8eeeeee-cccc-cccc-cccc-cccccccccc02') $$, '%presupuesto de esta campaña está agotado%',
   'y submit_video responde lo mismo que ve el creador');
 -- Desde la reserva al aceptar (20261112120000), la propuesta aceptada de 100 € ocupa su precio aunque no haya vídeo.
 select is(public.campaign_free_cents('f8eeeeee-cccc-cccc-cccc-cccccccccc03'), 90000::bigint, 'campaña sin vídeos: libre todo menos la propuesta aceptada');

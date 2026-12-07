@@ -18,7 +18,7 @@ function Card({ c, i, example }: { c: ShowcaseCard; i: number; example: boolean 
   return (
     <li className="relative h-[220px] w-[300px] shrink-0 overflow-hidden rounded-2xl bg-foreground text-white sm:h-[260px] sm:w-[360px]">
       {c.image ? (
-        <Image src={c.image} alt={c.image_alt ?? ""} fill sizes="(min-width: 640px) 360px, 300px" className="object-cover" />
+        <Image src={c.image} alt={c.image_alt || `Campaña de ${c.name} en TikTok`} fill sizes="(min-width: 640px) 360px, 300px" className="object-cover" />
       ) : (
         <div className="absolute inset-0" style={{ background: THEME_GRADIENTS[i % THEME_GRADIENTS.length] }} />
       )}

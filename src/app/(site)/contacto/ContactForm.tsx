@@ -67,7 +67,7 @@ export function ContactForm({ responsible, email }: { responsible: string; email
       <div>
         <label className="label" htmlFor="kind">Soy</label>
         <select className="input" {...fieldProps("kind")}>
-          <option value="creador">Creador de contenido</option>
+          <option value="creador">Influencer</option>
           <option value="artista">Artista o manager</option>
           <option value="sello">Sello discográfico</option>
           <option value="marca">Marca</option>

@@ -1,6 +1,6 @@
 -- Comisiones del 11/11/2026 (20261111110000_comision_creador_servicio.sql), con los parámetros que deja la migración:
 --  · el creador propone 100 → la bolsa paga 100 → el creador recibe 90 (10 % de comisión) → 10 € para Ritmya;
---  · el artista ve 120 (precio del creador + 20 %) y su presupuesto es el total, del que el 20 % es de Ritmya
+--  · el artista ve 125 (precio del creador ÷ 0,80, desde 20261206100000) y su presupuesto es el total, del que el 20 % es de Ritmya
 --    (20261112100000_servicio_20_total).
 -- Se ejecutan como postgres sin sesión (= service role).
 begin;
@@ -20,7 +20,7 @@ insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, ra
   ('46111111-1111-1111-1111-111111111111', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'n-c@test.local', '{"provider":"email"}', '{"full_name":"Creadora N"}', now(), now()),
   ('46333333-3333-3333-3333-333333333333', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'n-org@test.local', '{"provider":"email","role":"artist"}', '{"full_name":"Sello N"}', now(), now());
 update public.profiles set role = 'artist' where id = '46333333-3333-3333-3333-333333333333';
-update public.creators set review_status = 'approved', fiscal = '{"kind":"autonomo","tax_id":"X1234567Z","iban":"ES9121000418450200051332"}'
+update public.creators set birth_date = coalesce(birth_date, '1990-01-01'), review_status = 'approved', fiscal = '{"kind":"autonomo","tax_id":"X1234567Z","iban":"ES9121000418450200051332"}'
   where user_id = '46111111-1111-1111-1111-111111111111';
 insert into public.creator_accounts (creator_id, platform, handle, link_status, linked_at) values
   ('46111111-1111-1111-1111-111111111111', 'tiktok', 'creadora.n', 'linked', now());
@@ -36,8 +36,8 @@ select is((select service_pct from public.organizations where id = '46aaaaaa-aaa
 -- El artista ingresa 1.000 €: 200 € de servicio (20 % del total) y 800 € de saldo (lo ve como 1.000 €).
 select is((public.org_transaction('46aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'deposit', 100000, 'Transferencia', null, null, '46999999-0000-0000-0000-000000000001') ->> 'fee_cents')::int,
   20000, 'ingreso de 1.000 €: 200 € de servicio');
-select is(public.org_gross_cents('46aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 10000), 12000::bigint, 'el precio del creador + 20 %: 100 € → 120 €');
-select is(public.org_gross_cents('46aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 29500), 35400::bigint, 'una propuesta de 295 € la ve a 354 € (295 + 20 %)');
+select is(public.org_gross_cents('46aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 10000), 12500::bigint, 'el precio del creador con el 20 % del total: 100 € → 125 € (lo que se le descuenta)');
+select is(public.org_gross_cents('46aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 29500), 36875::bigint, 'una propuesta de 295 € la ve a 368,75 € (295 ÷ 0,80)');
 
 -- ---------- Propuesta, aceptación y pago ----------
 select isnt(public.apply_to_campaign('46111111-1111-1111-1111-111111111111', '46cccccc-cccc-cccc-cccc-cccccccccccc', 10000, null), null, 'la creadora propone 100 €');

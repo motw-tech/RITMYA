@@ -1,5 +1,6 @@
 "use server";
-import { fromOrgPrice, orgInputToNet, orgPriceInputToNet } from "@/lib/economics";
+import { fromOrgPrice, fromOrgPriceExact, orgInputToNet, orgPriceInputToNet } from "@/lib/economics";
+import { campaignServicePct } from "@/lib/campaign-service";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
@@ -12,15 +13,18 @@ import { formatMoney } from "@/lib/pricing";
 import { siteUrl } from "@/lib/env";
 import { checked, dbErrorMessage, reportError } from "@/lib/db";
 import { audit } from "@/lib/audit";
-import { deliverableEmail, notifyOrg, userContact } from "@/lib/notify";
-import { execStrikePenalty, maybeRequireApproval } from "@/lib/money-ops";
+import { deliverableEmail, notifyOrg } from "@/lib/notify";
+import { execStrikePenalty } from "@/lib/money-ops";
 import { canTransition } from "@/lib/campaign-transitions";
 import { CAMPAIGN_STATUS } from "@/lib/org-types";
 import { invalid, optionalHttpUrl, optionalInt, optionalNumber, requiredNumber, uuid, z } from "@/lib/validation";
 import type { ActionState } from "@/lib/action-state";
 import type { CampaignStatus, Json, VideoStatus } from "@/lib/database.types";
 import { hasPermission, permissionError } from "@/lib/admin-permissions";
-import { briefProblem, cpmField, formatBriefsField, formatBriefsRow, formatsField, formatsProblem, hashtagsField, platformsField, targetCitiesField, targetGenderField, type FormatBriefs } from "@/lib/campaign-form";
+import { briefProblem, campaignRulesProblems, cpmField, durationProblem, firstProblem, formatBriefsField, formatBriefsRow, formatsField, formatsProblem, hashtagsField, isTikTokPostUrl, platformsField, SOUND_IS_POST, targetCitiesField, targetGenderField, type FormatBriefs } from "@/lib/campaign-form";
+import { getCampaignFlow } from "@/lib/campaign-settings";
+import { isShortTikTok, resolveSoundUrl } from "@/lib/scraping/short-links";
+import { billingPublishProblem, publishRulesProblem, SOUND_NOT_RESOLVED } from "@/lib/campaign-publish-rules";
 import { servicesFromForm, servicesRow } from "@/lib/campaign-services";
 import { contentTypeForFormats, cpmsForFormats, FORMATS, parseCpmByFormat, type Format } from "@/lib/campaign-formats";
 import { getPricingParams } from "@/lib/config";
@@ -28,13 +32,14 @@ import type { PricingParams } from "@/lib/pricing";
 import { changeRequestError } from "@/lib/campaign-rules";
 import { todayMadrid } from "@/lib/creator/rules";
 import { madridDayEndIso } from "@/lib/dates";
+import { ageCheck } from "@/lib/creator/demographics";
 
-const LABELS = { org_id: "Organización", name: "Nombre", platforms: "Redes", hashtags: "Hashtags y menciones", sound_url: "Sound", cover_url: "Portada", cover_video_url: "Vídeo de portada", material_url: "Material", budget_eur: "Bolsa", cpm_eur: "CPM", formats: "Formatos", cpm_photo_trend: "CPM de fotos", cpm_lipsync: "CPM de lip sync", cpm_dance_trend: "CPM de baile", suggested_min_eur: "Orientación mínima", suggested_max_eur: "Orientación máxima", end_date: "Fin", max_creators: "Máx. creadores", max_videos_per_creator: "Máx. vídeos por creador", counter_eur: "Contraoferta", reason: "Motivo", amount_eur: "Importe" };
+const LABELS = { org_id: "Organización", name: "Nombre", platforms: "Redes", hashtags: "Hashtags y menciones", sound_url: "Sound", cover_url: "Portada", cover_video_url: "Vídeo de portada", material_url: "Material", budget_eur: "Presupuesto", cpm_eur: "CPM", formats: "Formatos", cpm_photo_trend: "CPM de fotos", cpm_lipsync: "CPM de lip sync", cpm_dance_trend: "CPM de baile", suggested_min_eur: "Orientación mínima", suggested_max_eur: "Orientación máxima", end_date: "Fin", max_creators: "Máx. creadores", max_videos_per_creator: "Máx. vídeos por creador", counter_eur: "Contraoferta", reason: "Motivo", amount_eur: "Importe" };
 
 const money = optionalNumber(z.number().min(0).max(1_000_000));
 // Bolsa y máximos de la campaña (mismo criterio que src/lib/campaign-form.ts): vacío = sin bolsa / sin límite; con 0
 // la campaña no admitiría a nadie (accept_application, approve_video).
-const budgetMoney = optionalNumber(z.number().min(1, "mínimo 1 € (déjala vacía si no quieres bolsa).").max(1_000_000));
+const budgetMoney = optionalNumber(z.number().min(1, "mínimo 1 € (déjalo vacío si no quieres presupuesto).").max(1_000_000));
 const limitInt = optionalNumber(z.number().int("Escribe un número entero.").min(1, "mínimo 1 (déjalo vacío si no quieres límite).").max(10_000));
 const date = z.preprocess((v) => (v === "" || v == null ? undefined : v), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha no válida.").optional());
 
@@ -146,13 +151,16 @@ const clean = (d: z.infer<typeof fieldsSchema>, params: PricingParams) => ({
  */
 async function moneyToNet<T extends { org_id: string; budget_cents: number | null; suggested_min_cents: number | null; suggested_max_cents: number | null }>(
   row: T,
-  current: { budget_cents: number | null; suggested_min_cents: number | null; suggested_max_cents: number | null } | null,
+  current: { id: string; org_id: string; status: string; budget_cents: number | null; suggested_min_cents: number | null; suggested_max_cents: number | null } | null,
 ): Promise<T> {
   if (row.budget_cents == null && row.suggested_min_cents == null && row.suggested_max_cents == null) return row;
   // Sin el % de la organización no se convierte con uno por defecto (una con el 10 % se guardaría al 20 %): error.
   const { data, error } = await createAdminClient().from("organizations").select("service_pct").eq("id", row.org_id).maybeSingle();
   if (error || data?.service_pct == null) throw new Error("No se ha podido leer el % de servicio de la organización. Inténtalo de nuevo.");
-  const pct = data.service_pct;
+  // Una campaña ya creada usa su % (fijado al crearla, 05/12/2026); el de la organización nueva solo si un borrador cambia
+  // de organización (como campaigns_service_snapshot).
+  const followsOrg = !current || (row.org_id !== current.org_id && ["draft", "pending_review", "pending_approval", "approved"].includes(current.status));
+  const pct = followsOrg ? Number(data.service_pct) : await campaignServicePct(current.id, data.service_pct);
   return {
     ...row,
     budget_cents: row.budget_cents != null ? orgInputToNet(row.budget_cents, current?.budget_cents ?? null, pct) ?? row.budget_cents : null,
@@ -177,10 +185,24 @@ export async function createCampaign(_prev: ActionState, formData: FormData): Pr
   // Fijar la bolsa es una decisión de dinero: el mismo permiso que cambiarla al editar (updateCampaign).
   if (p.data.budget_eur != null) {
     const deniedMoney = permissionError(s.profile, "money.adjust");
-    if (deniedMoney) return { error: deniedMoney, fieldErrors: { budget_eur: "Hace falta «Mover dinero»: déjala vacía para crearla sin bolsa." } };
+    if (deniedMoney) return { error: deniedMoney, fieldErrors: { budget_eur: "Hace falta «Mover dinero»: déjalo vacío para crearla sin presupuesto." } };
   }
   const noFormats = formatsProblem(p.data.formats);
   if (noFormats) return { error: noFormats, fieldErrors: { formats: noFormats } };
+  // A4/A6 de la auditoría de Joan: sound de TikTok, artista, canción, presupuesto mínimo y un mes como mucho. Un
+  // borrador puede ir incompleto (solo se comprueba lo escrito); al enviarlo a la organización, todo (el presupuesto,
+  // si quien lo crea puede fijarlo: si no, lo vuelve a exigir la publicación).
+  {
+    const full = p.data.status === "pending_approval";
+    const all = campaignRulesProblems(p.data, { minBudgetEur: (await getCampaignFlow()).min_budget_eur, requireBudget: full && !permissionError(s.profile, "money.adjust") });
+    const filled = (k: string) => { const x = (p.data as Record<string, unknown>)[k]; return x != null && x !== ""; };
+    const rules = full ? all : Object.fromEntries(Object.entries(all).filter(([k]) => filled(k)));
+    const long = durationProblem(p.data.start_date, p.data.end_date);
+    if (long) rules.end_date = long;
+    if (firstProblem(rules)) return { error: firstProblem(rules)!, fieldErrors: rules };
+  }
+  p.data.sound_url = (await resolveSoundUrl(p.data.sound_url)) || undefined;
+  if (isTikTokPostUrl(p.data.sound_url)) return { error: SOUND_IS_POST, fieldErrors: { sound_url: SOUND_IS_POST } };
   // El CPM fija lo que cobra cada creador: el mismo permiso que la bolsa. El CPM por formato (13/11/2026) lo pone
   // Ritmya: sin «Mover dinero» se crea con los de Parámetros (el formulario no deja cambiarlos).
   if (p.data.cpm_eur != null && p.data.cpm_mode !== "format") {
@@ -206,6 +228,8 @@ export async function createCampaign(_prev: ActionState, formData: FormData): Pr
     const r = await notifyOrg(p.data.org_id, `Nueva campaña para aprobar: ${p.data.name}`, `hemos preparado la campaña «${p.data.name}». Entra en tu panel, revisa el brief y apruébala para que los creadores empiecen.`, orgHref(data.id), { wait: true, label: "Ver la campaña", template: "campaign.to_approve", context: { campaign_id: data.id } });
     aviso = `Campaña creada. ${mailsInfo(r, "persona(s) de la organización")}`;
   }
+  // A13: si TikTok no abrió el enlace corto del sound, se dice en la ficha.
+  if (p.data.sound_url && isShortTikTok(p.data.sound_url)) aviso = `${aviso ? `${aviso} ` : ""}${SOUND_NOT_RESOLVED}`;
   redirect(`/app/admin/campanas/${data.id}${aviso ? `?aviso=${encodeURIComponent(aviso)}` : ""}`);
 }
 
@@ -224,6 +248,12 @@ export async function updateCampaign(_prev: ActionState, formData: FormData): Pr
   if (!before) return { error: "Campaña no encontrada." };
   const noFormats = formatsProblem(p.data.formats, before.formats ?? []);
   if (noFormats) return { error: noFormats, fieldErrors: { formats: noFormats } };
+  if (p.data.sound_url && p.data.sound_url !== before.sound_url) {
+    p.data.sound_url = (await resolveSoundUrl(p.data.sound_url)) || undefined;
+    if (isTikTokPostUrl(p.data.sound_url)) return { error: SOUND_IS_POST, fieldErrors: { sound_url: SOUND_IS_POST } };
+  }
+  // A13: enlace corto del sound nuevo que TikTok no ha abierto: se guarda tal cual y se avisa.
+  const soundShort = !!p.data.sound_url && p.data.sound_url !== before.sound_url && isShortTikTok(p.data.sound_url);
   let next = clean(p.data, await getPricingParams());
   try {
     next = await moneyToNet(next, before);
@@ -245,11 +275,21 @@ export async function updateCampaign(_prev: ActionState, formData: FormData): Pr
   if (published || before.status === "pending_approval") {
     const noBrief = briefProblem(next.brief);
     if (noBrief) return { error: noBrief, fieldErrors: { brief: noBrief } };
+    // A4: sound de TikTok, artista, canción y presupuesto mínimo, solo en lo que se cambia (una campaña antigua puede
+    // corregir otros datos). El presupuesto se compara en neto con el guardado; el mínimo, en lo que se escribe.
+    if (before.kind !== "macro") {
+      const rules = campaignRulesProblems(p.data, {
+        minBudgetEur: (await getCampaignFlow()).min_budget_eur,
+        requireBudget: false,
+        previous: { sound_url: before.sound_url, artist_name: before.artist_name, song_title: before.song_title, budget_eur: next.budget_cents === before.budget_cents ? (p.data.budget_eur ?? null) : Number.NaN },
+      });
+      if (firstProblem(rules)) return { error: firstProblem(rules)!, fieldErrors: rules };
+    }
   }
   if (published) {
     const { count: accepted, error: countError } = await admin.from("campaign_applications").select("id", { count: "exact", head: true }).eq("campaign_id", id.data).eq("status", "accepted");
     if (countError) return { error: dbErrorMessage(countError) };
-    const bad = changeRequestError(next, accepted ?? 0, next.end_date !== before.end_date);
+    const bad = changeRequestError({ ...next, kind: before.kind }, accepted ?? 0, next.end_date !== before.end_date || next.start_date !== before.start_date);
     if (bad) return { error: `No se puede guardar: ${bad}` };
   }
   // Cambiar la bolsa es una decisión de dinero: el mismo permiso que forzar una ampliación (decideBudgetRequest).
@@ -298,13 +338,14 @@ export async function updateCampaign(_prev: ActionState, formData: FormData): Pr
   if (next.budget_cents != null && next.budget_cents !== before.budget_cents) {
     // Solo un aviso tras guardar: si no se puede leer el saldo, se dice en lugar de compararlo con 0 €.
     const balance = await orgBalance(next.org_id).catch(() => null);
-    if (balance == null) info = "Guardado, pero no se ha podido leer el saldo de la organización para compararlo con la bolsa.";
-    else if (next.budget_cents - spentCents > balance) info = `Ojo: lo que queda de bolsa (${formatMoney(next.budget_cents - spentCents)}) supera el saldo de la organización (${formatMoney(balance)}).`;
+    if (balance == null) info = "Guardado, pero no se ha podido leer el saldo de la organización para compararlo con el presupuesto.";
+    else if (next.budget_cents - spentCents > balance) info = `Ojo: lo que queda de presupuesto (${formatMoney(next.budget_cents - spentCents)}) supera el saldo de la organización (${formatMoney(balance)}).`;
   }
   revalidatePath(`/app/admin/campanas/${id.data}`);
   revalidatePath("/app/admin/campanas");
   revalidatePath("/app/artista", "layout");
   revalidatePath("/app/creador/campanas");
+  if (soundShort) info = `${info ? `${info} ` : ""}${SOUND_NOT_RESOLVED}`;
   return { ok: true, info };
 }
 
@@ -350,7 +391,7 @@ export async function setCampaignStatus(_prev: ActionState, formData: FormData):
   if (!p.success) return invalid(p.error);
   const to = p.data.status as CampaignStatus;
   const admin = createAdminClient();
-  const { data: c, error: readError } = await admin.from("campaigns").select("id, name, org_id, status, brief, end_date, budget_cents, trend_by_ritmya").eq("id", p.data.id).maybeSingle();
+  const { data: c, error: readError } = await admin.from("campaigns").select("id, name, org_id, status, brief, end_date, budget_cents, trend_by_ritmya, kind, sound_url, artist_name, song_title").eq("id", p.data.id).maybeSingle();
   if (readError) return { error: dbErrorMessage(readError) };
   if (!c) return { error: "Campaña no encontrada." };
   const from = c.status as CampaignStatus;
@@ -381,6 +422,16 @@ export async function setCampaignStatus(_prev: ActionState, formData: FormData):
   // Aprobarla en nombre de la organización: como al publicar una propuesta (approveCampaignReview), con la fecha de
   // fin ya pasada nadie podría apuntarse.
   if (to === "approved" && c.end_date && c.end_date < todayMadrid()) return { error: "La fecha de fin ya ha pasado: cámbiala en «Datos de la campaña» antes de aprobarla." };
+  // A4: no se publica sin sound de TikTok, artista, canción y el presupuesto mínimo.
+  if (to === "approved" || to === "pending_approval") {
+    const bad = await publishRulesProblem(c);
+    if (bad) return { error: `${bad} Complétalo en «Datos de la campaña».` };
+  }
+  // A17: aprobarla en nombre de la organización exige sus datos fiscales y una factura pagada o un contrato.
+  if (to === "approved" && !published) {
+    const badBilling = await billingPublishProblem(c.org_id, "admin");
+    if (badBilling) return { error: badBilling };
+  }
   const now = new Date().toISOString();
   const closing = to === "cancelled" || to === "finished";
   // Cancelada: no se puede aprobar nada; terminada: se pueden revisar los enviados, pero no reenviar cambios.
@@ -440,7 +491,7 @@ export async function setCampaignStatus(_prev: ActionState, formData: FormData):
   if (to === "approved" && c.budget_cents != null) {
     const [{ data: free, error: freeError }, { data: org }] = await Promise.all([admin.rpc("org_free_balance", { p_org: c.org_id }), admin.from("organizations").select("credit_limit_cents").eq("id", c.org_id).maybeSingle()]);
     const credit = org?.credit_limit_cents ?? 0;
-    if (!freeError && free != null && Number(free) + credit < 0) info.push(`La bolsa (${formatMoney(c.budget_cents)}) supera su saldo libre${credit ? " y el crédito permitido" : ""}: la diferencia se suma a su saldo como «Bolsa de la campaña».`);
+    if (!freeError && free != null && Number(free) + credit < 0) info.push(`El presupuesto (${formatMoney(c.budget_cents)}) supera su saldo libre${credit ? " y el crédito permitido" : ""}: la diferencia queda pendiente de ingresar (su saldo quedará en negativo).`);
   }
   if (to === "pending_approval") {
     info.push(mailsInfo(await notifyOrg(c.org_id, `Campaña para aprobar: ${c.name}`, `la campaña «${c.name}» está lista para tu revisión. Entra en tu panel, mira el brief y apruébala.`, orgHref(c.id), { wait: true, panel: false, label: "Ver la campaña", template: "campaign.to_approve", context: { campaign_id: c.id } }), "persona(s) de la organización"));
@@ -528,8 +579,8 @@ export async function decideApplicationAdmin(_prev: ActionState, formData: FormD
   if (d.action === "counter" && d.counter_eur == null) return { error: "Indica la contraoferta en euros.", fieldErrors: { counter_eur: "Obligatoria." } };
   // La contraoferta se escribe como la ve el artista (con su % de servicio) y se guarda en neto, como la suya.
   const shown = Math.round((d.counter_eur ?? 0) * 100);
-  const pct = Number(app.campaigns?.organizations?.service_pct ?? 0);
-  const r = await decideApplication(s.userId, "admin", d.id, d.action === "counter" ? { action: "counter", counter_cents: fromOrgPrice(shown, pct), shown_cents: shown, note: d.note } : d.action === "reject" ? { action: "reject", note: d.note } : { action: "accept" }, d.action === "accept" ? (d.expected_cents ?? null) : null);
+  const pct = await campaignServicePct(app.campaign_id, Number(app.campaigns?.organizations?.service_pct ?? 0));
+  const r = await decideApplication(s.userId, "admin", d.id, d.action === "counter" ? { action: "counter", counter_cents: fromOrgPriceExact(shown, pct), shown_cents: shown, note: d.note } : d.action === "reject" ? { action: "reject", note: d.note } : { action: "accept" }, d.action === "accept" ? (d.expected_cents ?? null) : null);
   if (!r.ok) return { error: r.error };
   revalidatePath(`/app/admin/campanas/${d.campaign_id}`);
   revalidatePath("/app/artista", "layout");
@@ -581,7 +632,7 @@ export async function duplicateCampaign(id: string): Promise<ActionState> {
   const { data, error } = await admin.from("campaigns").insert({ ...rest, ...(keepBudget ? {} : { budget_cents: null }), max_videos_per_creator: 1, name: `${c.name} (copia)`, status: "draft", created_by: s.userId }).select("id").single();
   if (error || !data) return { error: dbErrorMessage(error, "No se pudo duplicar") };
   await audit(s.userId, "campaign.duplicate", "campaign", data.id, { from: id, name: c.name, budget_dropped: !keepBudget });
-  const aviso = keepBudget ? "" : `Copia creada sin bolsa (la original tenía ${formatMoney(c.budget_cents ?? 0)}): fijarla exige el permiso «Mover dinero».`;
+  const aviso = keepBudget ? "" : `Copia creada sin presupuesto (la original tenía ${formatMoney(c.budget_cents ?? 0)}): fijarla exige el permiso «Mover dinero».`;
   redirect(`/app/admin/campanas/${data.id}${aviso ? `?aviso=${encodeURIComponent(aviso)}` : ""}`);
 }
 
@@ -602,8 +653,8 @@ export async function removeCreatorAdmin(_prev: ActionState, formData: FormData)
 }
 
 /**
- * Aviso o penalización a un creador. La penalización resta dinero: exige «Mover dinero», pasa por la doble aprobación
- * como un ajuste negativo y lleva el request_id del formulario, así que un doble clic no resta dos veces.
+ * Aviso o penalización a un creador. La penalización resta dinero: exige «Mover dinero», lo hace un admin y queda en Actividad (sin doble aprobación, AD9),
+ * y lleva el request_id del formulario, así que un doble clic no resta dos veces.
  */
 export async function strikeAdmin(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
@@ -618,9 +669,6 @@ export async function strikeAdmin(_prev: ActionState, formData: FormData): Promi
     const cents = d.amount_eur != null ? Math.round(d.amount_eur * 100) : 0;
     if (cents <= 0) return { error: "Indica el importe de la penalización.", fieldErrors: { amount_eur: "Obligatorio." } };
     const input = { creator_id: d.creator_id, campaign_id: d.campaign_id || null, reason: d.reason, cents, request_id: d.request_id ?? null };
-    const { name } = await userContact(d.creator_id);
-    const pending = await maybeRequireApproval(s.userId, "strike_penalty", -cents, input, `Penalización de ${formatMoney(cents)} a ${name} (${d.reason})`, d.request_id);
-    if (pending) return pending;
     return execStrikePenalty(s.userId, input);
   }
   const r = await issueStrike(s.userId, "admin", { creator_id: d.creator_id, campaign_id: d.campaign_id || null, kind: "warning", reason: d.reason });
@@ -667,17 +715,23 @@ export async function proposeForCreatorAdmin(_prev: ActionState, formData: FormD
   const creator = await findCreator(p.data.who);
   if (!creator) return { error: "No encontramos a ese creador (o ese @ es de varios): escribe su email o su @.", fieldErrors: { who: "No encontrado." } };
   const admin = createAdminClient();
-  const [{ data: camp }, { data: prevApp }] = await Promise.all([
+  const [{ data: camp }, { data: prevApp }, { data: who }] = await Promise.all([
     admin.from("campaigns").select("platforms, organizations(service_pct)").eq("id", p.data.campaign_id).maybeSingle(),
     admin.from("campaign_applications").select("platform").eq("campaign_id", p.data.campaign_id).eq("creator_id", creator.id).maybeSingle(),
+    admin.from("creators").select("birth_date").eq("user_id", creator.id).maybeSingle(),
   ]);
   if (!camp) return { error: "Campaña no encontrada." };
+  // 18 años o más también cuando Ritmya propone en su nombre (C3 de la auditoría de Joan).
+  if (!prevApp) {
+    const age = ageCheck(who?.birth_date);
+    if (age !== "ok") return { error: age === "missing" ? `${creator.name} no tiene fecha de nacimiento: añádela en su ficha (18 años o más) antes de apuntarle.` : `${creator.name} es menor de edad: no se le puede apuntar a campañas.`, fieldErrors: { who: "Sin edad comprobada." } };
+  }
   // Red (auditoría 15/11/2026: antes siempre TikTok): la elegida, la de su propuesta anterior o la única de la campaña.
   const nets = camp.platforms ?? ["tiktok"];
   const platform = p.data.platform ?? prevApp?.platform ?? (nets.length === 1 ? nets[0] : null);
   if (!platform || !(nets as string[]).includes(platform)) return { error: "Elige en qué red propone.", fieldErrors: { platform: "Obligatoria." } };
   // El precio se escribe como lo ve el artista (con su servicio dentro), igual que la contraoferta, y se guarda en neto.
-  const net = fromOrgPrice(Math.round(p.data.price_eur * 100), Number(camp.organizations?.service_pct ?? 0));
+  const net = fromOrgPrice(Math.round(p.data.price_eur * 100), await campaignServicePct(p.data.campaign_id, Number(camp.organizations?.service_pct ?? 0)));
   const message = `Propuesta enviada por Ritmya en tu nombre.${p.data.note ? ` ${p.data.note}` : ""}`;
   const { error } = await admin.rpc("apply_to_campaign", { p_creator: creator.id, p_campaign: p.data.campaign_id, p_cents: net, p_message: message, p_format: p.data.format, p_platform: platform as never });
   if (error) return { error: dbErrorMessage(error) };

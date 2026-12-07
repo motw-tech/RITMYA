@@ -2,7 +2,7 @@
  * Flujo de borrador → publicación → verificación (#291): estados, textos y comprobación del enlace publicado.
  * Sin dependencias de servidor (lo usan las páginas, la verificación automática y los tests).
  */
-import { normalizeTag, type VideoPlatform } from "@/lib/video-links";
+import { normalizeTag, type PostKind, type VideoPlatform } from "@/lib/video-links";
 
 export type PublicationStatus = "pending" | "submitted" | "verified" | "failed" | "removed";
 
@@ -39,6 +39,8 @@ export interface PostStats {
   url?: string | null;
   externalId?: string | null;
   handle?: string | null;
+  /** Id de la cuenta que publicó (TikTok: el id numérico del usuario), si el lector lo da. No cambia al cambiar el @. */
+  authorId?: string | null;
   views?: number | null;
   likes?: number | null;
   comments?: number | null;
@@ -66,7 +68,7 @@ export function measureOutcome(p: Pick<PostStats, "found" | "views" | "error">):
 }
 
 export type CheckState = "ok" | "fail" | "unknown" | "n/a";
-export type CheckKey = "found" | "owner" | "sound" | "hashtags" | "window";
+export type CheckKey = "found" | "owner" | "sound" | "hashtags" | "window" | "format";
 
 export const CHECK_LABEL: Record<CheckKey, string> = {
   found: "Vídeo público",
@@ -74,12 +76,21 @@ export const CHECK_LABEL: Record<CheckKey, string> = {
   sound: "Con el sound de la campaña",
   hashtags: "Con los hashtags pedidos",
   window: "Publicado dentro del plazo",
+  format: "Con el formato de su propuesta",
 };
 
 export interface PublicationContext {
   platform: VideoPlatform;
   /** Usuarios de las cuentas VINCULADAS del creador en esa red (minúsculas, sin @). */
   linkedHandles: string[];
+  /**
+   * Ids de autor guardados al vincular esas mismas cuentas (creator_accounts.external_user_id, N1/A7 de la auditoría de
+   * Joan, 06/12/2026). Si la red da el id del autor y aquí hay alguno, la cuenta se compara por id y no por el @.
+   */
+  linkedAuthorIds?: string[];
+  /** Formato que pide su propuesta (expectedPostKind) y el que tiene la publicación (por el enlace). */
+  expectedKind?: PostKind | null;
+  postKind?: PostKind | null;
   requiredHashtags: string[];
   approvedAt: Date;
   deadline: Date | null;
@@ -99,9 +110,18 @@ export interface PublicationVerdict {
   notes: string[];
   /** Solo lo que el creador tiene que corregir (sin las notas de «lo revisamos a mano»): para su aviso de «failed». */
   fix: string[];
+  /**
+   * Dudas para Ritmya cuando el artista ya aprobó viendo la publicación (AD4, 06/12/2026): «lo que el artista aprueba
+   * queda aprobado», así que no vuelven a revisión ni a «no válido»; se guardan como nota interna para el admin.
+   */
+  internal: string[];
 }
 
-/** Compara la publicación con lo que pide la campaña. Las dudas (datos que la red no da) van a revisión manual. */
+/**
+ * Compara la publicación con lo que pide la campaña. Las dudas (datos que la red no da) van a revisión manual, salvo
+ * que el artista ya la aprobara viendo el enlace (reviewedByArtist): entonces queda verificada y lo que no cuadre es
+ * una nota interna para Ritmya (`internal`, AD4).
+ */
 export function checkPublication(post: PostStats, ctx: PublicationContext): PublicationVerdict {
   const notes: string[] = [];
   const fix: string[] = [];
@@ -110,24 +130,44 @@ export function checkPublication(post: PostStats, ctx: PublicationContext): Publ
     notes.push(note);
     fix.push(note);
   };
-  const checks: Record<CheckKey, CheckState> = { found: "ok", owner: "unknown", sound: "n/a", hashtags: "n/a", window: "unknown" };
+  const reviewed = ctx.reviewedByArtist === true;
+  const checks: Record<CheckKey, CheckState> = { found: "ok", owner: "unknown", sound: "n/a", hashtags: "n/a", window: "unknown", format: "n/a" };
   if (!post.found) {
     checks.found = "fail";
+    if (reviewed) {
+      // Aprobada viendo el enlace: no se deshace. Si de verdad ya no está, la medición diaria la marca como retirada y
+      // no se puede cobrar (creator_request_payout, AD3).
+      const note = "No encontramos la publicación al comprobarla (puede que se haya borrado o archivado, o que el lector no la vea). El artista ya la aprobó: queda verificada y la medición diaria la marcará como retirada si no aparece.";
+      return { checks, verdict: "verified", notes: [note], fix: [], internal: [note] };
+    }
     const note = "No encontramos el vídeo: comprueba que el enlace es correcto y que el vídeo es público.";
-    return { checks, verdict: "failed", notes: [note], fix: [note] };
+    return { checks, verdict: "failed", notes: [note], fix: [note], internal: [] };
   }
 
-  const reviewed = ctx.reviewedByArtist === true;
-  // Cuenta: el usuario de la publicación tiene que ser una cuenta vinculada del creador en esa red.
+  const net = ctx.platform === "tiktok" ? "TikTok" : ctx.platform === "instagram" ? "Instagram" : "YouTube";
+  // Cuenta: la publicación tiene que ser de una cuenta vinculada del creador en esa red. Por el id del autor si la red lo
+  // da y lo guardamos al vincular (no cambia aunque cambie el @); si no, por el usuario.
   const handle = post.handle?.replace(/^@/, "").toLowerCase() ?? null;
+  const authorId = post.authorId?.trim() || null;
+  const ids = (ctx.linkedAuthorIds ?? []).filter(Boolean);
+  const linked = `@${ctx.linkedHandles.join(", @")}`;
   if (!ctx.linkedHandles.length) {
     checks.owner = "fail";
-    mustFix(`Vincula tu cuenta de ${ctx.platform === "tiktok" ? "TikTok" : ctx.platform === "instagram" ? "Instagram" : "YouTube"} en Cuentas vinculadas: solo cuentan los vídeos publicados desde ella.`);
+    mustFix(`Vincula tu cuenta de ${net} en Cuenta de TikTok: solo cuentan los vídeos publicados desde ella.`);
+  } else if (authorId && ids.length) {
+    checks.owner = ids.includes(authorId) ? "ok" : "fail";
+    if (checks.owner === "fail") mustFix(`La publicación es de otra cuenta${handle ? ` (@${handle})` : ""}, no de tu cuenta vinculada (${linked}).`);
   } else if (handle) {
     checks.owner = ctx.linkedHandles.includes(handle) ? "ok" : "fail";
-    if (checks.owner === "fail") mustFix(`El vídeo está publicado desde @${handle}, que no es tu cuenta vinculada (@${ctx.linkedHandles.join(", @")}).`);
+    if (checks.owner === "fail") mustFix(`El vídeo está publicado desde @${handle}, que no es tu cuenta vinculada (${linked}).`);
   } else if (reviewed) checks.owner = "n/a";
   else notes.push("La red no indica desde qué cuenta se publicó: lo revisamos a mano.");
+
+  // Formato de su propuesta (A7): fotos o vídeo. Solo cuando se sabe (el enlace de TikTok lo dice).
+  if (ctx.expectedKind && ctx.postKind) {
+    checks.format = ctx.expectedKind === ctx.postKind ? "ok" : "fail";
+    if (checks.format === "fail") mustFix(ctx.expectedKind === "photo" ? "Tu propuesta es de fotos y has publicado un vídeo: publica las fotos y pega su enlace." : "Tu propuesta es de vídeo y has publicado fotos: publica el vídeo y pega su enlace.");
+  }
 
   // Hashtags y/o menciones obligatorias (las menciones se guardan con @).
   if (ctx.requiredHashtags.length && !reviewed) {
@@ -164,9 +204,11 @@ export function checkPublication(post: PostStats, ctx: PublicationContext): Publ
     if (late) notes.push("El vídeo se publicó después del plazo: lo revisamos a mano.");
   }
 
-  const fixable = checks.owner === "fail" || checks.hashtags === "fail";
+  // Aprobada por el artista viendo el enlace (AD4): queda verificada; lo que no cuadre es una nota interna para Ritmya.
+  if (reviewed) return { checks, verdict: "verified", notes, fix: [], internal: [...notes] };
+  const fixable = checks.owner === "fail" || checks.hashtags === "fail" || checks.format === "fail";
   const allOk = (Object.values(checks) as CheckState[]).every((s) => s === "ok" || s === "n/a");
-  return { checks, verdict: fixable ? "failed" : allOk ? "verified" : "review", notes, fix };
+  return { checks, verdict: fixable ? "failed" : allOk ? "verified" : "review", notes, fix, internal: [] };
 }
 
 /**
@@ -178,6 +220,12 @@ export function campaignHandles(accounts: { handle: string; link_status: string 
   if (!accountHandle) return linked;
   const want = accountHandle.replace(/^@/, "").toLowerCase();
   return linked.filter((h) => h === want);
+}
+
+/** Ids de autor de esas mismas cuentas (las que tienen id guardado), para comparar por id (N1/A7). */
+export function campaignAuthorIds(accounts: { handle: string; link_status: string; external_user_id?: string | null }[], accountHandle: string | null): string[] {
+  const valid = new Set(campaignHandles(accounts, accountHandle));
+  return accounts.filter((a) => a.link_status === "linked" && valid.has(a.handle.replace(/^@/, "").toLowerCase()) && a.external_user_id).map((a) => a.external_user_id as string);
 }
 
 /**
@@ -221,6 +269,36 @@ export function priorityBatches<T extends { link: { platform: unknown; externalI
     if (cur.items.length >= Math.max(1, batch)) open.delete(x.link.platform);
   }
   return out;
+}
+
+/**
+ * Mensaje al creador cuando un cobro deja fuera campañas con el vídeo borrado o archivado (AD3b, texto literal de Joan
+ * del 05/12/2026): siempre su frase tal cual y, en otra línea, «Campaña: «X»» o «Campañas: «A», «B»». El mismo
+ * formato que da creator_request_payout (payout_held_message) si no queda nada que cobrar.
+ */
+export const PAYOUT_HELD_TEXT = "Esta campaña no la puedes cobrar porque has borrado o archivado el vídeo. Desarchívalo o vuelve a publicarlo.";
+export function payoutHeldText(campaigns: string[]): string {
+  const names = [...new Set(campaigns.filter(Boolean))];
+  if (!names.length) return PAYOUT_HELD_TEXT;
+  return `${PAYOUT_HELD_TEXT}\n${names.length === 1 ? "Campaña" : "Campañas"}: ${names.map((n) => `«${n}»`).join(", ")}`;
+}
+
+/**
+ * Cuenta de otra persona (A7/AD2, 07/12/2026): si la publicación leída es de otra cuenta que la vinculada, el mensaje
+ * para el creador; null si cuadra o no se puede saber. Por el id del autor si la red lo da y lo tenemos guardado (no
+ * cambia al cambiar el @); si no, por el usuario que da la red (no el del enlace, que se puede escribir a mano).
+ */
+export function authorMismatch(post: Pick<PostStats, "found" | "handle" | "authorId">, linkedHandles: string[], linkedAuthorIds: string[]): string | null {
+  if (!post.found || !linkedHandles.length) return null;
+  const handle = post.handle?.replace(/^@/, "").toLowerCase() || null;
+  const authorId = post.authorId?.trim() || null;
+  const ids = linkedAuthorIds.filter(Boolean);
+  const linked = `@${linkedHandles.join(", @")}`;
+  let other: boolean;
+  if (authorId && ids.length) other = !ids.includes(authorId);
+  else if (handle) other = !linkedHandles.map((h) => h.replace(/^@/, "").toLowerCase()).includes(handle);
+  else return null;
+  return other ? `Esa publicación es de otra cuenta${handle ? ` (@${handle})` : ""}, no de tu cuenta vinculada (${linked}). Pega el enlace de una publicación tuya.` : null;
 }
 
 /** Aviso al creador de que su vídeo se ha marcado como retirado de la red (G6, G7). Importes ya formateados. */

@@ -79,6 +79,19 @@ export function hashtagsFromText(text: string | null | undefined): string[] {
 const description = (item: unknown) => str(get(item, "tiktok_video_description")) ?? str(get(item, "description"));
 
 /**
+ * Id numérico del usuario de TikTok en una respuesta de Chartex (metadatos de la cuenta o un vídeo), N1/A7 06/12/2026.
+ * La documentación de Chartex no fija el nombre del campo, así que se aceptan los habituales; solo un número (los ids
+ * de usuario de TikTok lo son). Null si no viene: entonces la cuenta se compara por el @.
+ */
+export function chartexUserId(o: unknown): string | null {
+  for (const k of ["tiktok_user_id", "tiktok_author_id", "author_id", "user_id", "username_id", "uid"]) {
+    const v = str(get(o, k));
+    if (v && /^\d{5,25}$/.test(v)) return v;
+  }
+  return null;
+}
+
+/**
  * Publicidad o colaboración pagada según la descripción (Chartex no da la etiqueta de TikTok):
  * - hashtags de publicidad (#ad, #publi, #colab…);
  * - hashtags de marca que terminan en partner, sponsor, collab, ambassador… (#BASEDpartner, #NikeAmbassador; 24/11/2026);
@@ -104,6 +117,7 @@ export function chartexVideoToPost(item: unknown, handle: string, now: Date = ne
     externalId: id,
     url: str(get(item, "tiktok_video_url")) ?? `https://www.tiktok.com/@${user}/video/${id}`,
     handle: str(get(item, "username"))?.toLowerCase() ?? user,
+    authorId: chartexUserId(item),
     views: num(get(item, "tiktok_video_views")),
     likes: num(get(item, "tiktok_video_likes")),
     comments: num(get(item, "tiktok_video_comments")),
@@ -147,6 +161,8 @@ export interface ChartexProfile {
   bio: string | null;
   /** Foto de perfil (username_avatar_url): enlace firmado del CDN de TikTok que caduca en días. */
   avatarUrl: string | null;
+  /** Id numérico del usuario de TikTok (chartexUserId), si Chartex lo da. */
+  userId: string | null;
   privateAccount: boolean;
   videos: VideoStat[];
   raw: AnyRecord[];
@@ -182,6 +198,7 @@ export function parseChartexProfile(metadataJson: unknown, videosJson: unknown, 
     followers: num(get(meta, "username_total_followers")),
     bio: typeof get(meta, "bio") === "string" ? (get(meta, "bio") as string) : null,
     avatarUrl: tiktokAvatarUrl(get(meta, "username_avatar_url")),
+    userId: chartexUserId(meta),
     privateAccount: get(meta, "private_account") === true,
     videos,
     raw,
@@ -195,6 +212,9 @@ export function parseChartexProfile(metadataJson: unknown, videosJson: unknown, 
  * momento. null si no viene un número.
  */
 export const chartexRefreshFollowers = (json: unknown): number | null => num(get(chartexData(json), "total_followers"));
+
+/** Error de una publicación de fotos que Chartex no devuelve (no cuenta como «no encontrada», ver matchChartexPosts). */
+export const CHARTEX_PHOTO_MISSING = "Chartex no ha devuelto esta publicación de fotos: no se pueden leer sus views ahora mismo.";
 
 /** Horas que se espera a que Chartex tenga un vídeo nuevo antes de darlo por no encontrado. */
 export const CHARTEX_NEW_VIDEO_GRACE_H = 72;
@@ -211,7 +231,9 @@ export function dateWindow(links: ParsedVideoLink[], now: Date = new Date()): { 
  * Empareja los enlaces de una cuenta con los vídeos que devuelve Chartex. Un vídeo que no está:
  *  · si se publicó hace menos de CHARTEX_NEW_VIDEO_GRACE_H horas (o no se sabe cuándo) → error puntual (se reintenta):
  *    Chartex actualiza las cuentas una vez al día y puede no tenerlo todavía;
- *  · si es más antiguo → { found: false } («no encontrado»).
+ *  · si es más antiguo → { found: false } («no encontrado»);
+ *  · si es una publicación de fotos (…/photo/…, A1 06/12/2026) → siempre error puntual: no está confirmado que Chartex
+ *    devuelva los carruseles en la lista de vídeos de la cuenta, y darla por no encontrada la marcaría como retirada.
  * `missingRecent` dice si conviene pedir a Chartex que refresque la cuenta.
  */
 export function matchChartexPosts(links: ParsedVideoLink[], items: unknown[], handle: string, now: Date = new Date()): { posts: Map<string, PostStats>; missingRecent: boolean } {
@@ -226,6 +248,10 @@ export function matchChartexPosts(links: ParsedVideoLink[], items: unknown[], ha
     const hit = link.externalId ? byId.get(link.externalId) : undefined;
     if (hit) {
       posts.set(link.url, hit);
+      continue;
+    }
+    if (link.kind === "photo") {
+      posts.set(link.url, { found: false, error: CHARTEX_PHOTO_MISSING });
       continue;
     }
     const at = tiktokIdDate(link.externalId, now);

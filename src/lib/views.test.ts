@@ -82,6 +82,7 @@ vi.mock("@/lib/campaign-flow", () => ({
   // Avisos al artista en bruto (auditoría 14/11/2026).
   // En bruto con un 20 % de servicio (÷ 0,80): 24 € netos se ven a 30 €.
   orgMoney: async () => (cents: number | null | undefined) => `${Math.round((cents ?? 0) / 80)} €`,
+  campaignMoney: async () => (cents: number | null | undefined) => `${Math.round((cents ?? 0) / 80)} €`,
   orgLeftMoney: async () => (cents: number | null | undefined) => `${Math.round((cents ?? 0) / 80)} €`,
 }));
 vi.mock("@/lib/scraping/apify-posts", () => ({ apifyConfigured: () => false, postsConfigured: () => false, anyPostsConfigured: () => false, fetchPosts: vi.fn() }));

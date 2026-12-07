@@ -2,7 +2,8 @@
 import Link from "next/link";
 import { useId, useState, useTransition } from "react";
 import type { Commissions } from "@/lib/config";
-import { AUDIENCE_COUNTRIES, DEFAULT_AUDIENCE_FACTORS, formatEur, type PricingParams } from "@/lib/pricing";
+import { formatEur, type PricingParams } from "@/lib/pricing";
+import { toOrgGross, toOrgPrice } from "@/lib/economics";
 import type { ActionState } from "@/lib/action-state";
 import type { RecomputePlan } from "@/lib/price-recompute";
 import { FormMsg } from "@/components/app/FormMsg";
@@ -43,25 +44,24 @@ function NumberField<T extends object>({ v, k, label, help, step, set, error }: 
 
 export function PricingForm({ initial, version }: { initial: PricingParams; version: string | null }) {
   const [v, setV] = useState(() => toDraft({ ...initial, audience_factors: undefined as never }) as Draft<PricingParams>);
-  const [factors, setFactors] = useState<Record<string, string>>(() => Object.fromEntries(AUDIENCE_COUNTRIES.map(([c]) => [c, String(initial.audience_factors?.[c] ?? DEFAULT_AUDIENCE_FACTORS[c] ?? 1)])));
   const set = (p: Partial<Draft<PricingParams>>) => setV((x) => ({ ...x, ...p }));
   const { pending, state, save } = useSave(savePricing, version);
   const e = state.fieldErrors ?? {};
   const n = (k: keyof PricingParams) => Number(v[k]) || 0;
-  // Mismo cálculo que suggestedPriceCents (pricing.ts): mediana / 1.000 × CPM × factor del país, redondeo y límites.
-  const esFactor = Number(String(factors.ES ?? "1").replace(",", ".")) || 0;
-  const example = n("round_to_eur") ? Math.min(n("max_eur"), Math.max(n("min_eur"), Math.round(((100000 / 1000) * n("cpm_eur") * esFactor) / n("round_to_eur")) * n("round_to_eur"))) : 0;
+  // Mismo cálculo que suggestedPriceCents (pricing.ts): mediana / 1.000 × CPM, redondeo y límites (sin factor de
+  // audiencia desde el 06/12/2026, AD6).
+  const example = n("round_to_eur") ? Math.min(n("max_eur"), Math.max(n("min_eur"), Math.round(((100000 / 1000) * n("cpm_eur")) / n("round_to_eur")) * n("round_to_eur"))) : 0;
   return (
     <div>
       <p className="mb-4 rounded-lg border border-border px-3 py-2 text-sm">
-        <strong>Desde el 19/11</strong>, lo que puede pedir un creador en una campaña <strong>no sale de aquí</strong>: sale de su mediana de views (30 días) y del formato, con la tabla de tramos (lip sync, un 10 % más barato que baile; fotos, un 20 %). El artista negocia dentro de ese rango y de la bolsa se descuenta lo acordado. Estos valores solo dan el <strong>sugerido de referencia</strong>: el que se ve en la ficha de cada creador y en su perfil, el de las campañas antiguas sin CPM y el de la calculadora de la web.
+        <strong>Desde el 19/11</strong>, lo que puede pedir un creador en una campaña <strong>no sale de aquí</strong>: sale de su media de views (30 días) y del formato, con la tabla de tramos (lip sync, un 10 % más barato que baile; fotos, un 20 %). El artista negocia dentro de ese rango y del presupuesto se descuenta lo acordado. Estos valores solo dan el <strong>sugerido de referencia</strong>: el que se ve en la ficha de cada creador y en su perfil, el de las campañas antiguas sin CPM y el de la calculadora de la web.
       </p>
       <div className="grid gap-4 sm:grid-cols-2">
-        <NumberField v={v} k="cpm_eur" label="CPM del sugerido de referencia (€ por 1.000 views)" help="Mediana de views / 1.000 × este valor × factor del país = sugerido de referencia. No mueve los rangos de las campañas." step="0.5" set={set} error={e.cpm_eur} />
+        <NumberField v={v} k="cpm_eur" label="CPM del sugerido de referencia (€ por 1.000 views)" help="Media de views / 1.000 × este valor = sugerido de referencia. No mueve los rangos de las campañas." step="0.5" set={set} error={e.cpm_eur} />
         <NumberField v={v} k="round_to_eur" label="Redondear el sugerido a (€)" help="Por ejemplo 5: 123 € → 125 €." set={set} error={e.round_to_eur} />
         <NumberField v={v} k="min_eur" label="Sugerido mínimo por vídeo (€)" help="El sugerido de referencia nunca baja de aquí." set={set} error={e.min_eur} />
         <NumberField v={v} k="max_eur" label="Sugerido máximo por vídeo (€)" help="El sugerido de referencia nunca pasa de aquí." set={set} error={e.max_eur} />
-        <NumberField v={v} k="min_videos" label="Vídeos mínimos en 30 días" help="Para la mediana (vídeos con canción y sin publicidad). Con menos, se usan los últimos N publicados; si no hay, queda «sin verificar». También cuenta para los rangos por tramos." set={set} error={e.min_videos} />
+        <NumberField v={v} k="min_videos" label="Vídeos mínimos en 30 días" help="Para la media (vídeos con canción y sin publicidad). Con menos, se usan los últimos N publicados; si no hay, queda «sin verificar». También cuenta para los rangos por tramos." set={set} error={e.min_videos} />
         <div className="grid grid-cols-2 gap-3">
           <NumberField v={v} k="creator_min_pct" label="El creador puede bajar hasta (%)" help="Solo campañas antiguas sin CPM: 40 = el 40 % de su sugerido." set={set} error={e.creator_min_pct} />
           <NumberField v={v} k="creator_max_pct" label="y subir hasta (%)" help="Solo campañas antiguas sin CPM: 140 = el 140 % de su sugerido." set={set} error={e.creator_max_pct} />
@@ -77,24 +77,11 @@ export function PricingForm({ initial, version }: { initial: PricingParams; vers
         </div>
       </fieldset>
       <p className="mt-4 rounded-lg bg-brand-soft/60 px-3 py-2 text-sm">
-        Ejemplo con estos valores: un creador con una mediana de <strong>100.000 views</strong> y audiencia en España (factor {String(factors.ES ?? "1")}) tendría un sugerido de referencia de <strong>{example} €</strong> por vídeo (en las campañas, su rango sale de la tabla de tramos).
+        Ejemplo con estos valores: un creador con una media de <strong>100.000 views</strong> tendría un sugerido de referencia de <strong>{example} €</strong> por vídeo (en las campañas, su rango sale de la tabla de tramos).
       </p>
       <p className="help">Cambiar «bajar hasta» y «subir hasta» afecta a quienes ya tienen un precio fijado en su perfil: la vista previa de abajo dice cuántos quedarían fuera.</p>
-      <fieldset className="mt-5">
-        <legend className="label">Factor por país de la audiencia</legend>
-        <p className="help mb-3">Multiplica el sugerido de referencia según de dónde es la mayoría de la audiencia del creador. España = 1; 0,5 = la mitad. Desde el 19/11 están todos a 1 y los rangos por tramos no lo usan.</p>
-        <div className="grid gap-2 sm:grid-cols-2 md:grid-cols-3">
-          {AUDIENCE_COUNTRIES.map(([code, label]) => (
-            <label key={code} className="flex items-center justify-between gap-2 rounded-lg border border-border px-3 py-1.5 text-sm">
-              <span>{label}</span>
-              <input type="number" step="0.05" min={0.05} max={5} className="input w-20 text-right" value={factors[code]} onChange={(ev) => setFactors((f) => ({ ...f, [code]: ev.target.value }))} aria-invalid={e[`audience_factors.${code}`] ? true : undefined} />
-            </label>
-          ))}
-        </div>
-        {Object.keys(e).some((k) => k.startsWith("audience_factors")) && <p className="mt-1 text-xs text-danger">Revisa los factores por país: entre 0,05 y 5.</p>}
-      </fieldset>
       <div className="mt-4 flex flex-wrap items-center gap-3">
-        <button type="button" className="btn-primary" onClick={() => save({ ...fromDraft(v), audience_factors: Object.fromEntries(Object.entries(factors).map(([k, x]) => [k, toNumber(x)])) })} disabled={pending}>{pending ? "Guardando…" : "Guardar precios"}</button>
+        <button type="button" className="btn-primary" onClick={() => save(fromDraft(v))} disabled={pending}>{pending ? "Guardando…" : "Guardar precios"}</button>
         <FormMsg state={state} okText="Guardado." />
       </div>
     </div>
@@ -108,12 +95,16 @@ export function CommissionsForm({ initial, version }: { initial: Commissions; ve
   const e = state.fieldErrors ?? {};
   const budget = 1000;
   const net = budget * (1 - (Number(v.artist_pct) || 0) / 100);
+  // Lo que ve el artista es neto ÷ (1 − %), «el % del total» (A14e: no × (1 + %), que con un 20 % daba 120 € y no 125 €).
+  const costCents = Math.round(10000 * (1 + (Number(v.creator_markup_pct) || 0) / 100));
+  const eur2 = (cents: number) => (cents / 100).toLocaleString("es-ES", { maximumFractionDigits: 2 });
+  const prizesNetCents = Math.round(1000 * (Number(v.prize_pool_pct) || 0));
   return (
     <div>
       <div className="grid gap-4 sm:grid-cols-2">
-        <NumberField v={v} k="artist_pct" label="Servicio al artista (% del total)" help="% del total que pone el artista (1.000 € → 200 € para Ritmya); se descuenta de cada ingreso. El artista ve los precios por vídeo con este % encima (el creador propone 100 € → el artista ve 120 €). Valor por defecto para organizaciones nuevas; cada una tiene el suyo en su ficha." step="any" set={set} error={e.artist_pct} />
-        <NumberField v={v} k="creator_fee_pct" label="Comisión al creador (%)" help="Se descuenta de lo que cobra el creador: propone 100 €, la bolsa paga 100 € y le llegan 90 €. Vale para las propuestas nuevas (cada una conserva la suya)." step="0.5" set={set} error={e.creator_fee_pct} />
-        <NumberField v={v} k="creator_markup_pct" label="Sobreprecio sobre el precio del creador (%)" help="Sistema anterior (06/11): la bolsa paga lo que pide el creador + este %. Desde el 11/11 es 0 y se usa la comisión al creador: déjalo en 0. Vale para las propuestas nuevas." step="0.5" set={set} error={e.creator_markup_pct} />
+        <NumberField v={v} k="artist_pct" label="Servicio al artista (% del total)" help="% del total que pone el artista (1.000 € → 200 € para Ritmya); se descuenta de cada ingreso. El artista ve los precios por vídeo con este % dentro, igual que su saldo (el creador propone 100 € → el artista ve 125 € con un 20 %). Valor por defecto para organizaciones nuevas; cada una tiene el suyo en su ficha." step="any" set={set} error={e.artist_pct} />
+        <NumberField v={v} k="creator_fee_pct" label="Comisión al creador (%)" help="Se descuenta de lo que cobra el creador: propone 100 €, el presupuesto paga 100 € y le llegan 90 €. Vale para las propuestas nuevas (cada una conserva la suya)." step="0.5" set={set} error={e.creator_fee_pct} />
+        <NumberField v={v} k="creator_markup_pct" label="Sobreprecio sobre el precio del creador (%)" help="Sistema anterior (06/11): el presupuesto paga lo que pide el creador + este %. Desde el 11/11 es 0 y se usa la comisión al creador: déjalo en 0. Vale para las propuestas nuevas." step="0.5" set={set} error={e.creator_markup_pct} />
         <NumberField v={v} k="payout_wait_days" label="Días para cobrar sin comisión" help="El dinero de un vídeo se cobra entero cuando lleva estos días en el saldo del creador." step="1" set={set} error={e.payout_wait_days} />
         <NumberField v={v} k="early_payout_pct" label="Cobro anticipado (%)" help="Si el creador cobra antes de esos días, se descuenta este % solo de lo que aún no los ha cumplido." step="0.5" set={set} error={e.early_payout_pct} />
         <NumberField v={v} k="early_payout_min_eur" label="Mínimo del cobro anticipado (€)" help="El cobro anticipado solo se puede pedir con al menos estos euros (17/11: 100 €). El cobro sin comisión sigue con el mínimo de Admin → Panel de creador." step="1" set={set} error={e.early_payout_min_eur} />
@@ -136,8 +127,8 @@ export function CommissionsForm({ initial, version }: { initial: Commissions; ve
         <NumberField v={v} k="referral_artist_months_3" label="…hasta el mes" help="12/11: 12." step="1" set={set} error={e.referral_artist_months_3} />
       </div>
       <p className="mt-4 rounded-lg bg-brand-soft/60 px-3 py-2 text-sm">
-        Ejemplo: en una campaña de <strong>1.000 €</strong> (con un servicio del {Number(v.artist_pct) || 0} %), {Math.round(1000 * (1 - (Number(v.artist_pct) || 0) / 100) - 10 * (Number(v.prize_pool_pct) || 0))} € pagan vídeos y {Math.round(10 * (Number(v.prize_pool_pct) || 0))} € son premios ({Math.round(10 * (Number(v.prize_first_pct) || 0))} €, {Math.round(10 * (Number(v.prize_second_pct) || 0))} € y {Math.round(10 * (Number(v.prize_third_pct) || 0))} €).
-        {" "}Un ingreso de <strong>1.000 €</strong> deja <strong>{Math.round(net)} €</strong> de saldo para campañas ({Math.round(budget - net)} € de servicio). Un creador que propone 100 € por vídeo le cuesta a la bolsa <strong>{Math.round(100 * (1 + (Number(v.creator_markup_pct) || 0) / 100))} €</strong>, el artista lo ve a <strong>{(Math.round(10000 * (1 + (Number(v.creator_markup_pct) || 0) / 100) * (1 + (Number(v.artist_pct) || 0) / 100)) / 100).toLocaleString("es-ES")} €</strong> y al creador le llegan <strong>{(Math.round(100 * (100 - (Number(v.creator_fee_pct) || 0)) / 100 * 100) / 100).toLocaleString("es-ES")} €</strong>. Si cobra 200 € antes de {Number(v.payout_wait_days) || 0} días recibe <strong>{Math.round(200 * (1 - (Number(v.early_payout_pct) || 0) / 100))} €</strong>; después, 200 € (el anticipado, solo desde {Number(v.early_payout_min_eur) || 0} €). A Revolut, gratis; a otro banco, {(Number(v.bank_transfer_fee_eur) || 0).toLocaleString("es-ES")} € menos por cobro.
+        Ejemplo: en una campaña de <strong>1.000 €</strong> (con un servicio del {Number(v.artist_pct) || 0} %), {Math.round(1000 * (1 - (Number(v.artist_pct) || 0) / 100) - 10 * (Number(v.prize_pool_pct) || 0))} € pagan vídeos y {Math.round(10 * (Number(v.prize_pool_pct) || 0))} € son premios para los creadores ({Math.round(10 * (Number(v.prize_first_pct) || 0))} €, {Math.round(10 * (Number(v.prize_second_pct) || 0))} € y {Math.round(10 * (Number(v.prize_third_pct) || 0))} €), que el artista ve como <strong>{eur2(toOrgGross(prizesNetCents, Number(v.artist_pct) || 0))} €</strong>.
+        {" "}Un ingreso de <strong>1.000 €</strong> deja <strong>{Math.round(net)} €</strong> de saldo para campañas ({Math.round(budget - net)} € de servicio). Un creador que propone 100 € por vídeo le cuesta al presupuesto <strong>{eur2(costCents)} €</strong> en neto, el artista lo ve a <strong>{eur2(toOrgPrice(costCents, Number(v.artist_pct) || 0))} €</strong> (neto ÷ (1 − {Number(v.artist_pct) || 0} %), lo mismo que se le descuenta) y al creador le llegan <strong>{(Math.round(100 * (100 - (Number(v.creator_fee_pct) || 0)) / 100 * 100) / 100).toLocaleString("es-ES")} €</strong>. Si cobra 200 € antes de {Number(v.payout_wait_days) || 0} días recibe <strong>{Math.round(200 * (1 - (Number(v.early_payout_pct) || 0) / 100))} €</strong>; después, 200 € (el anticipado, solo desde {Number(v.early_payout_min_eur) || 0} €). A Revolut, gratis; a otro banco, {(Number(v.bank_transfer_fee_eur) || 0).toLocaleString("es-ES")} € menos por cobro.
       </p>
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <ConfirmButton label="Guardar comisiones" className="btn-primary" pending={pending} confirmLabel="Sí, guardar" effect="Desde ahora: el sobreprecio y la comisión al creador se aplican a las propuestas nuevas, el plazo y el cobro anticipado a los cobros que se pidan, los referidos a las ganancias nuevas y la bolsa de premios y su reparto a las campañas que se creen (las existentes conservan los suyos). El servicio al artista solo es el de las organizaciones nuevas (cada una conserva el suyo). Si cambias el servicio, el sobreprecio, la comisión al creador, el cobro, los referidos o la bolsa de premios, que salen en los términos, se publica una versión nueva y creadores y artistas tendrán que aceptarlos de nuevo. Queda registrado con el valor anterior." onConfirm={() => save(fromDraft(v))} />
@@ -178,8 +169,8 @@ export function RemeasurePanel() {
     });
   return (
     <div className="space-y-3 text-sm">
-      <p className="text-muted">Vuelve a leer con Chartex todas las cuentas de TikTok con la regla de ahora (últimos 30 días, solo vídeos con canción y sin publicidad). Cambia la mediana y con ella el rango por tramos de cada creador en las campañas y su sugerido de referencia; también trae su foto de TikTok si no ha subido una suya. Tarda unos segundos por cuenta; no cierres la página hasta que termine.</p>
-      <ConfirmButton label="Volver a medir todas" className="btn-primary text-xs" pending={pending} confirmLabel="Sí, volver a medir" effect="Se vuelven a leer todas las cuentas de TikTok y cambian la mediana, el rango por tramos y el sugerido de cada creador (se respetan los sugeridos fijados a mano y las fotos que haya subido el creador)." onConfirm={run} />
+      <p className="text-muted">Vuelve a leer con Chartex todas las cuentas de TikTok con la regla de ahora (últimos 30 días, solo vídeos con canción y sin publicidad). Cambia la media y con ella el rango por tramos de cada creador en las campañas y su sugerido de referencia; también trae su foto de TikTok si no ha subido una suya. Tarda unos segundos por cuenta; no cierres la página hasta que termine.</p>
+      <ConfirmButton label="Volver a medir todas" className="btn-primary text-xs" pending={pending} confirmLabel="Sí, volver a medir" effect="Se vuelven a leer todas las cuentas de TikTok y cambian la media, el rango por tramos y el sugerido de cada creador (se respetan los sugeridos fijados a mano y las fotos que haya subido el creador)." onConfirm={run} />
       {progress && (
         <div className="rounded-lg border border-border p-3 text-xs" role="status">
           <p>{progress.done ? "Terminado" : "Midiendo…"}: <strong>{progress.measured}</strong> medidas{progress.total != null ? ` de ${progress.total}` : ""}{progress.failed.length ? ` · ${progress.failed.length} no se han podido leer` : ""}.</p>

@@ -32,7 +32,7 @@ function Rows({ rows, quiet = false }: { rows: Row[]; quiet?: boolean }) {
  * lateral, desde aquí se llega a todo lo demás: saldo, campañas pasadas, equipo, perfil del sello, invitar, ayuda y
  * legales. Debajo siguen los datos de acceso de siempre (email, contraseña, sesión y borrar la cuenta).
  */
-export function AppAccountMenu({ org, role, orgs, viewing }: { org: { id: string; name: string; type: string } | null; role: string | null; orgs: { id: string; name: string }[]; viewing: boolean }) {
+export function AppAccountMenu({ org, role, orgs, viewing, referralPct = null }: { org: { id: string; name: string; type: string } | null; role: string | null; orgs: { id: string; name: string }[]; viewing: boolean; /** % más alto de los referidos (Parámetros, L-UI4); null o 0 = sin cifra. */ referralPct?: number | null }) {
   return (
     <div className="mb-8 space-y-4">
       {org && (
@@ -59,16 +59,12 @@ export function AppAccountMenu({ org, role, orgs, viewing }: { org: { id: string
         <Icon name="gift" size={24} />
         <span className="min-w-0 flex-1">
           <span className="block font-extrabold">Invita a otros artistas y gana</span>
-          <span className="block text-sm opacity-80">Hasta un 10 % de lo que inviertan</span>
+          <span className="block text-sm opacity-80">{referralPct ? `Hasta un ${referralPct.toLocaleString("es-ES", { maximumFractionDigits: 2 })} % de lo que inviertan` : "Una parte de lo que inviertan"}</span>
         </span>
         <Icon name="chevron" size={16} className="-rotate-90" />
       </Link>
-      <Rows
-        rows={[
-          { href: "/app/artista/macroinfluencers", label: "Macroinfluencers", icon: "sparkles" },
-          ...(EVENTS_ENABLED ? [{ href: "/app/artista/eventos", label: "Eventos", icon: "ticket" as const }] : []),
-        ]}
-      />
+      {/* Macroinfluencers está «Pronto» (auditoría de Joan, 05/12/2026: A8): fuera del menú hasta que se active, como en Crear. */}
+      {EVENTS_ENABLED && <Rows rows={[{ href: "/app/artista/eventos", label: "Eventos", icon: "ticket" }]} />}
       <Rows
         quiet
         rows={[

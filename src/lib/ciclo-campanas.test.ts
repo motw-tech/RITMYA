@@ -11,7 +11,7 @@ describe("aceptar propuestas (F1)", () => {
     expect(campaignOpenForCreators("active")).toBeNull();
   });
   it("no se acepta un precio que no cabe en la bolsa libre", () => {
-    expect(acceptBudgetProblem(4000, 5000)).toMatch(/No cabe en la bolsa libre/);
+    expect(acceptBudgetProblem(4000, 5000)).toMatch(/No cabe en el presupuesto libre/);
     expect(acceptBudgetProblem(5000, 5000)).toBeNull();
     expect(acceptBudgetProblem(null, 5000)).toBeNull(); // sin bolsa
   });

@@ -3,7 +3,8 @@ import { createClient } from "@/lib/supabase/server";
 import { formatMoney } from "@/lib/pricing";
 import { reportError } from "@/lib/db";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { fetchAll } from "@/lib/paginate";
+import { fetchAll, inChunks } from "@/lib/paginate";
+import { creatorShareCents } from "@/lib/economics";
 import type { CreatorMoneySummary, CreatorVideoTotals, Earning, Payout } from "@/lib/database.types";
 
 /**
@@ -54,7 +55,40 @@ export async function getMoneySummary(userId: string): Promise<MoneySummary> {
   };
 }
 
-export async function getMyEarnings(userId: string): Promise<{ earnings: Earning[]; payouts: Payout[]; summary: MoneySummary }> {
+/** Comisión de gestión de un vídeo (auditoría de Joan, 05/12/2026, C2): el precio acordado, el % y lo que se descuenta. */
+export type EarningFee = { pct: number; price_cents: number; fee_cents: number };
+
+/**
+ * Desglose de la comisión de cada pago de vídeo: la ganancia se guarda ya neta (90 € de un vídeo de 100 € con un 10 %)
+ * y en Mi cartera no se veía de dónde salía. Precio del vídeo (sin el sobreprecio de campañas antiguas) − lo cobrado.
+ * Solo filas del propio creador (service role filtrada por creator_id: las columnas de precio no las lee su sesión).
+ */
+async function earningFees(userId: string, earnings: Earning[]): Promise<Map<string, EarningFee>> {
+  const out = new Map<string, EarningFee>();
+  const videoIds = earnings.filter((e) => e.kind === "video" && e.video_id && e.amount_cents > 0).map((e) => e.video_id as string);
+  if (!videoIds.length) return out;
+  try {
+    const admin = createAdminClient();
+    const videos = await inChunks(videoIds, (ids) => admin.from("campaign_videos").select("id, price_cents, application_id").eq("creator_id", userId).in("id", ids));
+    const apps = await inChunks(videos.map((v) => v.application_id), (ids) => admin.from("campaign_applications").select("id, markup_pct, creator_fee_pct").eq("creator_id", userId).in("id", ids));
+    const appById = new Map(apps.map((a) => [a.id, a]));
+    const videoById = new Map(videos.map((v) => [v.id, v]));
+    for (const e of earnings) {
+      const v = e.video_id ? videoById.get(e.video_id) : null;
+      const a = v?.application_id ? appById.get(v.application_id) : null;
+      if (!v || v.price_cents == null || !a || !(Number(a.creator_fee_pct) > 0)) continue;
+      const price = creatorShareCents(v.price_cents, a.markup_pct);
+      const fee = price - e.amount_cents;
+      if (fee > 0) out.set(e.id, { pct: Number(a.creator_fee_pct), price_cents: price, fee_cents: fee });
+    }
+  } catch (err) {
+    // Es un detalle: sin él se ve lo cobrado, como antes.
+    reportError("earningFees", err, { userId });
+  }
+  return out;
+}
+
+export async function getMyEarnings(userId: string): Promise<{ earnings: (Earning & { fee?: EarningFee })[]; payouts: Payout[]; summary: MoneySummary }> {
   const supabase = await createClient();
   const [{ data: earnings, error: e1 }, { data: payouts, error: e2 }, summary] = await Promise.all([
     supabase.from("earnings").select("*").eq("creator_id", userId).order("created_at", { ascending: false }).limit(500),
@@ -66,7 +100,8 @@ export async function getMyEarnings(userId: string): Promise<{ earnings: Earning
     reportError("getMyEarnings", e1 ?? e2, { userId });
     throw new Error("No se han podido leer tus movimientos.");
   }
-  return { earnings: earnings ?? [], payouts: payouts ?? [], summary };
+  const fees = await earningFees(userId, earnings ?? []);
+  return { earnings: (earnings ?? []).map((e) => (fees.has(e.id) ? { ...e, fee: fees.get(e.id) } : e)), payouts: payouts ?? [], summary };
 }
 
 /**

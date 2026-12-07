@@ -24,7 +24,7 @@ insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, ra
   ('cf444444-4444-4444-4444-444444444444', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'ciclo-admin@test.local', '{"provider":"email"}', '{"full_name":"Admin Ciclo"}', now(), now());
 update public.profiles set role = 'admin' where id = 'cf444444-4444-4444-4444-444444444444';
 update public.profiles set role = 'artist' where id = 'cf333333-3333-3333-3333-333333333333';
-update public.creators set review_status = 'approved' where user_id in ('cf111111-1111-1111-1111-111111111111', 'cf222222-2222-2222-2222-222222222222');
+update public.creators set birth_date = coalesce(birth_date, '1990-01-01'), review_status = 'approved' where user_id in ('cf111111-1111-1111-1111-111111111111', 'cf222222-2222-2222-2222-222222222222');
 -- Solo la primera tiene la cuenta de TikTok vinculada.
 insert into public.creator_accounts (creator_id, platform, handle, link_status, linked_at) values
   ('cf111111-1111-1111-1111-111111111111', 'tiktok', 'creadora.ciclo', 'linked', now());
@@ -53,7 +53,7 @@ $$;
 
 -- ---------- F1. Aceptar ----------
 select throws_like($$ select public.accept_application(pg_temp.app('cfcccccc-cccc-cccc-cccc-cccccccccc01', 'cf111111-1111-1111-1111-111111111111'), 'cf333333-3333-3333-3333-333333333333', 'org') $$,
-  '%No cabe en la bolsa libre%', 'F1 no se acepta un precio que no cabe en la bolsa libre');
+  '%No cabe en el presupuesto libre%', 'F1 no se acepta un precio que no cabe en el presupuesto libre');
 select throws_like($$ select public.accept_application(pg_temp.app('cfcccccc-cccc-cccc-cccc-cccccccccc01', 'cf222222-2222-2222-2222-222222222222'), 'cf333333-3333-3333-3333-333333333333', 'org') $$,
   '%ya no tiene vinculada%', 'F1 ni a un creador sin la cuenta de la red vinculada');
 select throws_like($$ select public.accept_application(pg_temp.app('cfcccccc-cccc-cccc-cccc-cccccccccc02', 'cf111111-1111-1111-1111-111111111111'), 'cf333333-3333-3333-3333-333333333333', 'org') $$,

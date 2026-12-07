@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Notificaciones push (APNs), configuración Release (Archive → TestFlight y App Store): entorno de producción.
+	     Debug usa App.entitlements (development). Ver docs/app-movil.md → «Entorno de APNs (N15)». -->
+	<key>aps-environment</key>
+	<string>production</string>
+</dict>
+</plist>

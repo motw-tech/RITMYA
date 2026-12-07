@@ -14,7 +14,7 @@ import { parseFormatBriefs, tagsText } from "@/lib/campaign-form";
 import { anonymizePrizeInfo, campaignPrizeInfo } from "@/lib/prize-data";
 import { platformLabel } from "@/lib/platforms";
 import { AVAILABILITY_LABEL, publishBlockText } from "@/lib/creator/rules";
-import { creatorCampaignView, orgServicePcts } from "@/lib/creator/campaign";
+import { creatorCampaignView, campaignPctsFor } from "@/lib/creator/campaign";
 import { getCommissions } from "@/lib/config";
 import { Proposal } from "../ApplyButton";
 import { VideoSubmit } from "../../videos/VideoSubmit";
@@ -22,7 +22,8 @@ import { LeaveButton } from "./LeaveButton";
 import { BonusHint } from "@/components/app/creator/BonusHint";
 import { getCampaignFlow } from "@/lib/campaign-settings";
 import { formatDateEs, formatDateTimeEs } from "@/lib/dates";
-import { isAppRequest } from "@/lib/in-app";
+import { isAppRequest, isIosAppRequest } from "@/lib/in-app";
+import { ReportButton } from "@/components/app/ReportButton";
 import { SUSPENDED_TEXT } from "@/lib/creator/server";
 import { LinkifiedText } from "@/components/app/LinkifiedText";
 import { AppCover, daysLeftText } from "../AppCampaigns";
@@ -50,10 +51,10 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
   const { c, app } = v;
   const bundle = await bundleP;
   const net = creatorFacingBudget(c.budget_cents, Number(c.platform_pct));
-  const [flow, prizes, commissions, pcts, inApp] = await Promise.all([flowP, v.extra.prizes, getCommissions(), orgServicePcts([c.org_id]), isAppRequest()]);
+  const [flow, prizes, commissions, pcts, inApp, iosApp] = await Promise.all([flowP, v.extra.prizes, getCommissions(), campaignPctsFor([c]), isAppRequest(), isIosAppRequest()]);
   // Barra con el total que puso el artista: premios desde el inicio y lo usado en vídeos (docs/precios-y-comisiones.md).
   const prizesNet = prizeReservedCents(c);
-  const bar = campaignBar(c.budget_cents, prizesNet, Math.max(0, v.spent - prizesNet), pcts.get(c.org_id) ?? 20);
+  const bar = campaignBar(c.budget_cents, prizesNet, Math.max(0, v.spent - prizesNet), pcts.get(c.id) ?? 20);
   // Sin la condición fija que el asistente del artista guarda en rules («Vídeo de mínimo 15 segundos»): ya va en la lista.
   const rules = (c.rules ?? "").split("\n").map((r) => r.trim()).filter((r) => r && r.replace(/\.$/, "").toLowerCase() !== "vídeo de mínimo 15 segundos");
   const paused = v.paused;
@@ -82,7 +83,7 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
   ) : v.availability === "cerrada" && !app && !paused ? (
     <p className="vz-app-card px-5 py-5 text-center text-[15px] text-muted">{v.reason ?? "Esta campaña ya no admite creadores."}</p>
   ) : (
-    <Proposal variant="app" campaignId={c.id} app={app ? { ...app, platform: app.platform } : null} canApply={v.canPropose} reason={v.reason} platforms={v.platforms} ranges={v.ranges} campaignStatus={c.status} cpm={v.cpm ? { prices: v.cpm.prices } : null} feePct={commissions.creator_fee_pct} formats={v.formats} startAtSuggested={!inApp} />
+    <Proposal variant="app" campaignId={c.id} app={app ? { ...app, platform: app.platform } : null} canApply={v.canPropose} reason={v.reason} platforms={v.platforms} ranges={v.ranges} campaignStatus={c.status} cpm={v.cpm ? { prices: v.cpm.prices } : null} feePct={commissions.creator_fee_pct} formats={v.formats} startAtSuggested={!inApp} blockBelowRange={flow.block_below_range} />
   );
   // Solo con la campaña viva (withdraw_application rechaza las terminadas y canceladas).
   const leave = app && ["requested", "countered", "accepted"].includes(app.status) && ["approved", "active", "paused"].includes(c.status) ? <LeaveButton campaignId={c.id} accepted={v.isIn} payOn={flow.pay_on} /> : null;
@@ -179,6 +180,8 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
               </a>
             )}
             {leave && <div className="text-center">{leave}</div>}
+            {/* Solo en la app de iOS, un «Reportar» discreto (App Store 1.2; C8 / A12 de la auditoría de Joan). */}
+            {iosApp && <div className="text-center"><ReportButton target="campaign" id={c.id} /></div>}
             {outNotice}
             {v.overdue && <Notice tone="danger" title="Estás fuera de plazo">Tenías hasta el {formatDateTimeEs(app!.deadline_at!)} para publicar tu vídeo. Hazlo cuanto antes: el artista puede darte de baja.</Notice>}
             {!v.overdue && v.firstVideoDue && app?.deadline_at && (
@@ -187,7 +190,7 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
             {!v.overdue && !v.firstVideoDue && v.firstVideoFrozen && (
               <Notice tone="info" title="Tu plazo para publicar el vídeo está congelado">{paused ? "La campaña está en pausa: el plazo no corre y se alarga lo que dure la pausa." : "Tu perfil tiene que estar aprobado para enviar vídeos: mientras tanto el plazo no corre y, al aprobarlo, se alarga lo que haya estado parado."}</Notice>
             )}
-            {v.budgetShort && <Notice tone="warn" title="La bolsa de esta campaña está agotada">No puedes enviar más vídeos hasta que el artista amplíe la bolsa.</Notice>}
+            {v.budgetShort && <Notice tone="warn" title="El presupuesto de esta campaña está agotado">No puedes enviar más vídeos hasta que el artista amplíe el presupuesto.</Notice>}
             {(v.isIn || v.videos.length > 0) && (
               <section className="vz-app-card order-2 px-4 py-4 md:order-none" aria-labelledby="tus-videos">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">

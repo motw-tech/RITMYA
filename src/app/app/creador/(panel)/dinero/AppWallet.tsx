@@ -44,6 +44,13 @@ export function AppWallet({ summary, state, bonusDay, openPayoutBlock }: { summa
       {state.young > 0 && nextDate && (
         <p className="mt-2 text-xs opacity-75 md:mt-3">{formatMoney(state.young)} aún no tienen {state.waitDays} días: los primeros, el {nextDate}.</p>
       )}
+      {/* Retenido (AD3c, M3, L-UI1): no está en el total ni en los cobros; se explica aquí, también con un cobro en curso. */}
+      {state.held > 0 && (
+        <div className="mt-3 rounded-[14px] border border-cream/25 px-4 py-3 text-sm" role="note">
+          <div className="flex justify-between gap-3"><span className="font-semibold">Retenido</span><span className="font-bold tabular-nums">{formatMoney(state.held)}</span></div>
+          {state.heldText && <p className="mt-1 whitespace-pre-line text-xs opacity-80">{state.heldText}</p>}
+        </div>
+      )}
 
       <details className="group mt-3 rounded-[14px] border border-cream/15 md:mt-4">
         <summary className="flex min-h-11 cursor-pointer list-none [&::-webkit-details-marker]:hidden items-center justify-between gap-3 px-4 text-sm font-semibold">

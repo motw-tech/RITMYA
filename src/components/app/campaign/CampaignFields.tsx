@@ -164,15 +164,17 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
       </div>
       <div>
         <label className="label" htmlFor="artist_name">Artista</label>
-        <input className="input" id="artist_name" name="artist_name" defaultValue={v?.artist_name ?? ""} maxLength={CAMPAIGN_LIMITS.artist_name} />
+        <input className="input" id="artist_name" name="artist_name" defaultValue={v?.artist_name ?? ""} maxLength={CAMPAIGN_LIMITS.artist_name} required={artistProp} />
+        <Err errors={errors} name="artist_name" />
       </div>
       <div>
         <label className="label" htmlFor="song_title">Canción</label>
-        <input className="input" id="song_title" name="song_title" defaultValue={v?.song_title ?? ""} maxLength={CAMPAIGN_LIMITS.song_title} />
+        <input className="input" id="song_title" name="song_title" defaultValue={v?.song_title ?? ""} maxLength={CAMPAIGN_LIMITS.song_title} required={artistProp} />
+        <Err errors={errors} name="song_title" />
       </div>
       <div>
         <label className="label" htmlFor="sound_url">Enlace al sound de TikTok</label>
-        <input className="input" id="sound_url" name="sound_url" defaultValue={v?.sound_url ?? ""} maxLength={CAMPAIGN_LIMITS.url} placeholder="https://www.tiktok.com/music/…" inputMode="url" />
+        <input className="input" id="sound_url" name="sound_url" defaultValue={v?.sound_url ?? ""} maxLength={CAMPAIGN_LIMITS.url} placeholder="https://www.tiktok.com/music/…" inputMode="url" required={artistProp} />
         <Err errors={errors} name="sound_url" />
       </div>
       <div>
@@ -327,11 +329,11 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
         <label className="label" htmlFor="budget_eur">{budget.grossPct != null ? "Presupuesto total de la campaña (€, lo que paga el artista)" : "Presupuesto de la campaña (€)"}</label>
         {budget.editable ? (
           <>
-            <input className="input" id="budget_eur" name="budget_eur" type="number" step={eurStep} min="1" value={budgetEur} onChange={(e) => setBudgetEur(e.target.value)} required={appStep != null && budgetRequired} />
+            <input className="input" id="budget_eur" name="budget_eur" type="number" step={eurStep} min="1" value={budgetEur} onChange={(e) => setBudgetEur(e.target.value)} required={(appStep != null || artistProp) && budgetRequired} />
             {appStep != null && (
               <div className="mt-3" data-no-swipe>
-                <input type="range" className="w-full accent-brand" min={250} max={10000} step={50} value={Math.min(10000, Math.max(250, Number(budgetEur) || 250))} onChange={(e) => setBudgetEur(e.target.value)} aria-label="Presupuesto de la campaña" />
-                <div className="flex justify-between text-xs text-muted"><span>250 €</span><span>10.000 €</span></div>
+                <input type="range" className="w-full accent-brand" min={500} max={10000} step={50} value={Math.min(10000, Math.max(500, Number(budgetEur) || 500))} onChange={(e) => setBudgetEur(e.target.value)} aria-label="Presupuesto de la campaña" />
+                <div className="flex justify-between text-xs text-muted"><span>500 €</span><span>10.000 €</span></div>
                 {budgetCents != null && budgetCents > 0 && (
                   <div className="mt-3 rounded-2xl bg-cream px-4 py-3 text-[15px]">
                     <p><strong className="tabular-nums">≈ {formatNumber(Math.round((budgetCents / APP_VIEWS_CPM_CENTS) * 1000))}</strong> views estimadas</p>
@@ -348,9 +350,9 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
         {/* En el panel del artista, solo el saldo libre como dato (reunión del 09/11/2026); en el admin, la explicación. */}
         {budget.grossPct != null && budgetCents != null && budgetCents > 0 && <p className="help">Servicio de Ritmya ({formatPct(budget.grossPct)}): {formatMoney(budgetCents - fromOrgGross(budgetCents, budget.grossPct))} · para creadores: {formatMoney(fromOrgGross(budgetCents, budget.grossPct))}.</p>}
         {artist ? (budget.note ? <p className="help">{budget.note}</p> : budget.balanceCents != null && <p className="help">Saldo libre: {formatMoney(budget.balanceCents)}</p>) : budget.note ? <p className="help">{budget.note}</p> : budget.grossPct == null && <p className="help">Va íntegra a creadores: una parte se reserva para la bolsa de premios del top 3 y el resto paga los vídeos aprobados a su precio acordado. El servicio de Ritmya ya se cobró en el ingreso de la organización.</p>}
-        {budget.spentCents != null && budget.spentCents > 0 && <p className="help">{budget.spentLabel ?? "Ya gastado"}: {formatMoney(budget.spentCents)} (la bolsa no puede ser menor).</p>}
+        {budget.spentCents != null && budget.spentCents > 0 && <p className="help">{budget.spentLabel ?? "Ya gastado"}: {formatMoney(budget.spentCents)} (el presupuesto no puede ser menor).</p>}
         {budget.editable && budgetCents != null && budget.balanceCents != null && budgetCents > budget.balanceCents && (
-          <p className="help">Supera {budget.balanceLabel ?? "el saldo actual de la organización"} ({formatMoney(budget.balanceCents)}): al publicarse la campaña, la diferencia se suma al saldo como «Bolsa de la campaña».</p>
+          <p className="help">Supera {budget.balanceLabel ?? "el saldo actual de la organización"} ({formatMoney(budget.balanceCents)}): el presupuesto se gasta igual y la diferencia quedará pendiente de ingresar.</p>
         )}
       </div>
       {/* Panel del artista (10/11/2026): sin CPM a la vista (lo fija Ritmya); en su lugar, las views estimadas con el presupuesto. */}
@@ -412,7 +414,7 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
         <Err errors={errors} name="cpm_eur" />
         <p id="cpm_eur-help" className="help">
           {cpm.note ??
-            "Ya no fija el precio (19/11/2026): cada creador propone dentro del rango de su tramo de views y su formato, el artista acepta o hace contraoferta, y la bolsa descuenta lo acordado. Se guarda solo como referencia."}
+            "Ya no fija el precio (19/11/2026): cada creador propone dentro del rango de su tramo de views y su formato, el artista acepta o hace contraoferta, y el presupuesto descuenta lo acordado. Se guarda solo como referencia."}
         </p>
       </div>
       )}

@@ -31,7 +31,10 @@ describe("bolsa de premios", () => {
   it("proporción, medida tras el cierre y filas", () => {
     expect(prizeRatio(30_000, 10_000)).toBe(3);
     expect(prizeRatio(30_000, 0)).toBeNull();
-    expect(ratioText(2.45)).toMatch(/^2,[45]×$/);
+    // Siempre dos decimales (A6b: 27.500 / 16.660 = 1,65×).
+    expect(ratioText(2.45)).toBe("2,45×");
+    expect(ratioText(2.4)).toBe("2,40×");
+    expect(ratioText(27_500 / 16_660)).toBe("1,65×");
     const pub = "2026-11-01T10:00:00Z";
     const t = new Date(pub).getTime();
     expect(prizeUnmeasured({ measured: false }, null, t)).toBe(false);

@@ -9,17 +9,22 @@ import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ACTIVE_ORG_COOKIE, orgGuard, orgOwners, type OrgGuard } from "@/lib/orgs";
 import { adminRecipients, contactNotificationMail, sendEmail, sendEmails, simpleMail } from "@/lib/email";
-import { closeCampaign, decideApplication, extendCampaignBudget, finishCampaign, issueStrike, orgFreeBalance, orgVideoDecisionBlocked, removeCreatorFromCampaign, reverseVideoApproval, reviewVideo, setCampaignPause } from "@/lib/campaign-flow";
-import { briefProblem, campaignContentRow, campaignContentSchema, campaignDiff, endDateProblem, CHANGE_REQUEST_FIELDS, CAMPAIGN_LIMITS, FIELD_LABEL, firstIssue, formatsProblem, normalizeUrl } from "@/lib/campaign-form";
-import { campaignEditMode, canApproveCampaign, DEADLINE_EXTRA_HOURS, extendedDeadlineIso, isOverdue, memberCan, MIN_REVIEW_COMMENT, WARNING_REASONS, WARNING_REASONS_FOR_CREATOR } from "@/lib/campaign-rules";
+import { closeCampaign, decideApplication, extendCampaignBudget, reduceCampaignBudget, finishCampaign, issueStrike, orgFreeBalance, orgVideoDecisionBlocked, removeCreatorFromCampaign, reverseVideoApproval, reviewVideo, setCampaignPause } from "@/lib/campaign-flow";
+import { briefProblem, campaignContentRow, campaignContentSchema, campaignDiff, campaignRulesProblems, durationProblem, endDateProblem, CHANGE_REQUEST_FIELDS, CAMPAIGN_LIMITS, FIELD_LABEL, firstIssue, firstProblem, formatsProblem, isTikTokPostUrl, normalizeUrl, SOUND_IS_POST } from "@/lib/campaign-form";
+import { isShortTikTok, resolveSoundUrl } from "@/lib/scraping/short-links";
+import { billingPublishProblem, orgBillingStatus, publishRulesProblem, sendToReviewProblem, SOUND_NOT_RESOLVED } from "@/lib/campaign-publish-rules";
+import { campaignEditMode, canApproveCampaign, extendedDeadlineIso, isOverdue, overdueExit, memberCan, MIN_REVIEW_COMMENT, WARNING_REASONS, WARNING_REASONS_FOR_CREATOR } from "@/lib/campaign-rules";
 import { madridDayEndIso } from "@/lib/dates";
 import { BOOST_HELP, boostRequestProblem } from "@/lib/boost-code";
 import { addCreatorNotice, pushCreatorNotice } from "@/lib/creator-notices";
 import { createUserAsAdmin, ensureProfile } from "@/lib/admin-users";
 import { CAMPAIGN_CPM_LIMITS, formatMoney } from "@/lib/pricing";
-import { fromOrgGross, fromOrgPrice, orgInputToNet, orgPriceInputToNet, toOrgGross, toOrgPriceCpm } from "@/lib/economics";
+import { fromOrgGross, fromOrgPriceExact, orgInputToNet, orgPriceInputToNet, toOrgGross, toOrgPriceCpm } from "@/lib/economics";
+import { eurAmountSchema, eurToCents } from "@/lib/money-input";
 import { siteUrl } from "@/lib/env";
 import { dbErrorMessage, logActivity, reportError } from "@/lib/db";
+import { campaignServicePct } from "@/lib/campaign-service";
+import { getCampaignFlow } from "@/lib/campaign-settings";
 import { spanishTaxIdError } from "@/lib/creator/fiscal";
 import { fieldErrors } from "@/lib/validation";
 import type { Json } from "@/lib/database.types";
@@ -66,6 +71,20 @@ async function orgServicePct(orgId: string): Promise<number | null> {
 }
 const NO_PCT = "No se han podido leer los datos de tu organización. Inténtalo de nuevo.";
 
+/** % de servicio de una campaña ya creada (fijado al crearla, 05/12/2026); sin dato, el de la organización. */
+async function campaignPct(campaignId: string | null | undefined, orgId: string): Promise<number | null> {
+  if (!campaignId) return orgServicePct(orgId);
+  try {
+    return await campaignServicePct(campaignId, async () => {
+      const pct = await orgServicePct(orgId);
+      if (pct == null) throw new Error("org");
+      return pct;
+    });
+  } catch {
+    return null;
+  }
+}
+
 type CampaignMoney = { budget_cents: number | null; cpm_eur: number | null; suggested_min_cents: number | null; suggested_max_cents: number | null };
 /**
  * Importes del formulario de campaña (en bruto) a neto. `current` = la campaña guardada: lo que no se ha tocado se
@@ -77,7 +96,7 @@ function campaignMoneyToNet<T extends CampaignMoney>(row: T, pct: number, curren
     budget_cents: orgInputToNet(row.budget_cents, current?.budget_cents, pct),
     // El CPM no lo elige el artista (reunión del 07/11/2026): lo fija Ritmya al revisar la campaña. Se conserva el guardado.
     cpm_eur: current?.cpm_eur ?? null,
-    // Mínimo y máximo por vídeo son precios: el del creador + el % de servicio (docs/precios-y-comisiones.md).
+    // Mínimo y máximo por vídeo son precios: el del creador ÷ (1 − % de servicio) (docs/precios-y-comisiones.md).
     suggested_min_cents: orgPriceInputToNet(row.suggested_min_cents, current?.suggested_min_cents, pct),
     suggested_max_cents: orgPriceInputToNet(row.suggested_max_cents, current?.suggested_max_cents, pct),
   };
@@ -110,7 +129,7 @@ export async function decideCampaign(input: { campaign_id: string; decision: "ap
   const g = await orgGuard({ campaignId: p.data.campaign_id });
   if (!g.ok) return denied(g);
   const admin = createAdminClient();
-  const { data: c } = await admin.from("campaigns").select("id, org_id, name, status, org_note, budget_cents, service_fee_cents").eq("id", p.data.campaign_id).maybeSingle();
+  const { data: c } = await admin.from("campaigns").select("id, org_id, name, status, org_note, budget_cents, service_fee_cents, kind, sound_url, artist_name, song_title").eq("id", p.data.campaign_id).maybeSingle();
   if (!c) return fail("Campaña no encontrada.");
   const note = p.data.note?.trim() ?? "";
   const noteChanged = p.data.note !== undefined && note !== (c.org_note ?? "");
@@ -124,10 +143,16 @@ export async function decideCampaign(input: { campaign_id: string; decision: "ap
     const { data: orgRow } = await admin.from("organizations").select("review_status").eq("id", c.org_id).maybeSingle();
     if (orgRow && orgRow.review_status !== "approved") return fail("Vuestra cuenta está pendiente de revisión: podréis aprobar campañas en cuanto Ritmya la acepte. Si corre prisa, escríbenos y la publicamos nosotros.");
     // Aprobar una campaña con bolsa reserva saldo de la organización: como «Ampliar bolsa», solo el responsable.
-    if (c.budget_cents != null && !memberCan(g.member.role, "money")) return fail("Esta campaña tiene bolsa y aprobarla reserva saldo: la aprueba el responsable de la organización.");
+    if (c.budget_cents != null && !memberCan(g.member.role, "money")) return fail("Esta campaña tiene presupuesto y aprobarla reserva saldo: la aprueba el responsable de la organización.");
     // Los servicios contratados se cobran al saldo al aprobarla (campaigns_charge_service_fee): también solo el responsable,
     // como al contratarlos (SERVICES_OWNER_ONLY).
     if ((c.service_fee_cents ?? 0) > 0 && !memberCan(g.member.role, "money")) return fail("Aprobar esta campaña cobra a vuestro saldo los servicios de Ritmya: la aprueba el responsable de la organización.");
+    // Sound de TikTok, artista, canción y presupuesto mínimo (A4 de la auditoría de Joan).
+    const badRules = await publishRulesProblem(c);
+    if (badRules) return fail(`${badRules} Edita la campaña antes de aprobarla.`);
+    // A17: datos fiscales y factura pagada o contrato.
+    const badBilling = await billingPublishProblem(c.org_id, "org");
+    if (badBilling) return fail(badBilling);
     const { data: rows, error } = await admin.from("campaigns").update({ status: "approved", org_decided_by: g.s.userId, org_decided_at: now, ...(p.data.note !== undefined ? { org_note: note || null } : {}) }).eq("id", c.id).eq("status", "pending_approval").select("id");
     // Sin saldo para los servicios: el mensaje de la base de datos es para el admin (saldo en neto, «sube su crédito»).
     if (error?.hint === "insufficient_balance") return fail(`No hay saldo suficiente para los servicios de Ritmya de esta campaña (${formatMoney(c.service_fee_cents ?? 0)}). Añade saldo en «Saldo y facturas» y vuelve a aprobarla.`);
@@ -141,7 +166,7 @@ export async function decideCampaign(input: { campaign_id: string; decision: "ap
       // La campaña ya está aprobada: si no se puede leer el saldo libre, no se avisa (en lugar de comparar con 0 €).
       const [free, { data: org }] = await Promise.all([orgFreeBalance(c.org_id).catch(() => null), admin.from("organizations").select("credit_limit_cents, service_pct").eq("id", c.org_id).maybeSingle()]);
       const credit = org?.credit_limit_cents ?? 0;
-      if (free != null && free + credit < 0) info = `La bolsa de esta campaña (${formatMoney(toOrgGross(c.budget_cents, org?.service_pct))}) supera tu saldo libre${credit ? " y el crédito permitido" : ""}: la diferencia se suma a tu saldo como «Bolsa de la campaña».`;
+      if (free != null && free + credit < 0) info = `El presupuesto de esta campaña (${formatMoney(toOrgGross(c.budget_cents, await campaignServicePct(c.id, org?.service_pct)))}) supera tu saldo libre${credit ? " y el crédito permitido" : ""}: la diferencia queda pendiente de ingresar (tu saldo quedará en negativo).`;
     }
     await mailAdmins("campaña aprobada", { name: g.s.profile.full_name ?? g.s.email, email: g.s.email }, `«${c.name}» aprobada por la organización.${noteChanged && note ? `\n\nComentario: ${note}` : ""}`, `/app/admin/campanas/${c.id}`);
     refresh(c.id);
@@ -200,12 +225,52 @@ export async function extendBudgetOrg(input: { campaign_id: string; amount_eur: 
   if (!p.success) return fail(firstIssue(p.error));
   const g = await orgGuard({ campaignId: p.data.campaign_id }, "money");
   if (!g.ok) return denied(g);
-  // El artista escribe la ampliación en bruto (con su % de servicio dentro): la bolsa se amplía en neto.
-  const pct = await orgServicePct(g.orgId);
+  // El artista escribe la ampliación en bruto (con el % de la campaña dentro): la bolsa se amplía en neto.
+  const pct = await campaignPct(p.data.campaign_id, g.orgId);
   if (pct == null) return fail(NO_PCT);
   const r = await extendCampaignBudget(actorOf(g), p.data.campaign_id, fromOrgGross(p.data.amount_eur * 100, pct), p.data.note, p.data.request_id, p.data.extend_days);
   if (!r.ok) return fail(r.error ?? "Error");
   refresh(p.data.campaign_id);
+  return r;
+}
+
+/**
+ * Bajar el presupuesto o pasar parte a otra campaña de la organización (A10 de la auditoría de Joan, 06/12/2026). El
+ * artista escribe lo que quita en bruto (con el % de la campaña dentro); se quita en neto. `expected_budget_gross_cents`: el
+ * presupuesto que veía (en bruto, el mismo que enseña la página: el neto no viaja al navegador porque con los dos se
+ * deduciría el % de servicio; auditoría post-Joan), para no aplicar dos veces un doble envío. Una campaña normal no baja del mínimo de
+ * Parámetros (min_budget_eur, en bruto); las de macroinfluencers no tienen mínimo. La base de datos no deja bajar de
+ * lo gastado o comprometido.
+ */
+export async function reduceBudgetOrg(input: { campaign_id: string; amount_eur: number; expected_budget_gross_cents: number; to_campaign_id?: string | null; note?: string }): Promise<Result> {
+  const p = z
+    .object({
+      campaign_id: uuid,
+      amount_eur: z.number({ error: "Indica cuánto quieres quitar en euros" }).int("En euros enteros").min(1, "Mínimo 1 €").max(1_000_000, "Importe demasiado alto"),
+      expected_budget_gross_cents: z.number().int().min(0),
+      to_campaign_id: uuid.nullish(),
+      note: z.string().trim().max(500, "Nota: máximo 500 caracteres").optional(),
+    })
+    .safeParse(input);
+  if (!p.success) return fail(firstIssue(p.error));
+  const g = await orgGuard({ campaignId: p.data.campaign_id }, "money");
+  if (!g.ok) return denied(g);
+  const pct = await campaignPct(p.data.campaign_id, g.orgId);
+  if (pct == null) return fail(NO_PCT);
+  const admin = createAdminClient();
+  const { data: c } = await admin.from("campaigns").select("kind, budget_cents").eq("id", p.data.campaign_id).maybeSingle();
+  if (!c || c.budget_cents == null) return fail("Esta campaña no tiene presupuesto.");
+  // El que veía, en bruto; a la base de datos va el neto leído aquí (que vuelve a comprobar con la fila bloqueada).
+  if (toOrgGross(c.budget_cents, pct) !== p.data.expected_budget_gross_cents) return fail("El presupuesto de la campaña acaba de cambiar. Recarga la página y vuelve a intentarlo.");
+  const net = fromOrgGross(p.data.amount_eur * 100, pct);
+  const minEur = c.kind === "macro" ? 0 : (await getCampaignFlow()).min_budget_eur;
+  if (minEur > 0 && toOrgGross(c.budget_cents - net, pct) < minEur * 100) {
+    return fail(`Una campaña no puede bajar de ${formatMoney(minEur * 100)} de presupuesto. Si te sobra, termínala o pásalo a otra campaña con menos.`);
+  }
+  const r = await reduceCampaignBudget(actorOf(g), p.data.campaign_id, net, c.budget_cents, p.data.to_campaign_id ?? null, p.data.note);
+  if (!r.ok) return fail(r.error ?? "Error");
+  refresh(p.data.campaign_id);
+  if (p.data.to_campaign_id) refresh(p.data.to_campaign_id);
   return r;
 }
 
@@ -232,7 +297,7 @@ export interface CampaignFormState {
 }
 
 /** Propuesta de campaña nueva: queda «En revisión» hasta que Ritmya la apruebe (los creadores no la ven). */
-const BUDGET_OWNER_ONLY = "La bolsa reserva saldo de la organización: la fija o la cambia el responsable. Deja el campo vacío y pídeselo.";
+const BUDGET_OWNER_ONLY = "El presupuesto reserva saldo de la organización: lo fija o lo cambia el responsable. Deja el campo vacío y pídeselo.";
 /** Etiquetas de los cambios de servicios (aviso a Ritmya al reenviar una campaña). */
 const SERVICE_FIELD_LABEL: Record<string, string> = { selection_mode: "Elegir los creadores", review_mode: "Gestionar las aprobaciones", trend_by_ritmya: "Crear el trend", service_fee_cents: "Cuota de servicios" };
 /** Los servicios de Ritmya se cobran al saldo al publicar la campaña: como la bolsa, solo el responsable. */
@@ -256,6 +321,11 @@ async function campaignServicesRow(choice: ServiceChoice, grossBudgetEur: number
   return { ...row, service_fee_cents: total, service_fees: detail as Json };
 }
 
+/** A4b: sin presupuesto no se envía a revisión, y el presupuesto lo fija el responsable. */
+const BUDGET_REQUIRED_OWNER = "El presupuesto es obligatorio para enviar la campaña y lo fija el responsable de la organización: pídeselo.";
+/** L-C4: el mismo mensaje que al publicar (billingPublishProblem). */
+const BILLING_UNREADABLE = "No se ha podido comprobar la facturación de la organización. Inténtalo de nuevo.";
+
 /** El CPM fija lo que cobra cada creador (mueve dinero): como la bolsa, solo el responsable. */
 const CPM_OWNER_ONLY = "El CPM fija lo que cobra cada creador: lo pone o lo cambia el responsable de la organización. Déjalo como estaba y pídeselo.";
 
@@ -268,6 +338,11 @@ export async function createCampaignOrg(_prev: CampaignFormState, formData: Form
   // Hasta que Ritmya acepte la cuenta no se envían campañas (como dicen el registro y los términos).
   const { data: rev } = await createAdminClient().from("organizations").select("review_status").eq("id", orgId.data).maybeSingle();
   if (rev?.review_status !== "approved") return { error: "Estamos revisando tu cuenta: podrás enviar campañas en cuanto la aceptemos. Te avisamos por email." };
+  // A17: 7 días desde el alta para rellenar los datos fiscales; pasado el plazo, sin ellos no se crean campañas. Si no se
+  // puede leer, no se crea (L-C4), con el mismo mensaje que al publicar.
+  const billing = await orgBillingStatus(orgId.data).catch(() => null);
+  if (!billing) return { error: BILLING_UNREADABLE };
+  if (!billing.fiscal && billing.fiscal_overdue) return { error: "Ha pasado el plazo para completar vuestros datos fiscales: rellénalos en «Organización» para poder crear campañas." };
   const p = campaignContentSchema.safeParse(raw);
   if (!p.success) return { error: firstIssue(p.error), fieldErrors: fieldErrors(p.error) };
   // La bolsa reserva saldo de la organización: la fija el responsable (como «Ampliar bolsa»).
@@ -275,11 +350,22 @@ export async function createCampaignOrg(_prev: CampaignFormState, formData: Form
   if (p.data.cpm_eur != null && !memberCan(g.member.role, "money")) return { error: CPM_OWNER_ONLY, fieldErrors: { cpm_eur: CPM_OWNER_ONLY } };
   const services = servicesFromForm(raw);
   if ((services.select || services.trend || services.review) && !memberCan(g.member.role, "money")) return { error: SERVICES_OWNER_ONLY, fieldErrors: { services: SERVICES_OWNER_ONLY } };
-  const pastEnd = endDateProblem(p.data.end_date);
+  const pastEnd = endDateProblem(p.data.end_date) ?? durationProblem(p.data.start_date, p.data.end_date);
   if (pastEnd) return { error: pastEnd, fieldErrors: { end_date: pastEnd } };
   // Formatos (13/11/2026): al menos uno. El CPM de cada formato lo fija Ritmya al publicarla.
   const noFormats = formatsProblem(p.data.formats);
   if (noFormats) return { error: noFormats, fieldErrors: { formats: noFormats } };
+  // Sound de TikTok, artista, canción y presupuesto mínimo (A4 de la auditoría de Joan). El presupuesto es obligatorio
+  // para enviarla a revisión (A4b): quien no puede fijarlo se lo pide al responsable. La fecha no: al publicarla, sin
+  // fecha, se pone inicio = hoy y fin = un mes después (campaigns_one_month).
+  if (p.data.budget_eur == null && !memberCan(g.member.role, "money")) return { error: BUDGET_REQUIRED_OWNER, fieldErrors: { budget_eur: BUDGET_REQUIRED_OWNER } };
+  const flow = await getCampaignFlow();
+  const rules = campaignRulesProblems(p.data, { minBudgetEur: flow.min_budget_eur, requireBudget: true });
+  if (firstProblem(rules)) return { error: firstProblem(rules)!, fieldErrors: rules };
+  // El enlace corto del sound se guarda ya abierto (A13); si TikTok no responde, se guarda tal cual y se avisa.
+  p.data.sound_url = (await resolveSoundUrl(p.data.sound_url)) || undefined;
+  if (isTikTokPostUrl(p.data.sound_url)) return { error: SOUND_IS_POST, fieldErrors: { sound_url: SOUND_IS_POST } };
+  const soundShort = !!p.data.sound_url && isShortTikTok(p.data.sound_url);
   // Sin brief no se envía a revisión (#F12), salvo con «Creadme el trend» (el brief lo escribe Ritmya).
   const noBrief = briefProblem(p.data.brief, { trendByRitmya: services.trend });
   if (noBrief) return { error: noBrief, fieldErrors: { brief: noBrief } };
@@ -291,6 +377,8 @@ export async function createCampaignOrg(_prev: CampaignFormState, formData: Form
   const net = campaignMoneyToNet(campaignContentRow(p.data), pct);
   if ("error" in net) return { error: net.error, fieldErrors: { [net.field]: net.error } };
   const row = net.row;
+  const notReady = sendToReviewProblem({ budgetNetCents: row.budget_cents }, pct, flow.min_budget_eur);
+  if (notReady) return { error: notReady.error, fieldErrors: { [notReady.field]: notReady.error } };
   const svc = await campaignServicesRow(services, p.data.budget_eur);
   const { data, error } = await admin
     .from("campaigns")
@@ -300,9 +388,9 @@ export async function createCampaignOrg(_prev: CampaignFormState, formData: Form
   if (error || !data) return { error: dbErrorMessage(error, "No se pudo crear la campaña.") };
   await log(g.s.userId, "campaign.org_create", data.id, { org_id: g.orgId, budget_cents: row.budget_cents, service_fee_cents: svc.service_fee_cents, service_fees: svc.service_fees });
   const { data: org } = await admin.from("organizations").select("name").eq("id", g.orgId).maybeSingle();
-  await mailAdmins("campaña propuesta", { name: g.s.profile.full_name ?? g.s.email, email: g.s.email }, `${org?.name ?? "Una organización"} propone la campaña «${row.name}»${row.budget_cents != null ? ` con una bolsa de ${formatMoney(row.budget_cents)}` : ""}${svc.service_fee_cents ? ` y servicios de Ritmya por ${formatMoney(svc.service_fee_cents)}` : ""}${services.trend ? " (Ritmya tiene que crear el trend)" : ""}. Revísala en la bandeja del admin.\n\n${siteUrl()}/app/admin/campanas/${data.id}`, `/app/admin/campanas/${data.id}`);
+  await mailAdmins("campaña propuesta", { name: g.s.profile.full_name ?? g.s.email, email: g.s.email }, `${org?.name ?? "Una organización"} propone la campaña «${row.name}»${row.budget_cents != null ? ` con un presupuesto de ${formatMoney(row.budget_cents)}` : ""}${svc.service_fee_cents ? ` y servicios de Ritmya por ${formatMoney(svc.service_fee_cents)}` : ""}${services.trend ? " (Ritmya tiene que crear el trend)" : ""}. Revísala en la bandeja del admin.\n\n${siteUrl()}/app/admin/campanas/${data.id}`, `/app/admin/campanas/${data.id}`);
   refresh(data.id);
-  redirect(`/app/artista/campanas/${data.id}?creada=1`);
+  redirect(`/app/artista/campanas/${data.id}?creada=1${soundShort ? "&sound=corto" : ""}`);
 }
 
 /**
@@ -322,16 +410,33 @@ export async function updateCampaignOrg(_prev: CampaignFormState, formData: Form
   if (!mode) return { error: "Esta campaña está cerrada: ya no se puede cambiar." };
   // En una campaña publicada la bolsa no viaja en el formulario: se conserva la actual.
   // (Una bolsa antigua de 0 € no bloquea la propuesta de cambios: en este modo la bolsa no se compara.)
-  // El formulario va en bruto (con el % de servicio de la organización dentro); se guarda en neto. Lo que no se ha
-  // tocado se conserva tal cual (campaignMoneyToNet compara con la campaña guardada).
-  const pct = await orgServicePct(c.org_id);
+  // El formulario va en bruto (con el % de la campaña dentro); se guarda en neto. Lo que no se ha tocado se conserva
+  // tal cual (campaignMoneyToNet compara con la campaña guardada).
+  const pct = await campaignPct(c.id, c.org_id);
   if (pct == null) return { error: NO_PCT };
   const p = campaignContentSchema.safeParse(mode === "request" ? { ...raw, budget_eur: c.budget_cents ? toOrgGross(c.budget_cents, pct) / 100 : "" } : raw);
   if (!p.success) return { error: firstIssue(p.error), fieldErrors: fieldErrors(p.error) };
-  const pastEnd = endDateProblem(p.data.end_date, c.end_date);
+  const pastEnd = endDateProblem(p.data.end_date, c.end_date) ?? (p.data.end_date !== c.end_date || p.data.start_date !== c.start_date ? durationProblem(p.data.start_date, p.data.end_date, c.kind) : null);
   if (pastEnd) return { error: pastEnd, fieldErrors: { end_date: pastEnd } };
   const noFormats = formatsProblem(p.data.formats, c.formats ?? []);
   if (noFormats) return { error: noFormats, fieldErrors: { formats: noFormats } };
+  // A4: las mismas reglas que al crearla, solo en lo que se cambia (una campaña antigua puede corregir otros datos).
+  if (c.kind !== "macro") {
+    const previousBudget = c.budget_cents ? toOrgGross(c.budget_cents, pct) / 100 : null;
+    const rules = campaignRulesProblems(p.data, {
+      minBudgetEur: (await getCampaignFlow()).min_budget_eur,
+      requireBudget: mode === "direct" && memberCan(g.member.role, "money"),
+      previous: { sound_url: c.sound_url, artist_name: c.artist_name, song_title: c.song_title, budget_eur: previousBudget },
+    });
+    if (firstProblem(rules)) return { error: firstProblem(rules)!, fieldErrors: rules };
+  }
+  let soundShort = false;
+  if (p.data.sound_url && p.data.sound_url !== c.sound_url) {
+    p.data.sound_url = (await resolveSoundUrl(p.data.sound_url)) || undefined;
+    if (isTikTokPostUrl(p.data.sound_url)) return { error: SOUND_IS_POST, fieldErrors: { sound_url: SOUND_IS_POST } };
+    soundShort = !!p.data.sound_url && isShortTikTok(p.data.sound_url);
+  }
+  const soundNote = soundShort ? ` ${SOUND_NOT_RESOLVED}` : "";
   const net = campaignMoneyToNet(campaignContentRow(p.data), pct, c);
   if ("error" in net) return { error: net.error, fieldErrors: { [net.field]: net.error } };
   // El máximo de vídeos por creador no está en el formulario del artista (las campañas nuevas nacen con 1): al editar
@@ -349,6 +454,12 @@ export async function updateCampaignOrg(_prev: CampaignFormState, formData: Form
     // publicadas no lo exigen.
     const noBrief = briefProblem(next.brief, { trendByRitmya: services.trend });
     if (noBrief) return { error: noBrief, fieldErrors: { brief: noBrief } };
+    // A4b: vuelve a revisión, así que también con presupuesto (mínimo de Parámetros).
+    if (c.kind !== "macro") {
+      if (next.budget_cents == null && !memberCan(g.member.role, "money")) return { error: BUDGET_REQUIRED_OWNER, fieldErrors: { budget_eur: BUDGET_REQUIRED_OWNER } };
+      const notReady = sendToReviewProblem({ budgetNetCents: next.budget_cents }, pct, (await getCampaignFlow()).min_budget_eur);
+      if (notReady) return { error: notReady.error, fieldErrors: { [notReady.field]: notReady.error } };
+    }
     const changes = { ...campaignDiff(c, next, [...CHANGE_REQUEST_FIELDS, "budget_cents"] as const), ...campaignDiff(c, svc, ["selection_mode", "review_mode", "trend_by_ritmya", "service_fee_cents"] as const) };
     if ("budget_cents" in changes && !memberCan(g.member.role, "money")) return { error: BUDGET_OWNER_ONLY, fieldErrors: { budget_eur: BUDGET_OWNER_ONLY } };
     if (("selection_mode" in changes || "review_mode" in changes || "trend_by_ritmya" in changes) && !memberCan(g.member.role, "money")) return { error: SERVICES_OWNER_ONLY, fieldErrors: { services: SERVICES_OWNER_ONLY } };
@@ -367,7 +478,7 @@ export async function updateCampaignOrg(_prev: CampaignFormState, formData: Form
     await log(g.s.userId, "campaign.org_update", c.id, { changes, from: c.status });
     await mailAdmins("campaña editada", who, `«${next.name}» editada por la organización: vuelve a revisión.\nCambios: ${Object.keys(changes).map((k) => FIELD_LABEL[k as keyof typeof FIELD_LABEL] ?? SERVICE_FIELD_LABEL[k] ?? k).join(", ") || "ninguno (reenvío)"}\n\n${siteUrl()}/app/admin/campanas/${c.id}`, `/app/admin/campanas/${c.id}`);
     refresh(c.id);
-    return { ok: true, info: "Guardado. Ritmya la revisa antes de publicarla; te avisamos por email." };
+    return { ok: true, info: `Guardado. Ritmya la revisa antes de publicarla; te avisamos por email.${soundNote}` };
   }
 
   const changes = campaignDiff(c, next, CHANGE_REQUEST_FIELDS);
@@ -384,7 +495,7 @@ export async function updateCampaignOrg(_prev: CampaignFormState, formData: Form
   await log(g.s.userId, "campaign.change_requested", c.id, { changes });
   await mailAdmins("cambios de campaña", who, `«${c.name}»: piden cambiar ${Object.keys(changes).map((k) => FIELD_LABEL[k as keyof typeof FIELD_LABEL]).join(", ")}.${note ? `\n\n${note}` : ""}\n\nApruébalos en la bandeja del admin.`, `/app/admin/campanas/${c.id}`);
   refresh(c.id);
-  return { ok: true, info: "Cambios enviados a Ritmya. Se aplicarán cuando los apruebe; mientras, los creadores ven la versión actual." };
+  return { ok: true, info: `Cambios enviados a Ritmya. Se aplicarán cuando los apruebe; mientras, los creadores ven la versión actual.${soundNote}` };
 }
 
 export async function cancelChangeRequestOrg(requestId: string): Promise<Result> {
@@ -661,7 +772,7 @@ export async function requestTeammate(input: { org_id: string; name: string; ema
 /* ---------- Propuestas de creadores (#44, #136, #137, #151, #240) ---------- */
 const proposalSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("accept"), application_id: uuid, expected_cents: z.number().int().nullable().optional() }),
-  z.object({ action: z.literal("counter"), application_id: uuid, expected_cents: z.number().int().nullable().optional(), counter_eur: z.number({ error: "Indica la contraoferta en euros" }).int("La contraoferta va en euros enteros").min(1, "Mínimo 1 €").max(100000, "Máximo 100.000 €"), note: z.string().trim().max(500, "Nota: máximo 500 caracteres").optional() }),
+  z.object({ action: z.literal("counter"), application_id: uuid, expected_cents: z.number().int().nullable().optional(), counter_eur: eurAmountSchema({ min: 1, max: 100000, required: "Indica la contraoferta en euros", minText: "Mínimo 1 €", maxText: "Máximo 100.000 €" }), note: z.string().trim().max(500, "Nota: máximo 500 caracteres").optional() }),
   z.object({ action: z.literal("reject"), application_id: uuid, expected_cents: z.number().int().nullable().optional(), reason: z.string().trim().max(500, "Motivo: máximo 500 caracteres").optional() }),
 ]);
 export type ProposalInput = z.input<typeof proposalSchema>;
@@ -676,12 +787,13 @@ export async function decideProposal(input: ProposalInput): Promise<Result> {
   // decideApplication compara el esperado con lo guardado pasado a bruto.
   let counterNet = 0;
   if (d.action === "counter") {
-    const pct = await orgServicePct(g.orgId);
+    const pct = await campaignPct(g.campaignId, g.orgId);
     if (pct == null) return fail(NO_PCT);
-    // La contraoferta es un precio: el del creador + el % de servicio (docs/precios-y-comisiones.md).
-    counterNet = fromOrgPrice(d.counter_eur * 100, pct);
+    // La contraoferta es un precio: el del creador ÷ (1 − % de servicio) (docs/precios-y-comisiones.md).
+    // Con céntimos, el neto que se vuelve a ver como lo escrito (A14b).
+    counterNet = fromOrgPriceExact(eurToCents(d.counter_eur), pct);
   }
-  const r = await decideApplication(g.s.userId, "org", d.application_id, d.action === "counter" ? { action: "counter", counter_cents: counterNet, shown_cents: d.counter_eur * 100, note: d.note } : d.action === "reject" ? { action: "reject", note: d.reason } : { action: "accept" }, d.expected_cents ?? null);
+  const r = await decideApplication(g.s.userId, "org", d.application_id, d.action === "counter" ? { action: "counter", counter_cents: counterNet, shown_cents: eurToCents(d.counter_eur), note: d.note } : d.action === "reject" ? { action: "reject", note: d.reason } : { action: "accept" }, d.expected_cents ?? null);
   if (!r.ok) return fail(r.error ?? "Error");
   refresh(g.campaignId);
   return r;
@@ -743,8 +855,10 @@ export async function warnCreatorOrg(input: { application_id: string; category: 
 }
 
 /**
- * «Darle 24 horas más» (especificación de RITMYA, Pendientes de publicar): a un creador fuera de plazo (aceptado, plazo
- * vencido, sin vídeo que cuente) se le da un plazo nuevo de 24 h, sin pasar del fin de la campaña. Se le avisa.
+ * «Darle más tiempo» (especificación de RITMYA, Pendientes de publicar): a un creador fuera de plazo (aceptado, plazo
+ * vencido, sin vídeo que cuente) se le da un plazo nuevo (extend_hours, 24 h), sin pasar del fin de la campaña. Se le
+ * avisa. Una sola vez y solo dentro de la ventana del artista (extend_window_hours): pasada, el creador sale solo
+ * (expire_deadlines_queued, auditoría de Joan 05/12/2026: N5 y A3).
  */
 export async function extendDeadlineOrg(input: { application_id: string }): Promise<Result> {
   const p = z.object({ application_id: uuid }).safeParse(input);
@@ -752,28 +866,32 @@ export async function extendDeadlineOrg(input: { application_id: string }): Prom
   const g = await orgGuard({ applicationId: p.data.application_id });
   if (!g.ok) return denied(g);
   const admin = createAdminClient();
-  const { data: app } = await admin.from("campaign_applications").select("id, status, deadline_at, creator_id, campaign_id").eq("id", p.data.application_id).maybeSingle();
+  const { data: app } = await admin.from("campaign_applications").select("id, status, deadline_at, deadline_extended_at, creator_id, campaign_id").eq("id", p.data.application_id).maybeSingle();
   if (!app) return fail("No encontrado.");
-  const [{ data: c }, { data: vids }] = await Promise.all([
+  const [{ data: c }, { data: vids }, flow] = await Promise.all([
     admin.from("campaigns").select("name, status, end_date").eq("id", app.campaign_id).maybeSingle(),
     admin.from("campaign_videos").select("status").eq("application_id", app.id),
+    getCampaignFlow(),
   ]);
   if (!c) return fail("No encontrado.");
   if (!isOverdue(app, vids ?? [], new Date(), c.status)) return fail("Este creador no está fuera de plazo.");
-  const deadline = extendedDeadlineIso(new Date(), c.end_date ? madridDayEndIso(c.end_date) : null);
+  if (app.deadline_extended_at) return fail("Ya le diste más tiempo una vez: si no entrega, saldrá de la campaña al vencer.");
+  if (!overdueExit(app, flow.extend_window_hours).canExtend) return fail("Ha pasado el tiempo para darle más plazo: saldrá de la campaña en breve.");
+  const hours = flow.extend_hours;
+  const deadline = extendedDeadlineIso(new Date(), c.end_date ? madridDayEndIso(c.end_date) : null, hours);
   if (!deadline) return fail("La campaña termina antes: ya no se le puede dar más tiempo.");
-  // Solo si sigue igual (aceptado y con el mismo plazo): dos clics no suman 48 h.
-  const { data: upd, error } = await admin.from("campaign_applications").update({ deadline_at: deadline }).eq("id", app.id).eq("status", "accepted").eq("deadline_at", app.deadline_at!).select("id");
+  // Solo si sigue igual (aceptado, con el mismo plazo y sin tiempo extra): dos clics no suman 48 h.
+  const { data: upd, error } = await admin.from("campaign_applications").update({ deadline_at: deadline, deadline_extended_at: new Date().toISOString() }).eq("id", app.id).eq("status", "accepted").eq("deadline_at", app.deadline_at!).is("deadline_extended_at", null).select("id");
   if (error) return fail(dbErrorMessage(error));
   if (!upd?.length) return fail("Ya se había cambiado el plazo. Recarga la página.");
   await log(g.s.userId, "org.deadline_extended", app.campaign_id, { application_id: app.id, deadline_at: deadline });
-  const notice = { title: `Tienes ${DEADLINE_EXTRA_HOURS} h más para publicar`, body: `El artista te da más tiempo en «${c.name}». Sube tu vídeo antes de que se acabe.`, href: "/app/creador/mis-campanas?apartado=pendientes" };
+  const notice = { title: `Tienes ${hours} h más para publicar`, body: `El artista te da más tiempo en «${c.name}». Sube tu vídeo antes de que se acabe: si no, saldrás de la campaña.`, href: "/app/creador/mis-campanas?apartado=pendientes" };
   after(async () => {
     await addCreatorNotice(app.creator_id, { ...notice, kind: "deadline" });
     await pushCreatorNotice(app.creator_id, notice);
   });
   refresh(app.campaign_id);
-  return { ok: true, info: `Le has dado ${DEADLINE_EXTRA_HOURS} h más. Se le ha avisado.` };
+  return { ok: true, info: `Le has dado ${hours} h más (solo se puede una vez). Se le ha avisado.` };
 }
 
 /**

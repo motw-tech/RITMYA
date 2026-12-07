@@ -15,10 +15,10 @@ insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, ra
 select ('44' || lpad(n::text, 6, '0') || '-1111-1111-1111-111111111111')::uuid, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
        'ref-' || n || '@test.local', '{"provider":"email"}', jsonb_build_object('full_name', case when n = 0 then 'Padrino' else 'Invitado ' || n end), now(), now()
   from generate_series(0, 6) n;
-update public.creators set review_status = 'approved', fiscal = '{"kind":"autonomo","tax_id":"X1111111A","iban":"ES9121000418450200051332"}'
+update public.creators set birth_date = coalesce(birth_date, '1990-01-01'), review_status = 'approved', fiscal = '{"kind":"autonomo","tax_id":"X1111111A","iban":"ES9121000418450200051332"}'
   where user_id = '44000000-1111-1111-1111-111111111111';
 -- Seis invitados, por orden de alta (el 1 el primero).
-update public.creators c set review_status = 'approved', referred_by = '44000000-1111-1111-1111-111111111111',
+update public.creators c set birth_date = coalesce(birth_date, '1990-01-01'), review_status = 'approved', referred_by = '44000000-1111-1111-1111-111111111111',
        referred_at = now() - make_interval(days => 10 - n), fiscal = jsonb_build_object('kind', 'particular', 'tax_id', 'Y' || n, 'paypal_email', 'inv' || n || '@test.local')
   from generate_series(1, 6) n where c.user_id = ('44' || lpad(n::text, 6, '0') || '-1111-1111-1111-111111111111')::uuid;
 

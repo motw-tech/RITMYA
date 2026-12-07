@@ -18,7 +18,7 @@ export default async function CasosPage() {
       <Hero
         eyebrow={meta.eyebrow || (cases.length ? "Casos" : "Sobre nosotros")}
         title={meta.title || (cases.length ? "Campañas que ya han sonado." : "Quién está detrás de Ritmya.")}
-        intro={meta.intro || (cases.length ? "Cada ficha es una campaña real: artista, creadores, vídeos y views a 30 días." : "Unimos a artistas y sellos con creadores de contenido con cara, con precios claros y cada vídeo verificado en la cuenta del creador.")}
+        intro={meta.intro || (cases.length ? "Cada ficha es una campaña real: artista, influencers, vídeos y views a 30 días." : "Unimos a artistas y sellos con influencers con cara, con precios claros y cada vídeo verificado en la cuenta del influencer.")}
       />
       <Section n={1} eyebrow={cases.length ? "Campañas" : "Primeras campañas"} title={cases.length ? "Lo que ya" : "Estamos cerrando"} accent={cases.length ? "ha sonado." : "las primeras."}>
         {cases.length === 0 ? (
@@ -36,7 +36,7 @@ export default async function CasosPage() {
                 <p className="r-mono text-[11px] text-brand-ink">{c.song || "Campaña"}</p>
                 <h2 className="mt-4 text-3xl">{c.artist}</h2>
                 <dl className="mt-8 grid grid-cols-2 gap-x-4 gap-y-6 border-t border-[var(--rule)] pt-6 sm:grid-cols-4">
-                  {c.creators != null && (<div className="min-w-0"><dt className="r-mono text-[10px] text-muted">Creadores</dt><dd className="font-display mt-1 break-words text-xl font-semibold sm:text-2xl">{formatInt(c.creators)}</dd></div>)}
+                  {c.creators != null && (<div className="min-w-0"><dt className="r-mono text-[10px] text-muted">Influencers</dt><dd className="font-display mt-1 break-words text-xl font-semibold sm:text-2xl">{formatInt(c.creators)}</dd></div>)}
                   {c.videos != null && (<div className="min-w-0"><dt className="r-mono text-[10px] text-muted">Vídeos</dt><dd className="font-display mt-1 break-words text-xl font-semibold sm:text-2xl">{formatInt(c.videos)}</dd></div>)}
                   {c.views != null && (<div className="min-w-0"><dt className="r-mono text-[10px] text-muted">Views</dt><dd className="font-display mt-1 break-words text-xl font-semibold sm:text-2xl">{formatInt(c.views)}</dd></div>)}
                   {c.cpm_eur != null && (<div className="min-w-0"><dt className="r-mono text-[10px] text-muted">CPM</dt><dd className="font-display mt-1 break-words text-xl font-semibold sm:text-2xl">{formatDecimal(c.cpm_eur, 2)} €</dd></div>)}
@@ -51,15 +51,15 @@ export default async function CasosPage() {
       <Section n={2} eyebrow="Sobre nosotros" title="Quién está" accent="detrás.">
         <div className="grid gap-6 text-lg leading-relaxed text-muted lg:grid-cols-2" data-reveal>
           <p>
-            Ritmya nace en Barcelona de la experiencia gestionando campañas de música con creadores y representando a creadores de contenido. Vimos lo mismo desde los dos lados: a los artistas les costaba encontrar creadores reales y a los creadores les costaba cobrar.
+            Ritmya nace en Barcelona de la experiencia gestionando campañas de música con influencers y representando a influencers. Vimos lo mismo desde los dos lados: a los artistas les costaba encontrar influencers reales y a los influencers les costaba cobrar.
           </p>
           <p>
-            Por eso aquí cada creador sabe su precio antes de grabar, cada vídeo se verifica en su cuenta y el dinero de la campaña está en el saldo del artista desde el principio. <Link href="/como-funciona" className="text-foreground underline decoration-brand underline-offset-4">Así funciona</Link>.
+            Por eso aquí cada influencer sabe su precio antes de grabar, cada vídeo se verifica en su cuenta y el dinero de la campaña está en el saldo del artista desde el principio. <Link href="/como-funciona" className="text-foreground underline decoration-brand underline-offset-4">Así funciona</Link>.
           </p>
         </div>
       </Section>
 
-      <CtaBand title="Tu campaña puede ser" accent="la siguiente." primary={{ href: "/contacto", label: "Lanzar una campaña" }} />
+      <CtaBand title="Tu campaña puede ser" accent="la siguiente." primary={{ href: "/contacto", label: "Lanzar mi campaña" }} />
     </>
   );
 }

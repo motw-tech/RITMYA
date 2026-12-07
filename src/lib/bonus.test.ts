@@ -107,6 +107,12 @@ describe("baja del creador y bonus perdido (G5, G6)", () => {
     });
     expect(deletionMoney({}).balanceCents).toBe(0);
   });
+  it("lo retenido por revisión de publicación cuenta como saldo sin cobrar", async () => {
+    const { deletionMoney } = await import("@/lib/bonus");
+    const m = deletionMoney({ available_cents: 1000, held_cents: 2500 });
+    expect(m.availableCents).toBe(3500);
+    expect(m.confirmCents).toBe(3500);
+  });
   it("texto del bonus anulado o perdido con el motivo", async () => {
     const { bonusLostText } = await import("@/lib/bonus");
     expect(bonusLostText("missed", "Verano", "900 views a los 30 días; el objetivo era 20000")).toBe(

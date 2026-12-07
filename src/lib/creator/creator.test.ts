@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { HandleError, normalizeHandle, parseAnyVideoUrl, parseVideoUrl, profileUrl } from "@/lib/scraping/urls";
 import { cleanIban, cleanRevolutTag, ibanError, ibanFixable, isRevolutIban, isSepaIban, maskIban, spanishTaxIdError } from "@/lib/creator/fiscal";
 import { favoriteArtistsSchema, fiscalSchema, invoiceFree, nichesSchema } from "@/lib/creator/validation";
+import { artistLabel, artistSuggestions, knownArtists } from "@/lib/niches";
 import { campaignAvailability } from "@/lib/creator/rules";
 import { DEFAULT_PRICING, creatorPricing, pickPrimaryAccount, priceBoundsEur, proposalRangeFor, summarizeVideos } from "@/lib/pricing";
 import { POINTS, scoreRow } from "@/lib/ranking-rules";
@@ -34,7 +35,9 @@ describe("usuarios de redes (#113, #33)", () => {
 describe("enlaces de vídeo (#37, #290)", () => {
   it("TikTok con usuario e id; clave única", () => {
     const v = parseVideoUrl("https://www.tiktok.com/@Pepe/video/7234567890123456789?is_from_webapp=1");
-    expect(v).toMatchObject({ ok: true, platform: "tiktok", key: "tiktok:7234567890123456789", handle: "pepe", url: "https://www.tiktok.com/@pepe/video/7234567890123456789" });
+    expect(v).toMatchObject({ ok: true, platform: "tiktok", key: "tiktok:7234567890123456789", handle: "pepe", url: "https://www.tiktok.com/@pepe/video/7234567890123456789", kind: "video" });
+    // Fotos y vídeo comparten la clave: la misma publicación no vale dos veces aunque se pegue con la otra forma (N2).
+    expect(parseVideoUrl("https://www.tiktok.com/@Pepe/photo/7234567890123456789")).toMatchObject({ ok: true, key: "tiktok:7234567890123456789", kind: "photo" });
   });
   it("Instagram reel y YouTube shorts / watch / youtu.be", () => {
     expect(parseVideoUrl("https://www.instagram.com/reel/Cx_123-ab/")).toMatchObject({ ok: true, platform: "instagram", key: "instagram:Cx_123-ab", handle: null });
@@ -55,6 +58,9 @@ describe("datos fiscales (#233)", () => {
     expect(ibanError("ES91 2100 0418 4502 0005 1332")).toBeNull();
     expect(ibanError("ES92 2100 0418 4502 0005 1332")).toMatch(/control/);
     expect(ibanError("ES91 2100 0418 4502 0005 133")).toMatch(/24 caracteres/);
+    expect(ibanError("ES12 3456")).toBe("Un IBAN de ES tiene 24 caracteres y este tiene 8.");
+    expect(ibanError("1234 5678")).toMatch(/dos letras del país/);
+    expect(ibanError("ES91 2100 0418 4502 0005 13.2")).toMatch(/letras y números/);
     expect(cleanIban("es91 2100-0418")).toBe("ES9121000418");
     expect(maskIban("ES9121000418450200051332")).toBe("ES91 ···· 1332");
   });
@@ -105,6 +111,20 @@ describe("datos fiscales (#233)", () => {
     expect(favoriteArtistsSchema.safeParse(["jc", "rosalia", "omar_montes", "judeline"]).success).toBe(true);
     expect(favoriteArtistsSchema.safeParse(["jc", "rosalia", "omar_montes", "judeline", "cyril"]).success).toBe(false);
     expect(favoriteArtistsSchema.safeParse([]).success).toBe(false);
+  });
+  it("artistas escritos a mano (C15): la lista por su clave, los demás por su nombre", () => {
+    expect(favoriteArtistsSchema.parse(["Rosalía", "  Bad   Bunny ", "omar montes"])).toEqual(["rosalia", "Bad Bunny", "omar_montes"]);
+    expect(favoriteArtistsSchema.parse(["bad bunny", "Bad Bunny", "jc"])).toEqual(["bad bunny", "jc"]);
+    expect(favoriteArtistsSchema.safeParse(["x"]).success).toBe(false);
+    expect(favoriteArtistsSchema.safeParse(["a".repeat(41)]).success).toBe(false);
+    expect(favoriteArtistsSchema.safeParse(["Quevedo", "Saiko", "Myke Towers", "Feid", "Eladio"]).error?.issues[0]?.message).toMatch(/Como máximo 4/);
+  });
+  it("knownArtists conserva los escritos a mano y artistSuggestions busca sin tildes", () => {
+    expect(knownArtists(["jc", "Quevedo", "", "quevedo"])).toEqual(["jc", "Quevedo"]);
+    expect(artistSuggestions("rosa", []).map(([k]) => k)).toEqual(["rosalia"]);
+    expect(artistSuggestions("", ["jc"]).some(([k]) => k === "jc")).toBe(false);
+    expect(artistLabel("rosalia")).toBe("Rosalía");
+    expect(artistLabel("Quevedo")).toBe("Quevedo");
   });
 });
 
@@ -228,10 +248,42 @@ describe("parseAnyVideoUrl (cualquier enlace del vídeo, 20/11/2026)", () => {
   it("un vídeo reconocible se normaliza como siempre", () => {
     expect(parseAnyVideoUrl("https://www.tiktok.com/@Pepe/video/7234567890123456789?x=1", "tiktok")).toMatchObject({ ok: true, recognized: true, key: "tiktok:7234567890123456789", handle: "pepe" });
   });
-  it("otras formas de la misma red o de otras webs valen, sin clave, con la red de su participación", () => {
-    expect(parseAnyVideoUrl("https://www.tiktok.com/@pepe/photo/7234567890123456789", "tiktok")).toMatchObject({ ok: true, recognized: false, platform: "tiktok", key: null, handle: null });
-    expect(parseAnyVideoUrl("drive.google.com/file/d/abc/view", "tiktok")).toMatchObject({ ok: true, recognized: false, url: "https://drive.google.com/file/d/abc/view" });
-    expect(parseAnyVideoUrl("http://ejemplo.com/v/1", "instagram")).toMatchObject({ ok: true, url: "https://ejemplo.com/v/1", platform: "instagram" });
+  it("lo que no se sabe leer ya no se guarda sin clave (M6): de la red o de otra web, se rechaza", () => {
+    // Los carruseles de fotos de TikTok se reconocen desde el 06/12/2026 (A1, N2): con clave, para no repetirlos.
+    expect(parseAnyVideoUrl("https://www.tiktok.com/@pepe/photo/7234567890123456789", "tiktok")).toMatchObject({ ok: true, recognized: true, platform: "tiktok", key: "tiktok:7234567890123456789", handle: "pepe", kind: "photo", url: "https://www.tiktok.com/@pepe/photo/7234567890123456789" });
+    expect(parseAnyVideoUrl("https://www.tiktok.com/@pepe/live/7234567890123456789", "tiktok")).toMatchObject({ ok: false, error: expect.stringMatching(/tiktok\.com\/@usuario\/video/) });
+    expect(parseAnyVideoUrl("drive.google.com/file/d/abc/view", "tiktok")).toMatchObject({ ok: false, error: "El enlace tiene que ser de un vídeo de TikTok." });
+    expect(parseAnyVideoUrl("https://bit.ly/abc", "tiktok").ok).toBe(false);
+    expect(parseAnyVideoUrl("http://ejemplo.com/v/1", "instagram")).toMatchObject({ ok: false, error: "El enlace tiene que ser de un vídeo de Instagram." });
+    expect(parseAnyVideoUrl("https://www.instagram.com/laura/", "instagram")).toMatchObject({ ok: false, error: expect.stringMatching(/reel de Instagram/) });
+  });
+  it("las otras formas de TikTok llevan la clave del vídeo (M6): /v/…html, /embed/v2/, /embed/ y VIDEO en mayúsculas", () => {
+    const id = "7300000000000000001";
+    for (const u of [`https://m.tiktok.com/v/${id}.html`, `https://www.tiktok.com/embed/v2/${id}`, `https://www.tiktok.com/embed/${id}`]) {
+      expect(parseAnyVideoUrl(u, "tiktok")).toMatchObject({ ok: true, key: `tiktok:${id}`, handle: null, url: `https://www.tiktok.com/embed/v2/${id}` });
+    }
+    expect(parseAnyVideoUrl(`https://www.tiktok.com/@Ana/VIDEO/${id}`, "tiktok")).toMatchObject({ ok: true, key: `tiktok:${id}`, handle: "ana", kind: "video", url: `https://www.tiktok.com/@ana/video/${id}` });
+    expect(parseAnyVideoUrl(`https://www.tiktok.com/@ana/Photo/${id}`, "tiktok")).toMatchObject({ ok: true, kind: "photo" });
+  });
+  it("el @ vacío no es un usuario (L-V4)", () => {
+    expect(parseVideoUrl("https://www.tiktok.com/@/video/7300000000000000001").ok).toBe(false);
+    // Con la clave del vídeo y sin usuario: al enviarlo se le pone el de la cuenta vinculada.
+    expect(parseAnyVideoUrl("https://www.tiktok.com/@/video/7300000000000000001", "tiktok")).toMatchObject({ ok: true, key: "tiktok:7300000000000000001", handle: null });
+  });
+  it("Instagram /share/ (M5): no se lee el token como usuario ni como shortcode", () => {
+    expect(parseVideoUrl("https://www.instagram.com/share/reel/BAabc123xyz/")).toMatchObject({ ok: false, error: expect.stringMatching(/No hemos podido abrir ese enlace de Instagram/) });
+    expect(parseAnyVideoUrl("https://www.instagram.com/share/reel/BAabc123xyz/", "instagram").ok).toBe(false);
+    expect(() => normalizeHandle("instagram", "https://www.instagram.com/share/abc")).toThrow(HandleError);
+  });
+  it("otras formas que lee la verificación llevan la misma clave (auditoría post-Joan: no se cobra dos veces)", () => {
+    expect(parseAnyVideoUrl("https://www.instagram.com/tv/CxYz12345/", "instagram")).toMatchObject({ ok: true, recognized: true, key: "instagram:CxYz12345" });
+    expect(parseAnyVideoUrl("https://www.instagram.com/reel/CxYz12345/", "instagram")).toMatchObject({ ok: true, key: "instagram:CxYz12345" });
+    expect(parseAnyVideoUrl("https://www.youtube.com/embed/dQw4w9WgXcQ", "youtube")).toMatchObject({ ok: true, recognized: true, key: "youtube:dQw4w9WgXcQ" });
+    expect(parseAnyVideoUrl("https://music.youtube.com/watch?v=dQw4w9WgXcQ", "youtube")).toMatchObject({ ok: true, key: "youtube:dQw4w9WgXcQ" });
+  });
+  it("un enlace corto de TikTok sin abrir no vale: se pide el largo", () => {
+    expect(parseAnyVideoUrl("https://vm.tiktok.com/ZMabc123/", "tiktok")).toMatchObject({ ok: false, error: expect.stringMatching(/enlace corto/) });
+    expect(parseAnyVideoUrl("https://www.tiktok.com/t/ZTabc123/", "tiktok").ok).toBe(false);
   });
   it("no vale texto suelto ni un enlace de otra red", () => {
     expect(parseAnyVideoUrl("no es un enlace", "tiktok").ok).toBe(false);

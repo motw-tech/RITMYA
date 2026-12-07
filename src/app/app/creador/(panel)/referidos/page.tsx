@@ -43,9 +43,12 @@ export default async function CreatorReferrals() {
 
   // Web y app (diseño del 19/11/2026; web desde el 26/11/2026): el % que gana, cuánto le falta para el siguiente tramo,
   // sus cifras y el enlace. En la web, el enlace en una columna a la derecha.
+  // Con 5 invitados (referral_creator_first_n) ya sube: el 6.º y siguientes cuentan al % alto (referidos_nuevos.sql). La
+  // barra va de 0 a 5; antes iba a 6 y desaparecía en el 5 sin llegar al final (auditoría de Joan, 05/12/2026).
   const n = referred.length;
-  const goal = commissions.referral_creator_first_n + 1;
-  const top = n >= commissions.referral_creator_first_n;
+  const firstN = commissions.referral_creator_first_n;
+  const goal = firstN + 1;
+  const top = n >= firstN;
   const nowPct = top ? commissions.referral_creator_top_pct : commissions.referral_creator_pct;
   return (
     <>
@@ -61,10 +64,11 @@ export default async function CreatorReferrals() {
             </p>
             {!top && (
               <>
-                <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-white/15" aria-hidden="true"><div className="h-full rounded-full bg-brand" style={{ width: `${Math.min(100, (n / goal) * 100)}%` }} /></div>
-                <p className="mt-2 text-xs text-white/75">{n} de {goal} para subir al {pct(commissions.referral_creator_top_pct)}</p>
+                <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-white/15" aria-hidden="true"><div className="h-full rounded-full bg-brand" style={{ width: `${firstN > 0 ? Math.min(100, (n / firstN) * 100) : 100}%` }} /></div>
+                <p className="mt-2 text-xs text-white/75">{n} de {firstN} invitados para subir al {pct(commissions.referral_creator_top_pct)}</p>
               </>
             )}
+            <p className="mt-3 text-[11px] font-semibold uppercase tracking-wide text-brand">Oferta por tiempo limitado</p>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="vz-app-card px-4 py-3"><p className="text-sm text-muted">Invitados</p><p className="text-2xl font-extrabold tabular-nums">{n}</p></div>

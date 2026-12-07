@@ -10,7 +10,7 @@ select plan(14);
 insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, raw_user_meta_data, created_at, updated_at) values
   ('61111111-1111-1111-1111-111111111111', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'aud-c@test.local', '{"provider":"email"}', '{"full_name":"Creadora Auditoría"}', now(), now()),
   ('61222222-2222-2222-2222-222222222222', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'aud-admin@test.local', '{"provider":"email"}', '{"full_name":"Admin sin MFA"}', now(), now());
-update public.creators set review_status = 'approved',
+update public.creators set birth_date = coalesce(birth_date, '1990-01-01'), review_status = 'approved',
   fiscal = '{"kind":"autonomo","fiscal_name":"Creadora A","tax_id":"X1234567L","address":"Calle 1","city":"Madrid","postal_code":"28001","country":"ES","iban":"LT12 3250 0123 4567 8901","revolut_tag":"sergiopm"}'
   where user_id = '61111111-1111-1111-1111-111111111111';
 update public.profiles set role = 'admin' where id = '61222222-2222-2222-2222-222222222222';

@@ -6,6 +6,8 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
+-- Sin el umbral de ×1,1 del ranking (prize_min_ratio, 20261208100000): está en 70_reglas_campana_precio.test.sql.
+update public.config set value = value || '{"prize_min_ratio": 0}'::jsonb where key = 'campaigns';
 -- Modelo de comisiones anterior al 11/11/2026 (sobreprecio del 10 %, sin comisión al creador y servicio del 20 % del
 -- total por defecto): estos tests lo comprueban tal cual. El modelo nuevo está en 46_comision_creador.test.sql.
 update public.config set value = value || '{"creator_markup_pct": 10, "creator_fee_pct": 0, "artist_pct": 20}'::jsonb where key = 'commissions';
@@ -27,7 +29,7 @@ insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, ra
   ('f3555555-5555-5555-5555-555555555555', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'br-org@test.local', '{"provider":"email","role":"artist"}', '{"full_name":"Sello BR"}', now(), now()),
   ('f3666666-6666-6666-6666-666666666666', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'br-admin@test.local', '{"provider":"email"}', '{"full_name":"Admin BR"}', now(), now());
 update public.profiles set role = 'admin' where id = 'f3666666-6666-6666-6666-666666666666';
-update public.creators set review_status = 'approved', display_name = 'Creador ' || substr(user_id::text, 1, 3)
+update public.creators set birth_date = coalesce(birth_date, '1990-01-01'), review_status = 'approved', display_name = 'Creador ' || substr(user_id::text, 1, 3)
  where user_id in ('f3111111-1111-1111-1111-111111111111', 'f3222222-2222-2222-2222-222222222222', 'f3333333-3333-3333-3333-333333333333', 'f3444444-4444-4444-4444-444444444444');
 insert into public.creator_accounts (creator_id, platform, handle, median_views_30d, verified, link_status, linked_at) values
   ('f3111111-1111-1111-1111-111111111111', 'tiktok', 'bruno', 10000, true, 'linked', now()),
@@ -90,7 +92,7 @@ select lives_ok($$ select public.submit_video('f3111111-1111-1111-1111-111111111
   'el primer vídeo cabe en el 80 %');
 select is(public.campaign_free_cents('f3cccccc-cccc-cccc-cccc-cccccccccc0b'), 6000::bigint, 'libre: 200 € − 40 € de premios − 100 € en revisión');
 select throws_like($$ select public.submit_video('f3111111-1111-1111-1111-111111111111', 'f3cccccc-cccc-cccc-cccc-cccccccccc0b', null, 'f3111111-1111-1111-1111-111111111111/videos/b2.mp4', null, null) $$,
-  '%agotada%', 'el segundo ya no cabe: la reserva de premios no se toca');
+  '%agotado%', 'el segundo ya no cabe: la reserva de premios no se toca');
 select throws_like($$ select public.admin_set_campaign_budget('f3cccccc-cccc-cccc-cccc-cccccccccc0b', 'f3666666-6666-6666-6666-666666666666', 12000) $$,
   '%parte de premios%', 'la bolsa no baja de lo usado más su propia reserva de premios');
 

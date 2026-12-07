@@ -335,7 +335,7 @@ export function AddEarningForm({ creatorId, creatorName, campaigns }: { creatorI
           <label className="label" htmlFor={id("bearer")}>¿Quién paga el bonus?</label>
           <select id={id("bearer")} name="cost_bearer" className="input text-xs" required defaultValue="">
             <option value="" disabled>Elige…</option>
-            <option value="org">La organización (se le carga y descuenta de la bolsa)</option>
+            <option value="org">La organización (se le carga y descuenta del presupuesto)</option>
             <option value="viralizamos">Ritmya (coste interno)</option>
           </select>
         </div>
@@ -411,7 +411,7 @@ export function LinkStatusButtons({ accountId, status, handle }: { accountId: st
   );
 }
 
-/** Aprobar o rechazar una operación de dinero pendiente de doble aprobación (#264); quien la pidió, retirarla (#319). */
+/** Aprobar o rechazar una petición pendiente (de antes de quitar la doble aprobación); quien la pidió, retirarla (#319). */
 export function ApprovalActions({ id, mine, summary }: { id: string; mine: boolean; summary: string }) {
   const [state, action, pending] = useActionState(decideMoneyApproval, {} as ActionState);
   if (state.ok) return <FormMsg state={state} okText="" />;

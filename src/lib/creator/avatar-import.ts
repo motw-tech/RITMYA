@@ -10,7 +10,7 @@ import { tiktokAvatarUrl } from "@/lib/scraping/chartex-parse";
  * la misma carpeta que las fotos que sube el creador.
  *
  * - Solo si no tiene foto o si la que tiene es una importada antes de TikTok (se refresca): nunca sustituye una que haya
- *   subido él. Si después sube la suya, Mi cuenta borra las demás de la carpeta (saveAccountBasics).
+ *   subido él. Si después sube la suya, Mi cuenta borra las demás de la carpeta (saveCreatorProfile).
  * - Solo imágenes jpg/png/webp de 5 MB como mucho y de los dominios de TikTok (tiktokAvatarUrl).
  * - Nunca lanza: si algo falla se registra y el creador se queda como estaba.
  */

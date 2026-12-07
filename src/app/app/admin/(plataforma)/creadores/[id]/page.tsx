@@ -63,7 +63,7 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
     admin.from("stats_uploads").select("*").eq("creator_id", id).order("created_at", { ascending: false }).limit(20),
     admin.from("creators").select("user_id, display_name, review_status, referred_at", { count: "exact" }).eq("referred_by", id).limit(100),
     admin.from("creator_strikes").select("*").eq("creator_id", id).order("created_at", { ascending: false }).limit(50),
-    admin.from("creator_private").select("internal_note, internal_rating, min_override_note, min_override_at, min_override_by").eq("user_id", id).maybeSingle(),
+    admin.from("creator_private").select("internal_note, internal_rating, min_override_note, min_override_at, min_override_by, below_minimum_at").eq("user_id", id).maybeSingle(),
     admin.rpc("creator_money_summary", { p_creator: id }),
     // Todas las campañas del selector de bonus (solo id y nombre), sin el corte silencioso en 300.
     canAdjust ? fetchAll((a, b) => admin.from("campaigns").select("id, name").in("status", ["approved", "active", "paused", "finished"]).order("created_at", { ascending: false }).order("id").range(a, b)) : Promise.resolve([] as { id: string; name: string }[]),
@@ -158,6 +158,7 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
                 country: profile.country ?? "ES",
                 content_language: creator.content_language ?? "es",
                 audience_country: creator.audience_country ?? "ES",
+                birth_date: creator.birth_date ?? "",
                 niches: creator.niches,
                 // El campo manual solo se rellena si hay un valor manual (#166).
                 suggested_override_eur: creator.suggested_override_cents != null ? creator.suggested_override_cents / 100 : null,
@@ -170,12 +171,12 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
             />
           </Card>
 
-          <Card title="Macroinfluencer">
+          <Card title="Macroinfluencer y creador de contenido">
             <CreatorMacroForm
               creatorId={id}
               readOnly={!canManage || deleted}
               generalFeePct={(await getCommissions()).creator_fee_pct}
-              v={{ macro: creator.macro, price_eur: creator.macro_price_cents != null ? creator.macro_price_cents / 100 : null, fee_pct: creator.macro_fee_pct != null ? Number(creator.macro_fee_pct) : null }}
+              v={{ macro: creator.macro, price_eur: creator.macro_price_cents != null ? creator.macro_price_cents / 100 : null, fee_pct: creator.macro_fee_pct != null ? Number(creator.macro_fee_pct) : null, content_creator: creator.content_creator }}
             />
           </Card>
 
@@ -298,7 +299,7 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
             {history.length ? (
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[560px] text-xs">
-                  <thead className="text-left text-muted"><tr><th className="py-1">Fecha</th><th>Cuenta</th><th className="text-right">Seguidores</th><th className="text-right">Mediana</th><th className="text-right">Vídeos 30d</th><th className="text-right">Sugerido</th></tr></thead>
+                  <thead className="text-left text-muted"><tr><th className="py-1">Fecha</th><th>Cuenta</th><th className="text-right">Seguidores</th><th className="text-right">Media</th><th className="text-right">Vídeos 30d</th><th className="text-right">Sugerido</th></tr></thead>
                   <tbody className="divide-y divide-border">
                     {history.map((h) => {
                       const acc = h.creator_accounts as unknown as { platform: string; handle: string };
@@ -339,6 +340,8 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
                   {priv?.min_override_at && (
                     <p className="mt-1 text-muted">Aprobado sin el mínimo el {formatDateTimeEs(priv.min_override_at)}: «{priv.min_override_note}».</p>
                   )}
+                  {/* AD5: se envió a revisión por debajo de los mínimos (lo decide el admin). */}
+                  {priv?.below_minimum_at && <p className="mt-1 font-semibold text-warn">Se envió a revisión por debajo del mínimo el {formatDateTimeEs(priv.below_minimum_at)}.</p>}
                 </div>
               );
             })()}

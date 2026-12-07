@@ -36,7 +36,7 @@ const TYPE: Record<string, string> = {
   earning_charge: "Movimiento cuyo cargo a la organización no cuadra",
   video_unpaid: "Vídeo que debería estar pagado y no lo está",
   org_negative: "Organización por debajo de su crédito",
-  campaign_overspent: "Campaña que ha gastado más que su bolsa",
+  campaign_overspent: "Campaña que ha gastado más que su presupuesto",
   referral_orphan: "Comisión de referido viva de un movimiento cancelado",
   payment_incident: "Incidencia de la pasarela sin resolver",
 };
@@ -112,15 +112,15 @@ export async function Conciliacion({ canAdjust }: { canAdjust: boolean }) {
       case "payout_amount":
         return `cobro de ${formatMoney(i.amount_cents ?? 0)}; sus movimientos suman ${formatMoney(i.earnings_cents ?? 0)}`;
       case "earning_charge":
-        return `${i.kind === "bonus" ? "bonus" : "vídeo"} ${i.status === "cancelled" ? "cancelado" : `de ${formatMoney(i.amount_cents ?? 0)}`}; cargado a la bolsa ${formatMoney(i.charged_cents ?? 0)}`;
+        return `${i.kind === "bonus" ? "bonus" : "vídeo"} ${i.status === "cancelled" ? "cancelado" : `de ${formatMoney(i.amount_cents ?? 0)}`}; cargado al presupuesto ${formatMoney(i.charged_cents ?? 0)}`;
       case "video_unpaid": {
         const v = i.video_id ? videoOf.get(i.video_id) : undefined;
         return `publicación ${i.publication_status === "verified" ? "verificada" : "sin publicar"}${v?.price_cents ? ` · ${formatMoney(v.price_cents)}` : ""}`;
       }
       case "org_negative":
-        return `${i.name ?? "organización"}: saldo ${formatMoney(i.balance_cents ?? 0)} con crédito de ${formatMoney(i.credit_limit_cents ?? 0)}`;
+        return `${i.name ?? "organización"}: saldo ${formatMoney(i.balance_cents ?? 0)} neto para influencers con crédito de ${formatMoney(i.credit_limit_cents ?? 0)}`;
       case "campaign_overspent":
-        return `${i.name ?? "campaña"}: gastado ${formatMoney(i.spent_cents ?? 0)} de ${formatMoney(i.budget_cents ?? 0)}`;
+        return `${i.name ?? "campaña"}: gastado ${formatMoney(i.spent_cents ?? 0)} de ${formatMoney(i.budget_cents ?? 0)} (neto para influencers)`;
       case "referral_orphan":
         return `${formatMoney(i.amount_cents ?? 0)} (${i.status === "paid" ? "pagada" : i.status === "available" ? "disponible o en un cobro" : i.status ?? ""}): compénsala con un ajuste y márcala como resuelta`;
       case "payment_incident":
@@ -134,7 +134,7 @@ export async function Conciliacion({ canAdjust }: { canAdjust: boolean }) {
   return (
     <div id="conciliacion" className="mb-6">
       <Card title={total ? `Conciliación: ${total} diferencia${total > 1 ? "s" : ""}` : "Conciliación"}>
-        <p className="mb-3 text-xs text-muted">Comprueba que cobros, movimientos, cargos a las organizaciones y bolsas cuadran (lo mismo que la tarea diaria, que avisa por correo). Calculada el {formatDateTimeEs(r.checked_at)}.</p>
+        <p className="mb-3 text-xs text-muted">Comprueba que cobros, movimientos, cargos a las organizaciones y presupuestos cuadran (lo mismo que la tarea diaria, que avisa por correo). Calculada el {formatDateTimeEs(r.checked_at)}.</p>
         {total ? (
           <ul className="divide-y divide-border text-sm">
             {issues.map((i, n) => (

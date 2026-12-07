@@ -7,7 +7,7 @@ import type { CampaignVideo } from "@/lib/database.types";
  * Resultados de una campaña (#146): views totales de los vídeos publicados, CPM real (lo pagado por los vídeos con
  * views medidas / sus views × 1.000), por creador y mejores vídeos. Para el artista (oscuro) y el admin (claro).
  * `measureDays`: días que se siguen las views desde la publicación (bonus_day de los parámetros; 30 por defecto).
- * `servicePct` (artista): lo pagado y el CPM como precios, el del creador + su % de servicio (docs/precios-y-comisiones.md).
+ * `servicePct` (artista): lo pagado y el CPM como precios, con su % de servicio dentro (toOrgPrice; docs/precios-y-comisiones.md).
  * `showCpm={false}` (artista): sin CPM ni lo pagado; el artista no ve el CPM en su panel (reglas del 14/11/2026).
  */
 export function CampaignPerformance({ videos, names, light = false, measureDays = 30, servicePct, showCpm = true }: { videos: CampaignVideo[]; names: Record<string, string>; light?: boolean; measureDays?: number; servicePct?: number; showCpm?: boolean }) {

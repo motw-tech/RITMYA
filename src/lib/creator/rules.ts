@@ -33,7 +33,7 @@ export function campaignAvailability(c: CampaignLike, creatorsIn: number, freeCe
 export const AVAILABILITY_LABEL: Record<Availability, { label: string; tone: string }> = {
   abierta: { label: "Activa", tone: "bg-ok/15 text-ok" },
   llena: { label: "Completa", tone: "bg-white/10 text-white/70" },
-  sin_bolsa: { label: "Bolsa agotada", tone: "bg-white/10 text-white/70" },
+  sin_bolsa: { label: "Presupuesto agotado", tone: "bg-white/10 text-white/70" },
   terminada: { label: "Terminada", tone: "bg-white/10 text-white/70" },
   cerrada: { label: "Cerrada", tone: "bg-white/10 text-white/70" },
 };
@@ -44,7 +44,7 @@ export function availabilityReason(a: Availability, endDate: string | null): str
     case "llena":
       return "La campaña ya tiene todos los creadores que busca.";
     case "sin_bolsa":
-      return "La bolsa de esta campaña está agotada.";
+      return "El presupuesto de esta campaña está agotado.";
     case "terminada":
       return endDate ? `La campaña terminó el ${formatDateEs(endDate)}.` : "La campaña ha terminado.";
     case "cerrada":
@@ -87,15 +87,10 @@ export function uploadState(
 }
 
 /**
- * Días de margen tras el plazo de publicación: pasados, la tarea diaria anula el borrador aprobado sin publicar y no se
- * paga (expire_unpublished_approvals con p_days = este valor).
+ * Días de margen tras el plazo de publicación ({expire_days} en los textos de ayuda). Ya no los aplica ninguna tarea
+ * (auditoría 05/12/2026: expire_unpublished_approvals nunca encontraba nada; los plazos los aplica expire_deadlines_queued).
  */
 export const PUBLISH_GRACE_DAYS = 7;
-
-/** Fecha a partir de la cual un aprobado sin publicar se anula: plazo de publicación + PUBLISH_GRACE_DAYS. */
-export function publishCutoff(deadline: string): Date {
-  return new Date(new Date(deadline).getTime() + PUBLISH_GRACE_DAYS * 86_400_000);
-}
 
 /**
  * Por qué no puede pegar el enlace de la publicación (submit_publication exige el perfil aprobado), o null si puede.

@@ -24,7 +24,7 @@ insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, ra
   ('b6333333-3333-3333-3333-333333333333', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'pb-org@test.local', '{"provider":"email","role":"artist"}', '{"full_name":"Sello PB"}', now(), now()),
   ('b6444444-4444-4444-4444-444444444444', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'pb-admin@test.local', '{"provider":"email"}', '{"full_name":"Admin PB"}', now(), now());
 update public.profiles set role = 'admin' where id = 'b6444444-4444-4444-4444-444444444444';
-update public.creators set review_status = 'approved' where user_id in ('b6111111-1111-1111-1111-111111111111', 'b6222222-2222-2222-2222-222222222222');
+update public.creators set birth_date = coalesce(birth_date, '1990-01-01'), review_status = 'approved' where user_id in ('b6111111-1111-1111-1111-111111111111', 'b6222222-2222-2222-2222-222222222222');
 insert into public.creator_accounts (creator_id, platform, handle, median_views_30d, verified, link_status, linked_at) values
   ('b6111111-1111-1111-1111-111111111111', 'tiktok', 'creadorapb', 10000, true, 'linked', now()),
   ('b6222222-2222-2222-2222-222222222222', 'tiktok', 'creadorpb', 10000, true, 'linked', now());
@@ -68,7 +68,8 @@ select is((public.verify_publication((select id from vids where n = 'v1'), 'b644
   'con el enlace y el estado que vio, se verifica y se paga aunque no haya saldo');
 select ok((select earning_id is not null and payment_retry_at is null and payment_pending_at is null from public.campaign_videos where id = (select id from vids where n = 'v1')),
   'pagado: sin pago pendiente ni reintentos');
-select ok(public.org_balance('b6aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa') >= 0, 'el saldo no queda en negativo: la bolsa está en el saldo');
+-- N3 (06/12/2026): la bolsa ya no se suma al saldo; lo que falte queda pendiente de ingresar (saldo en negativo).
+select ok(public.org_balance('b6aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa') < 0, 'el saldo queda en negativo: la diferencia está pendiente de ingresar');
 
 -- ---------- G7. Retirado ----------
 create temp table rm as select public.record_video_metrics((select id from vids where n = 'v1'), false, null, null, null, null, 'manual', null, 'b6444444-4444-4444-4444-444444444444') as r;
@@ -114,7 +115,7 @@ select is(public.evaluate_video_bonus((select id from vids where n = 'w1'), null
 select is((select bonus_status from public.campaign_videos where id = (select id from vids where n = 'w1')), 'reserved', 'y sigue reservado');
 select throws_like($$ select public.submit_publication('b6222222-2222-2222-2222-222222222222', (select id from vids where n = 'w1'), 'https://www.tiktok.com/@creadorpb/video/16009', 'tiktok', '16009') $$,
   '%suspendida%', 'un creador suspendido no puede pegar enlaces');
-update public.creators set review_status = 'approved' where user_id = 'b6222222-2222-2222-2222-222222222222';
+update public.creators set birth_date = coalesce(birth_date, '1990-01-01'), review_status = 'approved' where user_id = 'b6222222-2222-2222-2222-222222222222';
 update auth.users set email = 'baja-b6222222-2222-2222-2222-222222222222@usuarios.viralizamos.invalid' where id = 'b6222222-2222-2222-2222-222222222222';
 create temp table del as select public.evaluate_video_bonus((select id from vids where n = 'w2'), null) as r;
 select is((select r ->> 'result' from del), 'void', 'cuenta dada de baja: sin bonus');

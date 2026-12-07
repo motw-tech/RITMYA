@@ -1,15 +1,16 @@
 import { Banner, Panel, SectionTitle } from "@/components/app/creator/ui";
 import { requireRole } from "@/lib/auth";
 import { getPanelContent } from "@/lib/config";
-import { fillArtistHelp, getArtistHelp } from "@/lib/artist-help";
+import { artistHelpVars, fillArtistHelp, getArtistHelp } from "@/lib/artist-help";
 import { getCampaignFlow } from "@/lib/campaign-settings";
 
 /** Ayuda del panel del artista (#249). El contenido se edita en Admin → Panel → Ayuda del artista. */
 export default async function ArtistHelpPage() {
   await requireRole("artist");
   const [help, panel, flow] = await Promise.all([getArtistHelp(), getPanelContent(), getCampaignFlow()]);
-  // {pay_when}: cuándo se paga un vídeo aprobado, según la configuración (pay_on).
-  const fill = (t: string) => fillArtistHelp(t, flow.pay_on);
+  // {pay_when}: cuándo se paga un vídeo aprobado, según la configuración (pay_on); los plazos y reglas, de Parámetros.
+  const vars = artistHelpVars(flow);
+  const fill = (t: string) => fillArtistHelp(t, flow.pay_on, vars);
   const categories = [...new Set(help.faq.map((f) => f.category))];
   return (
     <>

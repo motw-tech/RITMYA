@@ -5,9 +5,8 @@ import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { audit } from "@/lib/audit";
 import { dbErrorMessage } from "@/lib/db";
-import { formatMoney } from "@/lib/pricing";
 import { permissionError } from "@/lib/admin-permissions";
-import { execAddEarning, maybeRequireApproval } from "@/lib/money-ops";
+import { execAddEarning } from "@/lib/money-ops";
 import { closedQuarterRanking } from "@/lib/ranking";
 import { madridQuarter } from "@/lib/ranking-rules";
 import { invalid, requiredNumber, uuid, z } from "@/lib/validation";
@@ -27,7 +26,7 @@ function prizeRequestId(quarterKey: string, position: number, creatorId: string,
 /**
  * Entrega el premio del ranking (#346): un bonus disponible para el creador, pagado por Ritmya, con el motivo
  * «Premio ranking T3 2026 · puesto 1». Solo trimestres cerrados (con la clasificación final) y solo a quien quedó
- * en ese puesto. Exige «Mover dinero» y pasa por la doble aprobación como cualquier bonus.
+ * en ese puesto. Exige «Mover dinero»; lo hace un admin y queda en Actividad (sin doble aprobación, AD9).
  */
 export async function awardRankingPrize(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
@@ -49,14 +48,11 @@ export async function awardRankingPrize(_prev: ActionState, formData: FormData):
   const cents = Math.round(p.data.amount_eur * 100);
   const requestId = prizeRequestId(q.key, p.data.position, winner.creator_id, previous?.length ?? 0);
   const input = { creator_id: winner.creator_id, kind: "bonus" as const, cents, campaign_id: null, cost_bearer: "viralizamos" as const, sound: null, description, status: "available" as const, request_id: requestId };
-  const pending = await maybeRequireApproval(s.userId, "earning", cents, input, `${description}: ${formatMoney(cents)} a ${winner.name}`, requestId);
-  const r = pending ?? (await execAddEarning(s.userId, input));
-  // Solo queda «premio entregado» si se ha abonado ahora: pendiente de aprobación (lo registra la petición) o un
-  // doble envío no lo es.
-  if (!r.error && !pending && !r.duplicate) await audit(s.userId, "ranking.prize_awarded", "creator", winner.creator_id, { quarter: q.key, position: p.data.position, cents, points: winner.points });
+  const r = await execAddEarning(s.userId, input);
+  // Solo queda «premio entregado» si se ha abonado ahora: un doble envío no lo es.
+  if (!r.error && !r.duplicate) await audit(s.userId, "ranking.prize_awarded", "creator", winner.creator_id, { quarter: q.key, position: p.data.position, cents, points: winner.points });
   revalidatePath("/app/admin/ranking");
-  // El texto dice lo que ha pasado de verdad: abonado ahora, pendiente de la doble aprobación o doble envío.
+  // El texto dice lo que ha pasado de verdad: abonado ahora o doble envío.
   if (r.error || r.duplicate) return r;
-  if (pending) return { ok: true, info: "Premio pendiente de aprobación: supera el importe de doble aprobación y se abonará cuando otra persona del equipo lo apruebe (Bandeja → Aprobaciones de dinero)." };
   return { ...r, info: `Premio entregado. ${r.info ?? ""}`.trim() };
 }

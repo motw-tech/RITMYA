@@ -50,7 +50,7 @@ select is((select (m ->> 'deposits')::bigint from acc, jsonb_array_elements(j ->
 select is((select (m ->> 'service')::bigint from acc, jsonb_array_elements(j -> 'months') m where m ->> 'month' = '2030-02'), -2000::bigint, 'y el servicio anulado, también en febrero');
 
 -- ---------- 3. Particular: desde el 17/11/2026 cobra a su IBAN (PayPal, próximamente) ----------
-update public.creators set review_status = 'approved',
+update public.creators set birth_date = coalesce(birth_date, '1990-01-01'), review_status = 'approved',
   fiscal = '{"kind":"particular","fiscal_name":"Creadora PayPal","tax_id":"12345678Z","address":"Calle 1","city":"Madrid","postal_code":"28001","country":"ES","iban":"","paypal_email":"creadora@correo.com"}'
 where user_id = '43111111-1111-1111-1111-111111111111';
 insert into public.earnings (creator_id, kind, amount_cents, status, available_at) values ('43111111-1111-1111-1111-111111111111', 'adjustment', 3000, 'available', now() - interval '40 days');
@@ -65,9 +65,10 @@ insert into public.campaigns (id, org_id, name, status, budget_cents, content_ty
   ('43cccccc-cccc-cccc-cccc-cccccccccccc', '43aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Campaña 43', 'active', 100000, 'other');
 insert into public.creator_accounts (creator_id, platform, handle, link_status, linked_at) values ('43111111-1111-1111-1111-111111111111', 'tiktok', 'creadora.43', 'linked', now());
 insert into public.user_blocks (org_id, creator_id, blocked_by) values ('43aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '43111111-1111-1111-1111-111111111111', 'org');
-select throws_like($$ select public.apply_to_campaign('43111111-1111-1111-1111-111111111111', '43cccccc-cccc-cccc-cccc-cccccccccccc', 5000, null) $$, '%esta organización%', 'un creador bloqueado no se apunta');
-delete from public.user_blocks where creator_id = '43111111-1111-1111-1111-111111111111';
-select lives_ok($$ select public.apply_to_campaign('43111111-1111-1111-1111-111111111111', '43cccccc-cccc-cccc-cccc-cccccccccccc', 5000, null) $$, 'sin el bloqueo, sí');
+-- «Bloquear» se quitó en la fase 6 de la auditoría de Joan (20261209100000, decisión 2): los bloqueos antiguos se
+-- conservan como historial, pero ya no impiden apuntarse.
+select lives_ok($$ select public.apply_to_campaign('43111111-1111-1111-1111-111111111111', '43cccccc-cccc-cccc-cccc-cccccccccccc', 5000, null) $$, 'un bloqueo antiguo ya no impide apuntarse');
+select is((select count(*)::int from public.user_blocks where creator_id = '43111111-1111-1111-1111-111111111111'), 1, 'y el bloqueo se conserva como historial');
 
 select * from finish();
 rollback;

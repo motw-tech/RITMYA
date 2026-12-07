@@ -53,3 +53,27 @@ test("al guardar, un botón con texto necesita enlace y la valoración su fuente
 test("fillVars sustituye solo las variables conocidas", () => {
   assert.equal(sc.fillVars("Un {comision_retirada} % y {otra}", { comision_retirada: 10 }), "Un 10 % y {otra}");
 });
+
+test("fillVars admite dígitos en el nombre y no duplica el punto final", () => {
+  assert.equal(sc.fillVars("{premio_1} y {cobro_100}", { premio_1: "25 €", cobro_100: "92,50 €" }), "25 € y 92,50 €");
+  assert.equal(sc.fillVars("{titular}. Contacto", { titular: "Ritmya S.L." }), "Ritmya S.L. Contacto");
+  assert.equal(sc.fillVars("{titular}. Contacto", { titular: "Ritmya" }), "Ritmya. Contacto");
+  assert.equal(sc.fillVars("{nada}.", {}), "{nada}.");
+});
+
+test("CPM de los artistas como lo escribe Joan: «1,5 €», no «1,50 €» (L3, L19)", () => {
+  assert.equal(sc.cpmEurText().replace(/\s/g, " "), "1,5 €");
+  assert.equal(sc.cpmEurText(1).replace(/\s/g, " "), "1 €");
+  assert.equal(sc.cpmEurText(1.25).replace(/\s/g, " "), "1,25 €");
+});
+
+test("textos literales de Joan en la web (L13, L15, L18, L19, L21)", () => {
+  const step3 = sc.DEFAULT_STEPS.steps.find((s) => s.title === "Cobra al aprobarse");
+  assert.ok(step3.text.endsWith("te llevas un premio de la bolsa de premios."));
+  const retira = sc.DEFAULT_STEPS.steps.find((s) => s.title === "Retira cuando quieras");
+  assert.ok(!retira.text.includes("otro banco"));
+  const faq = Object.fromEntries(sc.DEFAULT_FAQ_ITEMS.map((i) => [i.q, i.a]));
+  assert.equal(faq["¿Tendré que pagar algo?"], "Registrarte es gratis. Ves lo que recibes antes de proponer. Retirar es gratis a los {plazo_cobro} días; antes, un {comision_retirada} % de esa parte. A Revolut, gratis; a otro banco, {comision_banco}.");
+  assert.ok("¿Cómo sé lo que pago?" in faq);
+  assert.equal(sc.LEGAL_SECTIONS.find((s) => s.id === "terminos").title, "Términos para influencers");
+});

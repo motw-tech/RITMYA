@@ -7,8 +7,7 @@ import { formatMoney } from "@/lib/pricing";
 import { dbErrorMessage, reportError } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { permissionError } from "@/lib/admin-permissions";
-import { userContact } from "@/lib/notify";
-import { execAdyenPayout, execCancelPayoutBatch, execConfirmPayoutBatch, maybeRequireApproval, pendingPayoutApproval } from "@/lib/money-ops";
+import { execAdyenPayout, execCancelPayoutBatch, execConfirmPayoutBatch, pendingPayoutApproval } from "@/lib/money-ops";
 import type { ActionState } from "@/lib/action-state";
 import { buildPain001, isValidIban, normalizeIban, sepaDebtorFromEnv } from "@/lib/payments/sepa";
 import { isSepaIban } from "@/lib/creator/fiscal";
@@ -17,8 +16,8 @@ import { inChunks } from "@/lib/paginate";
 /**
  * Remesas SEPA de cobros a creadores (#56): se genera el XML pain.001 con los cobros con factura recibida, se sube
  * al banco y, cuando el banco lo ejecuta, se confirma la remesa (los cobros pasan a pagados con su referencia).
- * Todo exige el permiso «Pagar cobros»; confirmar una remesa y pagar con Adyen pasan por la doble aprobación por
- * encima del umbral, igual que marcar un cobro como pagado (#299).
+ * Todo exige el permiso «Pagar cobros». Pagar (remesa, Adyen o a mano) ya no pasa por la doble aprobación: queda
+ * registrado quién lo pagó y cuándo (auditoría de Joan, 05/12/2026: AD9).
  */
 
 type Result = { ok: boolean; error?: string; info?: string; xml?: string; filename?: string };
@@ -116,14 +115,14 @@ export async function confirmPayoutBatch(batchId: string): Promise<Result> {
   if (error) return { ok: false, error: dbErrorMessage(error) };
   if (!b) return { ok: false, error: "Remesa no encontrada." };
   if (b.status !== "generated") return { ok: false, error: "Esta remesa ya no está pendiente de confirmar." };
-  const pending = await maybeRequireApproval(s.userId, "payout_batch_confirm", Number(b.total_cents), { batch_id: batchId }, `Confirmar la remesa ${b.reference} (${b.payouts_count} cobro(s), ${formatMoney(Number(b.total_cents))})`);
-  if (pending) return fromState(pending);
+  // Sin doble aprobación al pagar (AD9 de la auditoría de Joan, 06/12/2026): basta el permiso «Pagar cobros» y queda
+  // registrado quién la confirmó (paid_by y paid_at de cada cobro).
   return fromState(await execConfirmPayoutBatch(s.userId, batchId));
 }
 
 /**
- * Marca la remesa como enviada al banco (E2): desde ese momento anularla pasa por la doble aprobación, porque el
- * banco puede ejecutarla igualmente.
+ * Marca la remesa como enviada al banco (E2): desde ese momento el banco puede ejecutarla igualmente, así que
+ * anularla es una decisión con consecuencias: la confirma quien la anula y queda en Actividad.
  */
 export async function markPayoutBatchSent(batchId: string): Promise<Result> {
   const s = await requireRole("admin");
@@ -140,7 +139,7 @@ export async function markPayoutBatchSent(batchId: string): Promise<Result> {
 
 /**
  * Anula una remesa abierta. Si aún no se ha enviado al banco, al momento; si ya se envió (el banco puede
- * ejecutarla igualmente), pasa por la doble aprobación por encima del umbral (E2).
+ * ejecutarla igualmente), también: lo hace un admin y queda en Actividad (sin doble aprobación, AD9) (E2).
  */
 export async function cancelPayoutBatch(batchId: string): Promise<Result> {
   const s = await requireRole("admin");
@@ -151,10 +150,6 @@ export async function cancelPayoutBatch(batchId: string): Promise<Result> {
   if (error) return { ok: false, error: dbErrorMessage(error) };
   if (!b) return { ok: false, error: "Remesa no encontrada." };
   if (b.status !== "generated") return { ok: false, error: "Esta remesa ya no está abierta." };
-  if (b.sent_at) {
-    const pending = await maybeRequireApproval(s.userId, "payout_batch_cancel", Number(b.total_cents), { batch_id: batchId }, `Anular la remesa ${b.reference} ya enviada al banco (${b.payouts_count} cobro(s), ${formatMoney(Number(b.total_cents))})`);
-    if (pending) return fromState(pending);
-  }
   return fromState(await execCancelPayoutBatch(s.userId, batchId));
 }
 
@@ -173,10 +168,7 @@ export async function payoutWithAdyen(payoutId: string): Promise<Result> {
   const waiting = await pendingPayoutApproval(p.id);
   if (waiting && "error" in waiting) return { ok: false, error: waiting.error };
   if (waiting) return { ok: false, error: `Este cobro ya tiene una petición pendiente de aprobación: «${waiting.summary}». Espera a que se decida.` };
-  const net = p.net_cents ?? p.amount_cents;
-  const { name } = await userContact(p.creator_id);
-  const pending = await maybeRequireApproval(s.userId, "payout_adyen", net, { id: p.id }, `Pagar con Adyen ${formatMoney(net)} a ${name}`);
-  if (pending) return fromState(pending);
+  // Sin doble aprobación al pagar (AD9): queda registrado quién pagó.
   return fromState(await execAdyenPayout(s.userId, p.id));
 }
 

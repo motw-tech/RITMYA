@@ -23,6 +23,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
   const logo = { src: theme.logo_url, height: theme.logo_height, name: theme.site_name };
   // Enlaces a secciones ocultas o vacías fuera del menú: nunca hay anclas rotas.
   const menu = filterNav(nav, unavailableTargets({ showcase, steps, stories, faq, cases }));
+  const sameAs = [nav.instagram_url, nav.tiktok_url, nav.app_store_url, nav.google_play_url].filter(Boolean);
   const org = {
     "@context": "https://schema.org",
     "@graph": [
@@ -34,6 +35,8 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
         logo: theme.logo_url || absoluteUrl("/apple-touch-icon.png"),
         ...(nav.footer_email ? { email: nav.footer_email } : {}),
         ...(nav.contact_phone ? { telephone: nav.contact_phone } : {}),
+        // Perfiles y tiendas de Ritmya (Admin → Web → Menú) para los buscadores.
+        ...(sameAs.length ? { sameAs } : {}),
       },
       { "@type": "WebSite", "@id": `${siteUrl()}/#web`, name: theme.site_name, url: siteUrl(), inLanguage: "es-ES", publisher: { "@id": `${siteUrl()}/#organizacion` } },
     ],

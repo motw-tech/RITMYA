@@ -10,17 +10,21 @@ import { deliverableEmail, notifyOrg, userEmail } from "@/lib/notify";
 import { alertCronProblems } from "@/lib/cron/status";
 import { reportError } from "@/lib/db";
 import { fetchAll, inChunks } from "@/lib/paginate";
-import { PUBLISH_GRACE_DAYS, publishCutoff, todayMadrid } from "@/lib/creator/rules";
-import { drainCronNotices, expireUnpublishedApprovals, finishDueCampaigns } from "@/lib/campaign-flow";
+import { todayMadrid } from "@/lib/creator/rules";
+import { autoApproveDueVideos, drainCronNotices, expireDeadlines, finishDueCampaigns } from "@/lib/campaign-flow";
+import { warnExpiringCounters } from "@/lib/cron/counter-warnings";
 import { closePastEvents } from "@/lib/event-flow";
 import { settlePrizes } from "@/lib/prize-settle";
 import { outreachJob } from "@/lib/outreach";
 import { purgeOldContactMessages } from "@/lib/cron/contact-purge";
+import { refreshStaleCreatorStats } from "@/lib/creator-stats-refresh";
+import { getCampaignFlow } from "@/lib/campaign-settings";
 
 /**
  * Tareas programadas (#222). Todas son idempotentes: se pueden relanzar sin duplicar dinero ni avisos.
- * Lo que depende del flujo de campaña en espera (#288) — aprobaciones automáticas o bajas por plazo — NO se hace:
- * solo se avisa. Sí se terminan las campañas con la fecha de fin pasada y caducan los aprobados sin publicar (#F2, #F3).
+ * Plazos automáticos (auditoría de Joan, 05/12/2026; tarea «plazos», cada hora): contraofertas que caducan a las 24 h
+ * (aviso a 1 h), bajas por plazo vencido sin «Darle 24 h más» y vídeos aprobados solos a las 72 h. También se terminan
+ * las campañas con la fecha de fin pasada (#F2).
  */
 
 const db = () => createAdminClient();
@@ -57,10 +61,14 @@ export async function deadlineNotices(opts: { deadline?: number } = {}) {
   const now = Date.now();
   const deadline = opts.deadline ?? now + 240_000;
   const soon = new Date(now + 24 * HOUR).toISOString();
-  const weekAgo = new Date(now - 7 * 24 * HOUR).toISOString();
+  // Retrasos de hasta 60 días (N4, auditoría 05/12/2026: con 7 días, los de 12 a 21 días ya no recibían nada). Cada
+  // aviso sale una vez por plazo (sendOnce), así que mirar más atrás no repite ninguno.
+  const weekAgo = new Date(now - 60 * 24 * HOUR).toISOString();
   let sent = 0;
   let deferred = 0;
   const outOfTime = () => Date.now() > deadline - 15_000;
+  // La ventana del artista para dar más tiempo sale de Parámetros (antes, «24 h» fijo en el texto; auditoría post-Joan).
+  const extendWindow = (await getCampaignFlow()).extend_window_hours;
 
   // 1. Borrador: propuestas aceptadas de campañas en curso sin ningún vídeo que cuente (los rechazados y anulados no
   // cuentan, #330). El filtro lo hace SQL (draft_deadline_applications) y se lee todo, por páginas con orden total.
@@ -86,12 +94,12 @@ export async function deadlineNotices(opts: { deadline?: number } = {}) {
       const ended = !!c.end_date && c.end_date < todayMadrid();
       const email = ended ? null : await userEmail(a.creator_id);
       // La parte del equipo se reserva aparte: si al reintentar ya salió, no se repite.
-      const orgDone = !late || (await sendOnce(`${key}:org`, () => tellOrg(c.org_id, `Un creador no ha entregado a tiempo · ${c.name}`, `Un creador de «${c.name}» no ha publicado su vídeo en el plazo (${due}). Puedes darle un aviso o de baja desde la pestaña Creadores.`, "Ver la campaña", `/app/artista/campanas/${c.id}?t=creadores`)));
+      const orgDone = !late || (await sendOnce(`${key}:org`, () => tellOrg(c.org_id, `Un creador no ha entregado a tiempo · ${c.name}`, `Un creador de «${c.name}» no ha publicado su vídeo en el plazo (${due}). Tienes ${extendWindow} h desde el fin del plazo para darle más tiempo desde la pestaña Creadores; si no, saldrá de la campaña y lo que tenía reservado volverá al presupuesto.`, "Ver la campaña", `/app/artista/campanas/${c.id}?t=creadores`)));
       if (!email) return orgDone;
       const creatorDone = await sendOnce(`${key}:creator`, async () => {
         const r = await sendEmail(
           late
-            ? simpleMail(email, `Plazo vencido · ${c.name}`, `El plazo para publicar tu vídeo en «${c.name}» terminó el ${due}. Publícalo y pega el enlace cuanto antes desde Mis vídeos o escríbenos si tienes algún problema.`, { label: "Mis vídeos", href: `${siteUrl()}/app/creador/videos` })
+            ? simpleMail(email, `Plazo vencido · ${c.name}`, `El plazo para publicar tu vídeo en «${c.name}» terminó el ${due}. Publícalo y pega el enlace cuanto antes desde Mis vídeos: si no, saldrás de la campaña. Escríbenos si tienes algún problema.`, { label: "Mis campañas", href: `${siteUrl()}/app/creador/mis-campanas?apartado=pendientes` })
             : simpleMail(email, `Te quedan menos de 24 h · ${c.name}`, `Recuerda: tienes hasta el ${due} para publicar tu vídeo en «${c.name}» y pegar el enlace.`, { label: "Enviar mi vídeo", href: `${siteUrl()}/app/creador/videos` }),
         );
         if (r.ok) sent++;
@@ -117,8 +125,6 @@ export async function deadlineNotices(opts: { deadline?: number } = {}) {
     const late = new Date(v.publish_deadline_at).getTime() < now;
     const key = `${late ? "pub-late" : "pub-24h"}:${v.id}:${new Date(v.publish_deadline_at).getTime()}`;
     const due = when(v.publish_deadline_at);
-    // Pasado el plazo + PUBLISH_GRACE_DAYS, la tarea diaria lo anula (expireUnpublishedApprovals) y no se paga.
-    const cutoff = when(publishCutoff(v.publish_deadline_at).toISOString());
     await sendOnce(key, async () => {
       const email = await userEmail(v.creator_id);
       // La parte del equipo se reserva aparte: si al reintentar ya salió, no se repite.
@@ -127,8 +133,8 @@ export async function deadlineNotices(opts: { deadline?: number } = {}) {
       const creatorDone = await sendOnce(`${key}:creator`, async () => {
         const r = await sendEmail(
           late
-            ? simpleMail(email, `Publica tu vídeo · ${c.name}`, `Tu borrador de «${c.name}» está aprobado pero aún no has pegado el enlace de la publicación (el plazo era el ${due}). Publícalo en tu red y pega el enlace en Mis vídeos antes del ${cutoff}: pasada esa fecha se anula y no se paga.`, { label: "Mis vídeos", href: `${siteUrl()}/app/creador/videos` })
-            : simpleMail(email, `Publica tu vídeo antes del ${due} · ${c.name}`, `Tu borrador de «${c.name}» está aprobado. Publícalo en tu red con el sound, los hashtags y las menciones de la campaña y pega el enlace en Mis vídeos antes del ${due}.`, { label: "Mis vídeos", href: `${siteUrl()}/app/creador/videos` }),
+            ? simpleMail(email, `Publica tu vídeo · ${c.name}`, `Tu borrador de «${c.name}» está aprobado pero aún no has pegado el enlace de la publicación (el plazo era el ${due}). Publícalo en tu red y pega el enlace en Mis campañas → Pendientes de publicar cuanto antes.`, { label: "Mis campañas", href: `${siteUrl()}/app/creador/mis-campanas?apartado=pendientes` })
+            : simpleMail(email, `Publica tu vídeo antes del ${due} · ${c.name}`, `Tu borrador de «${c.name}» está aprobado. Publícalo en tu red con el sound, los hashtags y las menciones de la campaña y pega el enlace en Mis campañas → Pendientes de publicar antes del ${due}.`, { label: "Mis campañas", href: `${siteUrl()}/app/creador/mis-campanas?apartado=pendientes` }),
         );
         if (r.ok) sent++;
         return mailDone(r);
@@ -155,7 +161,7 @@ export async function reconcile() {
         earning_charge: "movimientos cuyo cargo a la organización no cuadra",
         video_unpaid: "vídeos que deberían estar pagados y no lo están",
         org_negative: "organizaciones por debajo de su crédito",
-        campaign_overspent: "campañas que han gastado más que su bolsa",
+        campaign_overspent: "campañas que han gastado más que su presupuesto",
         referral_orphan: "comisiones de referido vivas de movimientos cancelados (corrígelas con un ajuste)",
         payment_incident: "incidencias de la pasarela sin resolver (importes distintos, devoluciones o contracargos)",
       };
@@ -243,6 +249,11 @@ export const CRON_JOBS: Record<string, () => Promise<Record<string, unknown>>> =
   /** Diario: views de los vídeos publicados (TikTok con Chartex; Instagram y YouTube con Apify). */
   views: () => measurePublishedVideos(),
   /**
+   * Diario: vuelve a leer las cifras de los creadores aprobados que llevan más de stats_refresh_days días (7) sin leer
+   * y recalcula su precio (C4 de la auditoría de Joan, 06/12/2026).
+   */
+  cifras: () => refreshStaleCreatorStats({ deadline: Date.now() + 240_000 }),
+  /**
    * Diario: primero paga las publicaciones verificadas que esperaban saldo de la organización (abono al publicar) y
    * después verifica los enlaces pegados que siguen pendientes. Los errores de las dos partes suman en `errors`.
    */
@@ -289,16 +300,21 @@ export const CRON_JOBS: Record<string, () => Promise<Record<string, unknown>>> =
     return { ...out, errors };
   },
   /**
-   * Diario: avisos de plazos y, además (#F2, #F3), termina las campañas con la fecha de fin pasada y caduca los vídeos
-   * aprobados sin publicar 7 días después de su plazo de publicación (liberando lo comprometido en la bolsa). Los
-   * avisos de esos cambios quedan en una cola en la misma transacción y se envían con hora límite (drainCronNotices):
-   * si la función se corta, lo que falta sale en la siguiente pasada.
+   * Cada hora: termina las campañas con la fecha de fin pasada (#F3) y aplica los plazos automáticos (auditoría de Joan,
+   * 05/12/2026): caducan las contraofertas sin respuesta, salen los creadores fuera de plazo (liberando su reserva) y
+   * se aprueban solos los vídeos sin revisar. Los avisos de esos cambios quedan en una cola en la misma transacción y
+   * se envían con hora límite (drainCronNotices): si la función se corta, lo que falta sale en la siguiente pasada.
+   * El aviso de que se acaba el plazo de una contraoferta (counter_warn_hours antes) va justo después de los plazos
+   * vencidos y antes de la aprobación automática, que puede gastar el tiempo de la pasada (L-P2). Al final, los avisos
+   * de plazos (cada uno una sola vez).
    */
   plazos: async () => {
     const deadline = Date.now() + 240_000;
     return runParts([
       ["campañas terminadas", async () => ({ ...(await finishDueCampaigns()) })],
-      ["aprobados caducados", async () => ({ ...(await expireUnpublishedApprovals(PUBLISH_GRACE_DAYS)) })],
+      ["plazos vencidos", async () => ({ ...(await expireDeadlines()) })],
+      ["contraofertas por caducar", async () => ({ ...(await warnExpiringCounters({ deadline, hours: (await getCampaignFlow()).counter_warn_hours })) })],
+      ["aprobación automática", async () => ({ ...(await autoApproveDueVideos({ deadline })) })],
       ["cola de avisos", async () => ({ ...(await drainCronNotices({ deadline })) })],
       ["avisos de plazos", async () => ({ ...(await deadlineNotices({ deadline })) })],
     ]);

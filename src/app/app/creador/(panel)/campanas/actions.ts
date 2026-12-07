@@ -10,10 +10,13 @@ import { formatMoney, proposalRangeFor } from "@/lib/pricing";
 import { platformLabel, platformSchema } from "@/lib/platforms";
 import { campaignFormats, FORMAT_INFO, FORMATS, parseCpmByFormat, pricingFormat } from "@/lib/campaign-formats";
 import { MIN_PRICE_CENTS } from "@/lib/cpm-tiers";
+import { getCampaignFlow } from "@/lib/campaign-settings";
 import { cleanBoostCode } from "@/lib/boost-code";
 import { targetProblem } from "@/lib/campaign-target";
 import { allowed, creatorCannot, creatorDisplayName, notifyLater, toUserError } from "@/lib/creator/server";
 import { fail, ok, type ActionResult } from "@/lib/creator/result";
+import { ageApplyError } from "@/lib/creator/demographics";
+import { eurAmountSchema, eurToCents } from "@/lib/money-input";
 
 /*
  * Propuestas de precio, contraofertas y salida de campañas. Las comprobaciones con carreras posibles (plazas, bolsa,
@@ -36,7 +39,8 @@ export async function applyToCampaign(input: { campaign_id: string; price_eur: n
   const p = z
     .object({
       campaign_id: z.uuid(),
-      price_eur: z.number({ error: "Indica tu precio por vídeo en euros." }).int("Indica tu precio en euros, sin decimales.").min(1, "Indica tu precio por vídeo en euros.").max(100_000, "Ese precio es demasiado alto."),
+      // Con céntimos (C10 de la auditoría de Joan): «12,50 €» es 1.250 céntimos.
+      price_eur: eurAmountSchema({ min: 1, max: 100_000, required: "Indica tu precio por vídeo en euros.", minText: "El precio mínimo por vídeo es 1 €.", maxText: "Ese precio es demasiado alto." }),
       message: z.string().trim().max(500, "El mensaje admite 500 caracteres.").optional(),
       platform: platformSchema,
       format: z.enum(FORMATS, { error: "Elige el formato que harás." }).nullish(),
@@ -50,19 +54,22 @@ export async function applyToCampaign(input: { campaign_id: string; price_eur: n
   const admin = createAdminClient();
   const [{ data: c }, { data: creator }, { data: accounts }, params] = await Promise.all([
     admin.from("campaigns").select("id, name, org_id, platforms, suggested_min_cents, suggested_max_cents, cpm_eur, cpm_by_format, formats, content_type, selection_mode, target_gender, target_cities").eq("id", p.data.campaign_id).maybeSingle(),
-    admin.from("creators").select("audience_country, price_cents, suggested_override_cents, gender, city").eq("user_id", s.userId).maybeSingle(),
+    admin.from("creators").select("audience_country, price_cents, suggested_override_cents, gender, city, birth_date").eq("user_id", s.userId).maybeSingle(),
     admin.from("creator_accounts").select("platform, median_views_30d, verified, link_status").eq("creator_id", s.userId),
     getPricingParams(),
   ]);
   if (!c) return fail("Esta campaña no admite creadores ahora mismo.");
+  // 18 años o más (C3 de la auditoría de Joan). La base de datos para a los menores; sin fecha, se para aquí.
+  const ageProblem = ageApplyError(creator?.birth_date);
+  if (ageProblem) return fail(ageProblem);
   if (!c.platforms.includes(p.data.platform)) return fail(`Esta campaña no se publica en ${platformLabel(p.data.platform)}.`);
   if (!(accounts ?? []).some((a) => a.platform === p.data.platform && a.link_status === "linked")) {
-    return fail(`Primero vincula tu cuenta de ${platformLabel(p.data.platform)} en Cuentas vinculadas: solo pagamos vídeos de cuentas demostradas como tuyas.`);
+    return fail(`Primero vincula tu cuenta de ${platformLabel(p.data.platform)} en Cuenta de TikTok: solo pagamos vídeos de cuentas demostradas como tuyas.`);
   }
   // Precio dentro del rango del creador (19/11/2026, sin CPM de campaña): su tramo de views con el formato que hará
   // (cpm-tiers), sin pasar del máximo por vídeo ni de lo libre. Con CPM por formato elige uno de la campaña; en las
   // campañas anteriores, el formato de pricingFormat. La base de datos lo vuelve a comprobar.
-  const cents = p.data.price_eur * 100;
+  const cents = eurToCents(p.data.price_eur);
   const byFormat = parseCpmByFormat(c.cpm_by_format);
   const format = p.data.format ?? null;
   if (byFormat) {
@@ -81,13 +88,15 @@ export async function applyToCampaign(input: { campaign_id: string; price_eur: n
   if (b.min_cents != null && b.max_cents != null) {
     if (free != null && free < 100) return fail("Esta campaña ya no tiene presupuesto libre para más vídeos.");
     const max = free != null ? Math.min(b.max_cents, free) : b.max_cents;
-    // Su rango es orientativo por abajo (22/11/2026): puede pedir menos, desde 1 €. Por arriba, el máximo de su tramo.
+    // Por abajo, el mínimo de su rango (A2 de la auditoría de Joan, 06/12/2026; sin la casilla block_below_range, desde 1 €).
+    // Por arriba, el máximo de su tramo. La base de datos lo vuelve a comprobar y guarda el rango en la propuesta.
     if (cents < MIN_PRICE_CENTS) return fail("El precio mínimo por vídeo es 1 €.");
+    if ((await getCampaignFlow()).block_below_range && cents < b.min_cents) return fail(`Con ${FORMAT_INFO[priceFormat].label.toLowerCase()}, tu precio tiene que estar entre ${formatMoney(b.min_cents)} y ${formatMoney(b.max_cents)} (según tu media de views).`);
     if (cents > max) return fail(max < b.max_cents ? "Al artista le queda poco presupuesto en esta campaña: prueba con un precio más bajo." : `Con ${FORMAT_INFO[priceFormat].label.toLowerCase()}, en esta campaña puedes pedir como mucho ${formatMoney(max)}.`);
     // El formato con el que se ha calculado su rango queda en la propuesta (el artista ve el mismo rango).
     storedFormat = priceFormat;
   } else if (tiered) {
-    return fail(`En esta campaña tu precio sale de tu media de views y aún no la tenemos medida en ${platformLabel(p.data.platform)}. Revisa tu cuenta en Cuentas vinculadas.`);
+    return fail(`En esta campaña tu precio sale de tu media de views y aún no la tenemos medida en ${platformLabel(p.data.platform)}. Revisa tu cuenta en Cuenta de TikTok.`);
   } else {
     // Campañas anteriores sin ningún CPM: el rango de siempre (máximo por vídeo y lo libre).
     const capped = free != null ? { ...c, suggested_max_cents: Math.min(c.suggested_max_cents ?? Number.MAX_SAFE_INTEGER, Math.max(free, 0)) } : c;
@@ -113,11 +122,11 @@ export async function applyToCampaign(input: { campaign_id: string; price_eur: n
     // Lo que ve la organización: el precio con el sobreprecio y su servicio dentro (como en su panel). Desde el 12/11 ve
     // quién propone (nombre y @).
     const name = await creatorDisplayName(s.userId, s.profile.full_name);
-    const [{ orgPriceMoney }, { data: saved }] = await Promise.all([
+    const [{ campaignMoney }, { data: saved }] = await Promise.all([
       import("@/lib/campaign-flow"),
       admin.from("campaign_applications").select("proposed_cents").eq("campaign_id", c.id).eq("creator_id", s.userId).maybeSingle(),
     ]);
-    const orgFmt = await orgPriceMoney(c.org_id);
+    const orgFmt = await campaignMoney(c.id, c.org_id);
     // «Elegid los creadores por mí»: decide Ritmya. A la organización solo se le informa y el aviso para decidir va al
     // equipo de Ritmya (auditoría 15/11/2026).
     const ritmya = c.selection_mode === "ritmya";
@@ -197,6 +206,9 @@ export async function sendBoostCode(input: { video_id: string; code: string }): 
   const s = await requireRole("creator");
   const p = z.object({ video_id: z.uuid(), code: z.string().max(2000) }).safeParse(input);
   if (!p.success) return fail("Datos no válidos. Recarga la página.");
+  // Como las demás acciones de campaña: un creador suspendido no actúa en ellas (auditoría post-Joan).
+  const blocked = await creatorCannot(s.userId, "campaigns");
+  if (blocked) return fail(blocked);
   const clean = cleanBoostCode(p.data.code);
   if ("error" in clean) return fail(clean.error);
   const admin = createAdminClient();
@@ -212,7 +224,7 @@ export async function sendBoostCode(input: { video_id: string; code: string }): 
     const name = await creatorDisplayName(s.userId, s.profile.full_name);
     const { data: c } = await admin.from("campaigns").select("name, org_id").eq("id", v.campaign_id).maybeSingle();
     if (!c) return;
-    await notifyOrg(c.org_id, `${name} te ha enviado el boost code`, `${name} ha enviado el boost code de su vídeo en «${c.name}». Lo tienes en Aprobaciones para copiarlo.`, `/app/artista/campanas/${v.campaign_id}?t=videos&estado=aprobados`);
+    await notifyOrg(c.org_id, `${name} te ha enviado el boost code`, `${name} ha enviado el boost code de su vídeo en «${c.name}». Lo tienes en los vídeos aprobados de la campaña para copiarlo.`, `/app/artista/campanas/${v.campaign_id}?t=videos&estado=aprobados`);
   });
   // Sin revalidar el panel del creador: la tarjeta se queda con «Boost code enviado a …» (al volver ya no sale).
   revalidatePath("/app/artista", "layout");

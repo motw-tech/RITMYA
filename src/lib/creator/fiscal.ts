@@ -14,9 +14,13 @@ export const cleanIban = (v: string) => v.replace(/[\s-]+/g, "").toUpperCase();
 
 export function ibanError(raw: string): string | null {
   const iban = cleanIban(raw);
-  if (!/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(iban)) return "El IBAN empieza por dos letras del país y dos dígitos (ES00 0000…).";
+  // Cada problema con su mensaje, en este orden: antes «ES12 3456» decía que fallaba el inicio cuando lo que pasa es
+  // que es corto (auditoría de Joan, 05/12/2026).
+  if (!/^[A-Z]{2}\d{2}/.test(iban)) return "El IBAN empieza por dos letras del país y dos dígitos (ES00 0000…).";
+  if (!/^[A-Z0-9]+$/.test(iban)) return "El IBAN solo lleva letras y números. Revisa que no se haya colado otro carácter.";
   const len = IBAN_LENGTH[iban.slice(0, 2)];
   if (len && iban.length !== len) return `Un IBAN de ${iban.slice(0, 2)} tiene ${len} caracteres y este tiene ${iban.length}.`;
+  if (!len && (iban.length < 15 || iban.length > 34)) return `Un IBAN tiene entre 15 y 34 caracteres y este tiene ${iban.length}.`;
   // mod 97 sobre el IBAN reordenado y con las letras pasadas a números (A = 10 … Z = 35).
   const moved = iban.slice(4) + iban.slice(0, 4);
   let rest = 0;

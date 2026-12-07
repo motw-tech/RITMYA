@@ -16,8 +16,8 @@ import { ViewAsButton } from "@/components/app/ViewAsButton";
 import { OrgCreditForm, OrgInvoiceIssue, OrgInvoiceRectify, OrgInvoiceRowActions, OrgInvoiceUpload, OrgTransactionForm, OrgTxReverse } from "../OrgMoneyForms";
 import { PrivateFileLink } from "../../dinero/AdminMoneyForms";
 import { History } from "../../actividad/History";
-import { orgTxLabel } from "@/lib/economics";
-import { earningKinds, orgMoneySummary } from "@/lib/campaign-flow";
+import { orgTxLabel, toOrgGross } from "@/lib/economics";
+import { earningKinds, orgBalanceView, orgMoneySummary } from "@/lib/campaign-flow";
 import { z } from "@/lib/validation";
 import { formatDateEs } from "@/lib/dates";
 import { getInvoiceIssuer } from "@/lib/config";
@@ -78,6 +78,9 @@ export default async function AdminOrganizationDetail({ params, searchParams }: 
   const depositRows = must(depositsRes, "ingresos") ?? [];
   // Saldo = suma de TODOS los movimientos, en SQL (#17, #52).
   const balance = money.balance_cents;
+  // AD10: el total del artista es el que ve en «Saldo y facturas» (suma de lo que enseña cada movimiento), no el saldo neto
+  // pasado a bruto con el % de hoy. Si no se puede calcular, ese cálculo.
+  const artistBalance = await orgBalanceView(id).then((v) => v.balance).catch(() => toOrgGross(balance, org.service_pct));
   // Anulaciones (para tachar lo anulado) y tipo del movimiento del creador ligado (bonus o vídeo) para la etiqueta.
   const [{ data: reversals }, kinds] = await Promise.all([
     admin.from("org_transactions").select("reversal_of").eq("org_id", id).not("reversal_of", "is", null),
@@ -93,7 +96,7 @@ export default async function AdminOrganizationDetail({ params, searchParams }: 
         back={{ href: "/app/admin/artistas", label: "Artistas" }}
         meta={[
           { label: "Tipo", value: orgTypeLabel(org.type) },
-          { label: "Saldo", value: <span className={balance < 0 ? "text-danger" : ""}>{formatMoney(balance)}</span> },
+          { label: "Saldo (neto para influencers)", value: <span className={balance < 0 ? "text-danger" : ""} title={`El artista lo ve como ${formatMoney(artistBalance)} (total del artista: cada cargo con el % de su campaña y los ingresos por lo pagado).`}>{formatMoney(balance)}</span> },
           { label: "Campañas", value: campaigns.length },
           { label: "Equipo", value: members.filter((m) => m.status === "active").length },
           { label: "Alta", value: formatDateEs(org.created_at) },
@@ -150,7 +153,8 @@ export default async function AdminOrganizationDetail({ params, searchParams }: 
             {!canManage && readOnlyNote("Gestionar campañas, creadores y vinculaciones")}
             <EditOrgForm org={org} internalNote={priv?.internal_note ?? ""} readOnly={!canManage} canMoney={canMoney} />
           </Card>
-          <Card title={`Saldo: ${formatMoney(balance)}`}>
+          <Card title={`Saldo: ${formatMoney(balance)} neto para influencers`}>
+            <p className="mb-1 text-xs text-muted">Total del artista: {formatMoney(artistBalance)} (lo que ve en «Saldo y facturas»: cada cargo con el % de su campaña y los ingresos por lo que pagó). Aquí todo va en neto salvo los ingresos.</p>
             <p className="mb-1 text-xs text-muted">Ingresos que recibes de la organización, devoluciones y ajustes. Cada vídeo aprobado genera su cargo automáticamente. El motivo lo ve la organización en «Saldo y facturas».</p>
             <p className="mb-3 text-xs text-muted">
               Ingresado {formatMoney(money.deposits_cents)} − servicio {formatMoney(money.fees_cents)} − vídeos {formatMoney(money.charges_cents)}
@@ -166,7 +170,10 @@ export default async function AdminOrganizationDetail({ params, searchParams }: 
               </>
             ) : readOnlyNote("Mover dinero")}
             {txs.length ? (
-              <ul className="mt-4 divide-y divide-border text-xs">
+              <>
+              {/* AD11: qué cifra es cada una, como en la ficha de la campaña. */}
+              <p className="mt-4 text-[11px] font-medium text-muted">Movimientos · importes en neto para influencers (los ingresos, lo que pagó el artista; el total del artista de cada cargo es neto ÷ (1 − % de su campaña))</p>
+              <ul className="mt-1 divide-y divide-border text-xs">
                 {txs.map((t) => (
                   <li key={t.id} className="flex flex-wrap items-center gap-2 py-1.5">
                     <span className="flex-1">
@@ -178,6 +185,7 @@ export default async function AdminOrganizationDetail({ params, searchParams }: 
                   </li>
                 ))}
               </ul>
+              </>
             ) : null}
             <Pagination base={`/app/admin/artistas/${org.id}`} params={{}} page={page} size={size} total={txsRes.count ?? txs.length} shown={txs.length} label="movimientos (el saldo incluye todos)" />
           </Card>

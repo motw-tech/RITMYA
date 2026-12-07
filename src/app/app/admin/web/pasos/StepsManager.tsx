@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { STEP_TEXT_MAX, STEP_TEXT_RECOMMENDED, type StepItem, type StepsContent, type StepVisual } from "@/lib/site-content";
+import { STEP_TEXT_MAX, STEP_TEXT_RECOMMENDED, STEPS_MAX, type StepItem, type StepsContent, type StepVisual } from "@/lib/site-content";
 import { Counter, Field, MediaPicker, moveItem, NavLinksWarning, numText, numValue, RowTools, SaveBar, useSectionEditor } from "../_shared/editor";
 
 const VISUALS: { value: StepVisual; label: string }[] = [
@@ -38,7 +38,7 @@ export function StepsManager({ initial, hasDraft, version, navLinks, pricingNote
       <div className="grid gap-4 sm:grid-cols-3">
         <Field label="Texto pequeño (con icono)">{(p) => <input {...p} className="input" maxLength={80} value={c.eyebrow} onChange={(e) => patch({ eyebrow: e.target.value })} placeholder="¿Cómo funciona?" />}</Field>
         <Field label="Titular, primera línea">{(p) => <input {...p} className="input" maxLength={80} value={c.title} onChange={(e) => patch({ title: e.target.value })} placeholder="Empieza a ganar" />}</Field>
-        <Field label="Titular, segunda línea (en color)">{(p) => <input {...p} className="input" maxLength={80} value={c.highlight} onChange={(e) => patch({ highlight: e.target.value })} placeholder="en solo 3 pasos" />}</Field>
+        <Field label="Titular, segunda línea (en color)">{(p) => <input {...p} className="input" maxLength={80} value={c.highlight} onChange={(e) => patch({ highlight: e.target.value })} placeholder="paso a paso" />}</Field>
       </div>
 
       <div>
@@ -80,7 +80,7 @@ export function StepsManager({ initial, hasDraft, version, navLinks, pricingNote
             </fieldset>
           ))}
         </div>
-        <button type="button" className="btn-secondary mt-3 text-xs" onClick={() => patch({ steps: [...c.steps, { title: "", text: "", visual: "none" }] })} disabled={c.steps.length >= 4}>
+        <button type="button" className="btn-secondary mt-3 text-xs" onClick={() => patch({ steps: [...c.steps, { title: "", text: "", visual: "none" }] })} disabled={c.steps.length >= STEPS_MAX}>
           + Añadir paso
         </button>
       </div>
@@ -88,7 +88,7 @@ export function StepsManager({ initial, hasDraft, version, navLinks, pricingNote
       <div className="grid gap-6 md:grid-cols-2">
         <fieldset className="card p-4">
           <legend className="font-semibold">Slider de ganancias</legend>
-          <p className="help mb-3">El visitante mueve la mediana de views y ve su precio por vídeo con la regla real del alta de creadores: {pricingNote} (se cambia en Admin → Parámetros).</p>
+          <p className="help mb-3">El visitante mueve la media de views y ve su precio por vídeo con la regla real del alta de creadores: {pricingNote} (se cambia en Admin → Parámetros).</p>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field className="sm:col-span-2" label="Nombre del creador de ejemplo">{(p) => <input {...p} className="input" maxLength={60} value={c.earnings.creator_name} onChange={(e) => earn({ creator_name: e.target.value })} />}</Field>
             <div className="sm:col-span-2">

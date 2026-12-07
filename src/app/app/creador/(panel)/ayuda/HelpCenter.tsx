@@ -16,7 +16,7 @@ const fold = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCa
  * la izquierda; «Abrir incidencia» a la derecha). App: una columna en el mismo orden. Las preguntas van en una sola
  * lista (la búsqueda también mira la categoría) con la primera abierta.
  */
-export function HelpCenter({ faq, guides, rules, supportEmail, whatsapp }: { faq: HelpFaq[]; guides: HelpGuide[]; rules: string[]; supportEmail: string; whatsapp: string }) {
+export function HelpCenter({ faq, guides, rules, supportEmail, whatsapp, incidents }: { faq: HelpFaq[]; guides: HelpGuide[]; rules: string[]; supportEmail: string; whatsapp: string; /** «Tus incidencias» (C14), bajo «Abrir incidencia». */ incidents?: React.ReactNode }) {
   const id = useId();
   const [q, setQ] = useState("");
   const term = fold(q.trim());
@@ -109,7 +109,10 @@ export function HelpCenter({ faq, guides, rules, supportEmail, whatsapp }: { faq
         )}
       </div>
 
-      <ContactBox supportEmail={supportEmail} whatsapp={whatsapp} />
+      <div className="space-y-5">
+        <ContactBox supportEmail={supportEmail} whatsapp={whatsapp} />
+        {incidents}
+      </div>
     </div>
   );
 }
@@ -132,7 +135,7 @@ function ContactBox({ supportEmail, whatsapp }: { supportEmail: string; whatsapp
           if (!subject) return setMsg({ ok: false, text: "Elige un tema." });
           start(async () => {
             const r = await sendHelpMessage({ subject, message });
-            setMsg(r.ok ? { ok: true, text: "Enviado. Te respondemos por email." } : { ok: false, text: r.error ?? "No se ha podido enviar." });
+            setMsg(r.ok ? { ok: true, text: "Enviado. Te respondemos aquí, en Tus incidencias, y por email." } : { ok: false, text: r.error ?? "No se ha podido enviar." });
             if (r.ok) {
               setSubject("");
               setMessage("");

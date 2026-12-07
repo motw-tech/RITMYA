@@ -7,6 +7,8 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
+-- Sin el bloqueo por debajo del rango del creador (block_below_range, 20261208100000): estos tests lo prueban desde 1 €.
+update public.config set value = value || '{"block_below_range": false}'::jsonb where key = 'campaigns';
 
 select plan(8);
 update public.config set value = value || '{"creator_markup_pct": 0}'::jsonb where key = 'commissions';
@@ -16,7 +18,7 @@ insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, ra
   ('56111111-1111-1111-1111-111111111111', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'suelo-c1@test.local', '{"provider":"email"}', '{"full_name":"Uno Suelo"}', now(), now()),
   ('56222222-2222-2222-2222-222222222222', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'suelo-c2@test.local', '{"provider":"email"}', '{"full_name":"Dos Suelo"}', now(), now()),
   ('56333333-3333-3333-3333-333333333333', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'suelo-c3@test.local', '{"provider":"email"}', '{"full_name":"Tres Suelo"}', now(), now());
-update public.creators set review_status = 'approved'
+update public.creators set birth_date = coalesce(birth_date, '1990-01-01'), review_status = 'approved'
  where user_id in ('56111111-1111-1111-1111-111111111111', '56222222-2222-2222-2222-222222222222', '56333333-3333-3333-3333-333333333333');
 insert into public.creator_accounts (creator_id, platform, handle, median_views_30d, verified, link_status, linked_at) values
   ('56111111-1111-1111-1111-111111111111', 'tiktok', 'sueluno', 100000, true, 'linked', now()),

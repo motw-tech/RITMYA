@@ -127,7 +127,7 @@ export function RemesaForm({ rows, defaultDate, sepaReady, adyen, canPay = true 
 
 /**
  * Acciones de una remesa ya generada: volver a descargar, marcarla como enviada al banco, confirmar que el banco la
- * ha ejecutado o anularla (si ya se envió, con doble aprobación por encima del umbral, E2).
+ * ha ejecutado o anularla (E2).
  */
 export function RemesaActions({ id, status, sent = false }: { id: string; status: string; sent?: boolean }) {
   const router = useRouter();

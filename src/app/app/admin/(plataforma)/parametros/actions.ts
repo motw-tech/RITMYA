@@ -32,7 +32,6 @@ const pricingSchema = z
     cpm_photo_trend: num("CPM de fotos").min(0.1).max(1000),
     cpm_lipsync: num("CPM de lip sync").min(0.1).max(1000),
     cpm_dance_trend: num("CPM de baile").min(0.1).max(1000),
-    audience_factors: z.record(z.string().min(2).max(10), z.number("Factor por país: escribe un número.").min(0.05).max(5)),
   })
   .refine((v) => v.max_eur >= v.min_eur, { message: "El máximo debe ser mayor o igual que el mínimo.", path: ["max_eur"] });
 

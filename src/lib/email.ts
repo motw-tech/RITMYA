@@ -351,11 +351,11 @@ export function accountLinkMail(to: string, name: string, handle: string, status
   const title = status === "linked" ? "Cuenta vinculada" : status === "rejected" ? "No hemos podido vincular tu cuenta" : "Hemos quitado la vinculación de tu cuenta";
   const ps =
     status === "linked"
-      ? [`${hi(name)} hemos verificado tu cuenta <strong>@${esc(handle)}</strong>. Ya puedes quitar el código de tu bio. ¡A por las campañas!`]
+      ? [`${hi(name)} hemos verificado tu cuenta <strong>@${esc(handle)}</strong>. ¡A por las campañas!`]
       : status === "rejected"
-        ? [`${hi(name)} no hemos encontrado el código de vinculación en la bio de <strong>@${esc(handle)}</strong>.`, ...(note ? [`Motivo: ${esc(note)}`] : []), "Ponlo en tu bio tal cual aparece en tu panel y vuelve a pedir la vinculación."]
-        : [`${hi(name)} hemos quitado la vinculación de <strong>@${esc(handle)}</strong>: tendrás que volver a vincularla desde tu panel con el código en la bio.`, ...(note ? [`Motivo: ${esc(note)}`] : [])];
-  return build(`account.link_${status}`, to, title, title, ps, { label: "Cuentas vinculadas", href: `${siteUrl()}/app/creador/cuentas-vinculadas` });
+        ? [`${hi(name)} no hemos podido vincular <strong>@${esc(handle)}</strong> a tu cuenta de Ritmya.`, ...(note ? [`Motivo: ${esc(note)}`] : []), "Revisa que el @ sea el tuyo y vuelve a conectarla desde Cuenta de TikTok en tu panel."]
+        : [`${hi(name)} hemos quitado la vinculación de <strong>@${esc(handle)}</strong>: tendrás que volver a conectarla desde Cuenta de TikTok en tu panel.`, ...(note ? [`Motivo: ${esc(note)}`] : [])];
+  return build(`account.link_${status}`, to, title, title, ps, { label: "Cuenta de TikTok", href: `${siteUrl()}/app/creador/cuentas-vinculadas` });
 }
 
 /* ---------- Correos a organizaciones ---------- */

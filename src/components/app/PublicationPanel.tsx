@@ -5,6 +5,7 @@ import { formatMoney, formatNumber } from "@/lib/pricing";
 import { toOrgGross } from "@/lib/economics";
 import type { CampaignVideo } from "@/lib/database.types";
 import { PublicationControls } from "./PublicationControls";
+import { AuthorMismatchClear } from "./AuthorMismatchClear";
 import { formatDateEs, formatDateTimeEs } from "@/lib/dates";
 
 const CHECK_ICON: Record<string, string> = { ok: "✓", fail: "✗", unknown: "?", "n/a": "–" };
@@ -69,13 +70,19 @@ export function PublicationPanel({ v, by, light = false, showStatus = true, read
         </p>
       )}
       {v.verification_note && (ps === "submitted" || ps === "failed") && <p className={`mt-1 ${ps === "failed" ? "text-danger" : ""}`}>{v.verification_note}</p>}
+      {by === "admin" && v.author_mismatch_at && (
+        <div className="mt-1">
+          <p className="font-semibold text-warn">Publicado desde otra cuenta (marcado el {formatDateEs(v.author_mismatch_at)}): su dinero está retenido.</p>
+          {!readOnly && canMoney && <AuthorMismatchClear videoId={v.id} />}
+        </div>
+      )}
       {v.payment_pending_at && !v.earning_id && (
         <p className="mt-1 font-semibold text-warn">Pago al creador pendiente de saldo desde el {formatDateEs(v.payment_pending_at)}: se hará en cuanto la organización tenga saldo.</p>
       )}
       {bonus && v.bonus_target_views ? (
         <p className="mt-1">
           <span className={BONUS_STATUS[bonus].tone}>{BONUS_STATUS[bonus].label}</span>
-          {bonus === "reserved" || bonus === "pending" || bonus === "granted" ? ` · ${formatMoney(by === "org" ? toOrgGross(v.bonus_reserved_cents, servicePct) : v.bonus_reserved_cents)}${bonus === "reserved" ? " reservados de la bolsa" : ""}` : ""} · objetivo {formatNumber(v.bonus_target_views)} views
+          {bonus === "reserved" || bonus === "pending" || bonus === "granted" ? ` · ${formatMoney(by === "org" ? toOrgGross(v.bonus_reserved_cents, servicePct) : v.bonus_reserved_cents)}${bonus === "reserved" ? " reservados del presupuesto" : ""}` : ""} · objetivo {formatNumber(v.bonus_target_views)} views
           {v.bonus_note && (bonus === "missed" || bonus === "void") ? ` · ${v.bonus_note}` : ""}
         </p>
       ) : null}

@@ -25,7 +25,7 @@ export function normalizeUrl(v: unknown): unknown {
 const blank = (v: unknown) => (v === "" || v == null ? undefined : v);
 const eur = (label: string) => z.preprocess(blank, z.coerce.number({ error: `${label}: escribe un número` }).min(0, `${label}: no puede ser negativo`).max(1_000_000, `${label}: demasiado alto`).optional());
 /** Bolsa: vacía = sin bolsa; si se pone, al menos 1 € (con 0 no se podría aceptar ni aprobar a nadie). */
-const budget = (label: string) => z.preprocess(blank, z.coerce.number({ error: `${label}: escribe un número` }).min(1, `${label}: mínimo 1 € (déjala vacía si no quieres bolsa)`).max(1_000_000, `${label}: demasiado alto`).optional());
+const budget = (label: string) => z.preprocess(blank, z.coerce.number({ error: `${label}: escribe un número` }).min(1, `${label}: mínimo 1 € (déjalo vacío si no quieres presupuesto)`).max(1_000_000, `${label}: demasiado alto`).optional());
 /** Máximos: vacío = sin límite; si se pone, al menos 1 (con 0 la campaña no admitiría a nadie). */
 const limit = (label: string) => z.preprocess(blank, z.coerce.number({ error: `${label}: escribe un número` }).int(`${label}: sin decimales`).min(1, `${label}: mínimo 1 (déjalo vacío si no quieres límite)`).max(10_000, `${label}: demasiado alto`).optional());
 /**
@@ -162,7 +162,7 @@ export const campaignContentSchema = z
     rules: text("Reglas", CAMPAIGN_LIMITS.rules),
     delivery_days: z.coerce.number().int().min(1).max(90).default(3),
     max_videos_per_creator: limit("Máx. vídeos por creador"),
-    budget_eur: budget("Bolsa"),
+    budget_eur: budget("Presupuesto"),
     cpm_eur: cpmField(),
     suggested_min_eur: eur("Orientación mínima"),
     suggested_max_eur: eur("Orientación máxima"),
@@ -182,6 +182,91 @@ export type CampaignContentInput = z.infer<typeof campaignContentSchema>;
 export function endDateProblem(end: string | null | undefined, previous?: string | null, today = todayMadrid()): string | null {
   if (!end || end === previous) return null;
   return end < today ? "La fecha de fin no puede ser anterior a hoy." : null;
+}
+
+/** ¿Enlace de tiktok.com o de un subdominio suyo (www., m., vm., vt.)? Sin protocolo también vale («tiktok.com/music/…»). */
+/**
+ * El sound tiene que ser el sonido, no una publicación (A13 de la auditoría de Joan): un enlace de vídeo o de fotos de
+ * TikTok (tiktok.com/@usuario/video/… o /photo/…) no sirve para seguir la canción en el informe.
+ */
+export const SOUND_IS_POST = "Ese enlace es de una publicación, no del sonido: abre el sonido en TikTok y copia su enlace (tiktok.com/music/…).";
+export function isTikTokPostUrl(v: string | null | undefined): boolean {
+  const t = (v ?? "").trim();
+  if (!t) return false;
+  try {
+    const u = new URL(/^https?:\/\//i.test(t) ? t : `https://${t}`);
+    return /(^|\.)tiktok\.com$/i.test(u.hostname) && /\/(video|photo)\/\d+/.test(u.pathname);
+  } catch {
+    return false;
+  }
+}
+
+export function isTikTokUrl(v: string | null | undefined): boolean {
+  const t = (v ?? "").trim();
+  if (!t) return false;
+  try {
+    const u = new URL(/^https?:\/\//i.test(t) ? t : `https://${t}`);
+    return /^https?:$/.test(u.protocol) && /(^|\.)tiktok\.com$/i.test(u.hostname);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Reglas de una campaña normal (A4 de la auditoría de Joan, 06/12/2026): sound de TikTok, artista y canción obligatorios
+ * y un presupuesto mínimo (`minBudgetEur`, en lo que escribe el artista: con el servicio dentro; 0 = sin mínimo).
+ * `requireBudget`: si el presupuesto es obligatorio (no lo es para quien no puede tocar el dinero: lo pone el
+ * responsable). Con `previous` (una campaña ya guardada), un campo que no cambia no se vuelve a comprobar: así se
+ * pueden corregir otros datos de una campaña antigua. Devuelve el error de cada campo (vacío si todo está bien).
+ */
+export function campaignRulesProblems(
+  d: { sound_url?: string | null; artist_name?: string | null; song_title?: string | null; budget_eur?: number | null },
+  opts: { minBudgetEur: number; requireBudget: boolean; previous?: { sound_url?: string | null; artist_name?: string | null; song_title?: string | null; budget_eur?: number | null } },
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  const prev = opts.previous;
+  const same = (a: unknown, b: unknown) => prev !== undefined && (a ?? "") === (b ?? "");
+  if (!same(d.artist_name, prev?.artist_name) && !(d.artist_name ?? "").trim()) out.artist_name = "Escribe el nombre del artista.";
+  if (!same(d.song_title, prev?.song_title) && !(d.song_title ?? "").trim()) out.song_title = "Escribe el nombre de la canción.";
+  if (!same(d.sound_url, prev?.sound_url)) {
+    if (!(d.sound_url ?? "").trim()) out.sound_url = "Pega el enlace del sonido en TikTok.";
+    else if (!isTikTokUrl(d.sound_url)) out.sound_url = "El sound tiene que ser un enlace de TikTok (tiktok.com).";
+    else if (isTikTokPostUrl(d.sound_url)) out.sound_url = SOUND_IS_POST;
+  }
+  if (!same(d.budget_eur, prev?.budget_eur)) {
+    if (d.budget_eur == null) {
+      if (opts.requireBudget) out.budget_eur = opts.minBudgetEur > 0 ? `Escribe el presupuesto: mínimo ${formatEurPlain(opts.minBudgetEur)}.` : "Escribe el presupuesto de la campaña.";
+    } else if (opts.minBudgetEur > 0 && d.budget_eur < opts.minBudgetEur) {
+      out.budget_eur = `El presupuesto mínimo de una campaña es ${formatEurPlain(opts.minBudgetEur)}.`;
+    }
+  }
+  return out;
+}
+
+/** «500 €», «1.000 €» (euros enteros, para los mensajes). */
+const formatEurPlain = (eur: number) => `${new Intl.NumberFormat("es-ES", { maximumFractionDigits: 2, useGrouping: true }).format(eur)} €`;
+
+/** Primer error de un mapa de errores por campo (para el mensaje general del formulario). */
+export const firstProblem = (problems: Record<string, string>): string | null => Object.values(problems)[0] ?? null;
+
+/**
+ * Último día posible de una campaña que empieza en `start` (A6/N9 de la auditoría de Joan): dura como mucho un mes,
+ * como campaigns_one_month en SQL (inicio + 1 mes − 1 día; del 31/01 al 27/02). null sin inicio.
+ */
+export function maxCampaignEnd(start: string | null | undefined): string | null {
+  if (!start || !/^\d{4}-\d{2}-\d{2}$/.test(start)) return null;
+  const [y, m, d] = start.split("-").map(Number);
+  const lastDay = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  const plusMonth = new Date(Date.UTC(y, m, Math.min(d, lastDay)));
+  plusMonth.setUTCDate(plusMonth.getUTCDate() - 1);
+  return plusMonth.toISOString().slice(0, 10);
+}
+
+/** Fin más allá de un mes desde el inicio (las campañas de macroinfluencers no tienen ese límite). */
+export function durationProblem(start: string | null | undefined, end: string | null | undefined, kind?: string | null): string | null {
+  if (kind === "macro" || !start || !end) return null;
+  const max = maxCampaignEnd(start);
+  return max && end > max ? `Una campaña dura como mucho un mes: con este inicio, la fecha de fin puede ser como mucho el ${max.split("-").reverse().join("/")}.` : null;
 }
 
 /** Columnas de la tabla campaigns que salen del formulario de contenido. */
@@ -246,7 +331,7 @@ export const FIELD_LABEL: Record<ChangeField | "budget_cents" | "content_type", 
   start_date: "Inicio",
   end_date: "Fin",
   cpm_eur: "CPM (€ por 1.000 views)",
-  budget_cents: "Bolsa",
+  budget_cents: "Presupuesto",
 };
 
 /** JSON con las claves ordenadas (jsonb reordena las claves al guardarlas). */

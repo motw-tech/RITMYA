@@ -9,8 +9,6 @@ import { SignOutEverywhere } from "@/components/app/SignOutEverywhere";
 import type { Msg } from "@/lib/creator/result";
 import { deleteMyAccount } from "./actions";
 
-export { BasicsForm } from "./BasicsForm";
-export { ProfileForm } from "./ProfileForm";
 
 export function AccessForms({ email, provider, hasPassword, emailStatus }: { email: string; provider: string; hasPassword: boolean; emailStatus?: "confirmado" | "pendiente" }) {
   return (

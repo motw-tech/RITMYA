@@ -111,7 +111,7 @@ export function OrgCampaignForm({ mode, orgId, campaign, balanceGrossCents, hasC
             orgId={orgId}
             appStep={step}
             budgetRequired={budgetRequired}
-            budget={!canBudget ? { editable: false, note: "La bolsa reserva saldo de la organización: la fija el responsable. Pídeselo si la campaña la necesita." } : { editable: true, balanceCents: balanceGrossCents, balanceLabel: hasCredit ? "tu saldo libre más el crédito permitido" : "tu saldo libre" }}
+            budget={!canBudget ? { editable: false, note: "El presupuesto reserva saldo de la organización: lo fija el responsable. Pídeselo si la campaña lo necesita." } : { editable: true, balanceCents: balanceGrossCents, balanceLabel: hasCredit ? "tu saldo libre más el crédito permitido" : "tu saldo libre" }}
             artist
             cpm={{ editable: false }}
             errors={state.fieldErrors}
@@ -125,10 +125,12 @@ export function OrgCampaignForm({ mode, orgId, campaign, balanceGrossCents, hasC
         {/* Botones fijos abajo, encima del menú de la app (--vz-tabbar, AppShell). En la web, a todo el ancho del formulario. */}
         <div className="sticky bottom-[calc(var(--vz-tabbar,0px)+1.75rem)] z-30 -mx-1 grid grid-cols-[auto_1fr] gap-2 rounded-[18px] border border-border bg-surface p-2 shadow-sm md:col-span-2 md:mx-0 md:flex md:items-center md:justify-between">
           {step > 1 ? <button type="button" onClick={prev} className="vz-app-btn-ghost px-5">Atrás</button> : <Link href={back} className="vz-app-btn-ghost px-5">Cancelar</Link>}
+          {/* Claves distintas: sin ellas React reutiliza el mismo <button> y, al pasar al paso 3 dentro del clic en
+              «Siguiente», el navegador lo trata ya como submit y envía la campaña sin pasar por el paso 3 (05/12/2026). */}
           {step < 3 ? (
-            <button type="button" onClick={next} className="vz-app-btn md:min-w-48">Siguiente</button>
+            <button key="next" type="button" onClick={next} className="vz-app-btn md:min-w-48">Siguiente</button>
           ) : (
-            <button className="vz-app-btn md:min-w-48" disabled={off || pending} aria-busy={pending}>{pending ? "Enviando…" : "Enviar a Ritmya"}</button>
+            <button key="submit" type="submit" className="vz-app-btn md:min-w-48" disabled={off || pending} aria-busy={pending}>{pending ? "Enviando…" : "Enviar a Ritmya"}</button>
           )}
         </div>
         </div>
@@ -151,15 +153,15 @@ export function OrgCampaignForm({ mode, orgId, campaign, balanceGrossCents, hasC
               ? {
                   editable: false,
                   // Sin bolsa no hay nada que ampliar (canExtendBudget): no se remite a «Ampliar bolsa».
-                  note: campaign?.budget_cents == null ? (canExtendBudget(campaign?.status ?? "approved", null) ?? undefined) : "La bolsa de una campaña publicada la amplía el responsable desde la campaña con «Ampliar bolsa» (se descuenta de tu saldo libre).",
+                  note: campaign?.budget_cents == null ? (canExtendBudget(campaign?.status ?? "approved", null) ?? undefined) : "El presupuesto de una campaña publicada lo amplía el responsable desde la campaña con «Ampliar presupuesto» (se descuenta de tu saldo libre).",
                 }
               : !canBudget
-                ? { editable: false, note: "La bolsa reserva saldo de la organización: la fija o la cambia el responsable. Pídeselo si la campaña la necesita." }
+                ? { editable: false, note: "El presupuesto reserva saldo de la organización: lo fija o lo cambia el responsable. Pídeselo si la campaña lo necesita." }
                 : { editable: true, balanceCents: balanceGrossCents, balanceLabel: hasCredit ? "tu saldo libre más el crédito permitido" : "tu saldo libre" }
           }
           artist
           // El CPM lo fija Ritmya al revisar la campaña (reunión del 07/11/2026), no el artista.
-          cpm={{ editable: false, note: "El CPM, si la campaña va por CPM, lo fija Ritmya al revisarla según tu proyecto. Si no, cada creador propone su precio y tú decides." }}
+          cpm={{ editable: false, note: "Cada creador propone su precio y tú decides a quién aceptas." }}
           errors={state.fieldErrors}
           // Servicios de Ritmya con cuota fija (reunión del 06/11/2026): se contratan al enviar la campaña y se cobran al
           // publicarla. Publicada ya no se cambian; los contrata el responsable (como la bolsa).
@@ -180,7 +182,7 @@ export function OrgCampaignForm({ mode, orgId, campaign, balanceGrossCents, hasC
       </fieldset>
       <p id="campaign-form-help" className="text-xs text-muted sm:col-span-2">
         {mode === "new"
-          ? "Al enviarla, Ritmya la revisa (brief, bolsa y fechas) antes de publicarla. Los creadores no la ven hasta entonces. Te avisamos por email."
+          ? "Al enviarla, Ritmya la revisa (brief, presupuesto y fechas) antes de publicarla. Los creadores no la ven hasta entonces. Te avisamos por email."
           : mode === "direct"
             ? "Al guardar, la campaña vuelve a revisión de Ritmya antes de publicarse."
             : "Los cambios se aplican cuando Ritmya los aprueba; mientras, los creadores ven la versión actual. Si ya había una propuesta pendiente, esta la sustituye."}

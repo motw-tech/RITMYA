@@ -167,7 +167,7 @@ export function Faq({ items, eyebrow = "Preguntas frecuentes", title = "¿Qué n
       <div className="lg:col-span-5" data-reveal>
         {eyebrow && <Kicker n={n}>{eyebrow}</Kicker>}
         <Headline title={title} accent={highlight} className="mt-5 text-[2.6rem] sm:text-6xl" />
-        <p className="mt-8 max-w-sm text-lg text-muted">¿No encuentras tu respuesta? Escríbenos y te contestamos en el día.</p>
+        <p className="mt-8 max-w-sm text-lg text-muted">¿No la encuentras? Escríbenos y te respondemos en 24 h.</p>
         <Link href="/contacto" className="btn-secondary mt-6">
           Contactar <Arrow />
         </Link>

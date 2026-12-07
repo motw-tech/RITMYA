@@ -26,7 +26,7 @@ insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, ra
   ('33333333-3333-3333-3333-333333333333', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'org@test.local', '{"provider":"email","role":"artist"}', '{"full_name":"Sello"}', now(), now()),
   ('44444444-4444-4444-4444-444444444444', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'admin@test.local', '{"provider":"email"}', '{"full_name":"Admin"}', now(), now());
 update public.profiles set role = 'admin' where id = '44444444-4444-4444-4444-444444444444';
-update public.creators set review_status = 'approved', fiscal = '{"kind":"autonomo","tax_id":"X1234567Z","iban":"ES9121000418450200051332"}'
+update public.creators set birth_date = coalesce(birth_date, '1990-01-01'), review_status = 'approved', fiscal = '{"kind":"autonomo","tax_id":"X1234567Z","iban":"ES9121000418450200051332"}'
   where user_id in ('11111111-1111-1111-1111-111111111111', '22222222-2222-2222-2222-222222222222');
 -- Proponer y subir vídeos exige cuenta vinculada en la red de la campaña (#31, 20261104150000).
 insert into public.creator_accounts (creator_id, platform, handle, link_status, linked_at) values
@@ -113,7 +113,7 @@ update public.campaign_applications set agreed_cents = 20000 where creator_id = 
 select is(public.org_balance('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'), 14000::bigint, 'quedan 140 € de saldo y el vídeo cuesta 200 €');
 update public.campaigns set budget_cents = 25000 where id = 'cccccccc-cccc-cccc-cccc-cccccccccccc';
 select throws_like($$ select public.approve_video((select id from public.campaign_videos where campaign_id = 'cccccccc-cccc-cccc-cccc-cccccccccccc' and status = 'submitted' limit 1), '33333333-3333-3333-3333-333333333333', 'org', null) $$,
-  '%bolsa suficiente%', 'la bolsa de la campaña se respeta');
+  '%presupuesto suficiente%', 'el presupuesto de la campaña se respeta');
 update public.campaigns set budget_cents = 30000 where id = 'cccccccc-cccc-cccc-cccc-cccccccccccc';
 select lives_ok($$ select public.approve_video((select id from public.campaign_videos where campaign_id = 'cccccccc-cccc-cccc-cccc-cccccccccccc' and status = 'submitted' limit 1), '33333333-3333-3333-3333-333333333333', 'org', null) $$,
   'con bolsa suficiente se aprueba aunque el saldo no llegue y sin crédito');

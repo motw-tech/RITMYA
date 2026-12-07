@@ -111,15 +111,15 @@ export const heroSchema = heroBase.superRefine(buttonPair([["secondary_label", "
 export type HeroContent = z.infer<typeof heroBase>;
 
 export const DEFAULT_HERO: HeroContent = {
-  eyebrow: "Marketplace de creadores para artistas y sellos",
-  title: "Tu sound en",
-  words: ["cuentas reales", "creadores con cara", "creadores que eliges tú", "presupuesto cerrado"],
+  eyebrow: "Gana dinero haciendo campañas de audio en TikTok",
+  title: "Ahora tú decides",
+  words: ["cuánto ganas por tus TikToks"],
   word_interval_ms: 2600,
-  subtitle: "Artistas y sellos lanzan campañas con presupuesto cerrado. Creadores con audiencia propia proponen su precio, publican con la canción y cobran por cada vídeo verificado.",
-  primary_label: "Empezar como creador",
+  subtitle: "Haz trends de baile, lip sync o fotos con canciones nuevas. Tú pones el precio y cobras según tu alcance: cuanto más alcance y engagement, más cobras.",
+  primary_label: "Empezar a cobrar",
   primary_href: "/registro",
-  secondary_label: "Soy artista: quiero una campaña",
-  secondary_href: "/registro?tipo=artista",
+  secondary_label: "Soy artista",
+  secondary_href: "/artistas",
   phone_interval_ms: 6500,
 };
 
@@ -190,7 +190,7 @@ export type ShowcaseContent = z.infer<typeof showcaseBase>;
 export const DEFAULT_SHOWCASE: ShowcaseContent = {
   enabled: true,
   title: "Ritmya con los mejores",
-  highlight: "artistas y creadores.",
+  highlight: "artistas e influencers.",
   subtitle: "Únete y empieza a ganar",
   cards: [],
   rating: "",
@@ -198,7 +198,7 @@ export const DEFAULT_SHOWCASE: ShowcaseContent = {
   tagline: "Únete a las campañas de música en español y empieza a generar ingresos.",
   primary_label: "Empezar gratis ahora",
   primary_href: "/registro",
-  secondary_label: "Soy artista o sello",
+  secondary_label: "Soy artista",
   secondary_href: "/registro?tipo=artista",
 };
 
@@ -208,6 +208,8 @@ export const STEP_VISUALS = ["clock", "earnings", "payment", "image", "none"] as
 export type StepVisual = (typeof STEP_VISUALS)[number];
 export const STEP_TEXT_MAX = 240;
 export const STEP_TEXT_RECOMMENDED = 160;
+/** Pasos de la pestaña Influencers de la home (6, como el flyer; auditoría de Joan del 05/12/2026). */
+export const STEPS_MAX = 6;
 
 export const stepItemSchema = z.object({
   title: required(60, "Cada paso necesita un título"),
@@ -223,7 +225,7 @@ export const stepsBase = z.object({
     eyebrow: text(80),
     title: text(80),
     highlight: text(80),
-    steps: z.array(stepItemSchema).min(1, "Pon al menos un paso").max(4, "Máximo 4 pasos"),
+    steps: z.array(stepItemSchema).min(1, "Pon al menos un paso").max(STEPS_MAX, `Máximo ${STEPS_MAX} pasos`),
     earnings: z
       .object({
         creator_name: text(60),
@@ -248,26 +250,29 @@ export type StepsContent = z.infer<typeof stepsBase>;
 
 export const DEFAULT_STEPS: StepsContent = {
   enabled: true,
-  eyebrow: "¿Cómo funciona?",
-  title: "Empieza a ganar",
-  highlight: "en solo 3 pasos",
+  eyebrow: "Cómo funciona",
+  title: "Cómo funciona,",
+  highlight: "paso a paso",
   steps: [
-    { title: "Crea tu cuenta", text: "Registro gratuito: vinculas tu cuenta de TikTok y eliges qué sonidos y artistas usas. Tu precio por vídeo sale de las views de tus vídeos.", visual: "clock" },
-    { title: "Propón y graba", text: "Elige una campaña y envía tu propuesta. Tu precio sale de la mediana de tus views; si el artista acepta, grabas con la canción.", visual: "earnings" },
-    { title: "Publica y cobra", text: "Publicas el vídeo en tu cuenta y pegas el enlace. Cuando el artista lo da por bueno y lo verificamos, lo que cobras por el vídeo pasa a tu saldo. Si lo petas, premio de la bolsa de la campaña.", visual: "payment" },
+    { title: "Crea tu perfil", text: "Regístrate gratis y vincula tu TikTok. Revisamos tu perfil y te asignamos un rango de precio según tu alcance y tu engagement.", visual: "clock" },
+    { title: "Elige una campaña", text: "Mira las campañas activas y su brief: la canción, el formato (baile, lip sync o fotos) y lo que busca el artista. Sin exclusividad.", visual: "none" },
+    { title: "Pon tu precio", text: "Propón tu precio dentro de tu rango y ve desde el principio cuánto vas a recibir. Si el artista te hace una contraoferta, tienes {plazo_respuesta} h para responder.", visual: "earnings" },
+    { title: "Publica tu TikTok", text: "Cuando te aceptan, tienes {plazo_publicar} h para publicar el vídeo con la canción y pegar el enlace en tu panel.", visual: "none" },
+    { title: "Cobra al aprobarse", text: "El artista tiene {plazo_revision} h para aprobarlo y el dinero pasa a tu saldo. Si tu vídeo es de los que más rinden, te llevas un premio de la bolsa de premios.", visual: "payment" },
+    { title: "Retira cuando quieras", text: "Entero a los {plazo_cobro} días o con un {comision_retirada} % si lo quieres antes. A Revolut, gratis.", visual: "none" },
   ],
   earnings: {
     creator_name: "Tu creador",
     max_views: 300000,
     start_views: 120000,
-    note: "Precio fijo por vídeo publicado. Lo cobras haga las views que haga.",
+    note: "Tu precio por vídeo, según tu alcance: si tu alcance sube, cobras más.",
   },
   payment: {
     app_name: "Ritmya",
     messages: ["Pago de vídeo: +240,00 € en tu saldo", "Pago de vídeo: +780,00 € en tu saldo", "Pago de vídeo: +1.465,00 € en tu saldo", "Pago de vídeo: +320,00 € en tu saldo", "Pago de vídeo: +650,00 € en tu saldo"],
     time: "Ahora",
   },
-  cta_label: "Empezar como creador",
+  cta_label: "Empezar a cobrar",
   cta_href: "/registro",
 };
 
@@ -298,7 +303,7 @@ export const DEFAULT_STORIES: StoriesContent = {
   enabled: true,
   title: "Mira lo que ha pasado",
   highlight: "en campañas reales.",
-  subtitle: "Resultados de artistas y opiniones de creadores",
+  subtitle: "Resultados de artistas y opiniones de influencers",
   autoplay_ms: 0,
   cards: [],
 };
@@ -320,7 +325,7 @@ export const testimonialsSchema = z.object({
   items: z.array(testimonialSchema).max(12, "Máximo 12 testimonios"),
 });
 export type TestimonialsContent = z.infer<typeof testimonialsSchema>;
-export const DEFAULT_TESTIMONIALS: TestimonialsContent = { enabled: true, eyebrow: "Testimonios", title: "Lo que cuentan creadores y artistas", items: [] };
+export const DEFAULT_TESTIMONIALS: TestimonialsContent = { enabled: true, eyebrow: "Testimonios", title: "Lo que cuentan influencers y artistas", items: [] };
 
 /* ---------- Preguntas frecuentes ---------- */
 
@@ -340,20 +345,33 @@ export const faqSchema = z.object({
 export type FaqContent = z.infer<typeof faqSchema>;
 
 /**
- * Las respuestas admiten {comision_retirada} (% de cobro anticipado), {plazo_cobro} (días para cobrar sin comisión), {comision_creador} (comisión
+ * Las respuestas admiten {cpm_maximo} (CPM máximo estimado para artistas, ARTIST_MAX_CPM_EUR), {comision_retirada} (% de cobro anticipado), {plazo_cobro} (días para cobrar sin comisión), {comision_creador} (comisión
  * que se descuenta al creador) y {comision_servicio} (porcentajes de Parámetros) y {minimo_seguidores} y
  * {minimo_views} (mínimo para entrar como creador, de Parámetros).
  */
 export const DEFAULT_FAQ_ITEMS: FaqItem[] = [
-  { q: "¿Necesito muchos seguidores para participar?", a: "Pedimos un mínimo: {minimo_seguidores} seguidores y una mediana de {minimo_views} views por vídeo en TikTok (últimos 30 días); lo comprobamos al leer tu cuenta. Además, una cuenta real, contenido con cara y vídeos recientes. Tu precio se orienta con esa mediana de views, no con tus seguidores." },
-  { q: "¿Cuánto cobro?", a: "El precio por vídeo que propones y el artista acepta (o, si la campaña paga por CPM, el que sale de tu media de views). Lo que recibirás lo ves en pequeño debajo de tu precio antes de enviar la propuesta. Ese importe se suma a tu saldo cuando el artista (o Ritmya) da por bueno tu vídeo y verificamos que está publicado, y pides el cobro desde tu panel: por transferencia a tu IBAN (gratis a Revolut; a otro banco, {comision_banco} por cobro), sin factura si eres particular y con factura si eres autónomo o empresa. En las campañas con bolsa, los 3 creadores con mejor resultado frente a su propia media de views se llevan además un premio." },
-  { q: "¿Qué tipo de contenido puedo crear?", a: "Lo que ya haces: humor, baile, lifestyle, deporte, reacciones… con la canción de la campaña y tu cara en pantalla. El brief te dice qué busca el artista y tú lo haces a tu manera." },
-  { q: "¿Tendré que pagar algo?", a: "Registrarte y participar es gratis. Por cada vídeo verificado cobras lo acordado con el artista; lo que recibirás lo ves antes de enviar tu propuesta. Si esperas {plazo_cobro} días para cobrarlo, no se descuenta nada; si lo quieres antes (a partir de {cobro_anticipado_minimo}), un {comision_retirada} % de gestión de esa parte, y lo ves antes de pedir el cobro. A Revolut la transferencia es gratis; a otro banco, {comision_banco} por cobro." },
-  { q: "¿Puedo participar desde cualquier país?", a: "Trabajamos con creadores de España y Latinoamérica. Antes de pedir el cobro ves en tu panel los datos que necesitas." },
-  { q: "¿Qué pasa si mi vídeo no cumple el brief?", a: "Cuando te aceptan, publicas el vídeo en tu cuenta y pegas el enlace. Queda en revisión: el artista (o Ritmya) lo da por bueno o te pide rehacerlo. Después comprobamos que lleva la canción de la campaña, sus hashtags y que está dentro de fechas. Si no cumple, o lo borras o lo haces privado antes de que termine la campaña, ese vídeo no se paga." },
+  { q: "¿Necesito muchos seguidores?", a: "Buscamos cuentas reales, con cara y vídeos recientes. ¿Tienes menos de {minimo_seguidores} seguidores o views? Solicita igualmente: revisamos cada perfil." },
+  { q: "¿Cuánto cobro?", a: "Lo que tú propones y el artista acepta, según tu alcance. Antes de enviar tu propuesta ves cuánto vas a recibir. Si tu vídeo es de los que más rinden, te llevas un premio." },
+  { q: "¿Qué tipo de contenido puedo crear?", a: "Trend de baile, lip sync o fotos, con la canción de la campaña y tu cara. El brief te dice qué busca el artista." },
+  { q: "¿Tendré que pagar algo?", a: "Registrarte es gratis. Ves lo que recibes antes de proponer. Retirar es gratis a los {plazo_cobro} días; antes, un {comision_retirada} % de esa parte. A Revolut, gratis; a otro banco, {comision_banco}." },
+  { q: "¿Puedo participar desde cualquier país?", a: "Trabajamos con influencers de España y Europa. Para cobrar necesitas una cuenta con IBAN europeo." },
+  { q: "¿Qué pasa si mi vídeo no cumple el brief?", a: "El artista lo aprueba o te pide cambios. Si borras o archivas el vídeo, no podrás retirar ese dinero hasta que lo vuelvas a publicar." },
+  { q: "¿Cómo sé lo que pago?", a: "Tú decides a qué influencer pagas y cuánto, y solo se descuenta cada vídeo que apruebas. CPM máximo estimado de {cpm_maximo}." },
 ];
 
-export const DEFAULT_FAQ: FaqContent = { enabled: true, eyebrow: "Preguntas frecuentes", title: "¿Qué necesitas", highlight: "saber?", items: DEFAULT_FAQ_ITEMS };
+/** CPM máximo estimado que se comunica a los artistas (mensaje de Joan, 05/12/2026): {cpm_maximo} en la web. */
+export const ARTIST_MAX_CPM_EUR = 1.5;
+
+/**
+ * El CPM como lo escribe Joan (L3, L19): «1,5 €», no «1,50 €». Sin ceros a la derecha (1 → «1 €», 1,25 → «1,25 €»);
+ * el espacio antes de «€» es el de Intl (sin separación), como el resto de importes de la web.
+ */
+export function cpmEurText(eur: number = ARTIST_MAX_CPM_EUR): string {
+  const decimals = Math.round(eur * 100) % 10 ? 2 : Math.round(eur * 100) % 100 ? 1 : 0;
+  return new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR", minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(eur);
+}
+
+export const DEFAULT_FAQ: FaqContent = { enabled: true, eyebrow: "Dudas", title: "Preguntas", highlight: "frecuentes", items: DEFAULT_FAQ_ITEMS };
 
 /* ---------- Cierre ---------- */
 
@@ -371,15 +389,18 @@ export type ClosingContent = z.infer<typeof closingBase>;
 
 export const DEFAULT_CLOSING: ClosingContent = {
   enabled: true,
-  title: "Tu primera campaña empieza aquí",
-  text: "Registrarse es gratis. Si eres artista o sello, crea tu cuenta y envía tu campaña: la revisamos y la publicamos para los creadores.",
+  title: "Ahora tú decides cuánto ganas por tus TikToks.",
+  text: "Regístrate gratis y propón tu precio en la primera campaña.",
   primary_label: "Empezar a cobrar",
   primary_href: "/registro",
-  secondary_label: "Quiero lanzar una campaña",
-  secondary_href: "/registro?tipo=artista",
+  secondary_label: "Soy artista",
+  secondary_href: "/artistas",
 };
 
 /* ---------- Menú del header y del footer ---------- */
+
+/** Enlace externo opcional que empieza por https:// ("" = sin enlace). */
+const httpsUrl = (label: string) => z.union([z.literal(""), z.string().trim().max(300).refine((v) => /^https:\/\//i.test(v) && isSafeHref(v), `El enlace de ${label} debe empezar por https://`)]);
 
 export const navLinkSchema = z.object({ label: required(40, "Cada enlace necesita un texto"), href: hrefSchema });
 export type NavLink = z.infer<typeof navLinkSchema>;
@@ -396,23 +417,28 @@ export const navSchema = z.object({
   /** Teléfono y enlace de agenda opcionales (se muestran en /contacto). */
   contact_phone: z.union([z.literal(""), z.string().trim().regex(/^\+?[0-9 ()-]{6,20}$/, "Teléfono no válido")]),
   booking_url: z.union([z.literal(""), z.string().trim().max(300).refine((v) => /^https:\/\//i.test(v) && isSafeHref(v), "El enlace de agenda debe empezar por https://")]),
+  /** Tiendas y redes de Ritmya (pie de la web y `sameAs` de los datos estructurados). Vacío = no se muestra. */
+  app_store_url: httpsUrl("App Store"),
+  google_play_url: httpsUrl("Google Play"),
+  instagram_url: httpsUrl("Instagram"),
+  tiktok_url: httpsUrl("TikTok"),
 });
 export type NavContent = z.infer<typeof navSchema>;
 
 export const DEFAULT_NAV: NavContent = {
   header: [
-    { label: "Para creadores", href: "/creadores" },
-    { label: "Para artistas", href: "/artistas" },
-    { label: "¿Cómo funciona?", href: "/como-funciona" },
-    { label: "Precios", href: "/precios" },
+    { label: "Cómo funciona", href: "/#como-funciona" },
+    { label: "Cuánto cobras", href: "/creadores" },
+    { label: "Invita y gana", href: "/#invita" },
     { label: "Preguntas", href: "/#faq" },
+    { label: "Para artistas", href: "/artistas" },
   ],
   login_label: "Entrar",
-  signup_label: "Registrarse",
+  signup_label: "Empezar a cobrar",
   footer_title: "Enlaces",
   footer: [
     { label: "Home", href: "/" },
-    { label: "Para creadores", href: "/creadores" },
+    { label: "Para influencers", href: "/creadores" },
     { label: "Para artistas", href: "/artistas" },
     { label: "Cómo funciona", href: "/como-funciona" },
     { label: "Precios", href: "/precios" },
@@ -420,16 +446,20 @@ export const DEFAULT_NAV: NavContent = {
     { label: "Casos", href: "/casos" },
     { label: "Contacto", href: "/contacto" },
   ],
-  footer_text: "Artistas y sellos lanzan campañas; creadores con cara publican con su sound y cobran por vídeo aprobado.",
+  footer_text: "Influencers que deciden cuánto ganan. Artistas que dejan de pagar de más.",
   footer_email: "hola@ritmya.com",
-  footer_claim: "Creadores reales. Views reales. Sin exclusividad.",
+  footer_claim: "Influencers reales. Views reales. Sin exclusividad.",
   contact_phone: "",
   booking_url: "",
+  app_store_url: "",
+  google_play_url: "",
+  instagram_url: "",
+  tiktok_url: "",
 };
 
 /** Páginas interiores que deben estar siempre a un clic desde la home (columna fija del footer si el menú no las enlaza). */
 export const CORE_PAGES: NavLink[] = [
-  { label: "Para creadores", href: "/creadores" },
+  { label: "Para influencers", href: "/creadores" },
   { label: "Para artistas", href: "/artistas" },
   { label: "Cómo funciona", href: "/como-funciona" },
   { label: "Precios", href: "/precios" },
@@ -476,7 +506,7 @@ export const LEGAL_SECTIONS = [
   { id: "aviso", title: "Aviso legal" },
   { id: "privacidad", title: "Política de privacidad" },
   { id: "cookies", title: "Política de cookies" },
-  { id: "terminos", title: "Términos para creadores" },
+  { id: "terminos", title: "Términos para influencers" },
   { id: "terminos-artistas", title: "Términos para artistas y sellos" },
 ] as const;
 export type LegalSectionId = (typeof LEGAL_SECTIONS)[number]["id"];
@@ -570,9 +600,17 @@ export function readObject<T extends object>(schema: z.ZodType<T>, stored: unkno
 
 /* ---------- Textos con variables ---------- */
 
-/** Sustituye {variable} por su valor; las variables desconocidas se dejan como están. */
+/**
+ * Sustituye {variable} por su valor; las variables desconocidas se dejan como están. Los nombres admiten dígitos
+ * ({premio_1}, {cobro_100}: antes salían en crudo en /legal, auditoría de Joan 05/12/2026). Si el valor ya acaba en
+ * punto («… S.L.») y el texto pone otro detrás, se deja uno solo.
+ */
 export function fillVars(s: string, vars: Record<string, string | number>): string {
-  return s.replace(/\{([a-z_]+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m));
+  return s.replace(/\{([a-z0-9_]+)\}(\.)?/g, (m, k: string, dot: string | undefined) => {
+    if (!(k in vars)) return m;
+    const v = String(vars[k]);
+    return dot && !v.endsWith(".") ? `${v}.` : v;
+  });
 }
 
 /** Etiquetas en español de los campos, para indicar dónde está cada error del editor. */
@@ -636,6 +674,10 @@ const FIELD_LABELS: Record<string, string> = {
   footer_claim: "Frase final",
   contact_phone: "Teléfono",
   booking_url: "Enlace de agenda",
+  app_store_url: "App Store",
+  google_play_url: "Google Play",
+  instagram_url: "Instagram",
+  tiktok_url: "TikTok",
   artist: "Artista",
   song: "Canción",
   creators: "Creadores",

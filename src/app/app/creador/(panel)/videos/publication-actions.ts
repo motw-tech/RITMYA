@@ -7,8 +7,10 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { dbErrorMessage, reportError } from "@/lib/db";
 import { platformLabel } from "@/lib/platforms";
 import { parseAnyVideoUrl, parseVideoUrl } from "@/lib/scraping/urls";
+import { postKindMismatch } from "@/lib/video-links";
 import { isProductPlatform } from "@/lib/platforms";
 import { publicationCheckBlocked } from "@/lib/publication-review";
+import { checkPastedLink } from "@/lib/video-link-author";
 
 /**
  * Paso 2 del flujo de borrador (#291): con el borrador aprobado, el creador publica en su red y pega el enlace.
@@ -27,22 +29,28 @@ export async function submitPublication(input: { video_id: string; url: string }
   const admin = createAdminClient();
   const { data: v } = await admin.from("campaign_videos").select("application_id").eq("id", p.data.video_id).eq("creator_id", s.userId).maybeSingle();
   if (!v) return { ok: false, error: "Vídeo no encontrado." };
-  const { data: app } = v.application_id ? await admin.from("campaign_applications").select("platform").eq("id", v.application_id).maybeSingle() : { data: null };
-  // Cualquier enlace https (20/11/2026): los que no tienen la forma de un vídeo conocido quedan para revisión manual.
+  const { data: app } = v.application_id ? await admin.from("campaign_applications").select("platform, format, account_handle").eq("id", v.application_id).maybeSingle() : { data: null };
+  // La forma habitual o cualquier otra que sepamos leer, siempre con su clave (M6: lo que no se sabe leer se rechaza).
   const expanded = await expandShortVideoUrl(p.data.url);
   const link = app && isProductPlatform(app.platform) ? parseAnyVideoUrl(expanded, app.platform) : parseVideoUrl(expanded);
   if (!link.ok) return { ok: false, error: link.error };
   if (app && link.platform !== app.platform) {
     return { ok: false, error: `En esta campaña participas con ${platformLabel(app.platform)}: el enlace tiene que ser de un vídeo de ${platformLabel(app.platform)}.` };
   }
+  // Formato de su propuesta (A7, 06/12/2026): fotos o vídeo, cuando el enlace lo dice. register_publication lo vuelve a comprobar.
+  const wrongKind = postKindMismatch(link.kind, app?.format);
+  if (wrongKind) return { ok: false, error: wrongKind };
+  // De su cuenta, por el id del autor, al pegarlo (A7/AD2); si no se puede leer, se acepta y lo comprueba la verificación.
+  const pasted = await checkPastedLink(s.userId, { platform: link.platform, url: link.url, handle: link.handle }, app?.account_handle ?? null);
+  if (!pasted.ok) return { ok: false, error: pasted.error };
   const { data, error } = await admin.rpc("submit_publication", {
     p_creator: s.userId,
     p_video: p.data.video_id,
-    p_url: link.url,
+    p_url: pasted.url,
     p_platform: link.platform,
     p_external_id: link.key?.split(":")[1] ?? null,
     p_video_key: link.key ?? undefined,
-    p_handle: link.handle,
+    p_handle: pasted.handle,
   });
   if (error) return { ok: false, error: dbErrorMessage(error) };
   after(async () => {

@@ -1,0 +1,10 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Ritmya</string>
+    <string name="title_activity_main">Ritmya</string>
+    <string name="package_name">com.majotek.ritmya</string>
+    <string name="custom_url_scheme">com.majotek.ritmya</string>
+    <!-- Canal de los push (MainActivity.createPushChannel); se ve en Ajustes → Notificaciones de la app. -->
+    <string name="push_channel_name">Avisos</string>
+    <string name="push_channel_description">Propuestas, contraofertas, plazos y cobros de tus campañas.</string>
+</resources>
