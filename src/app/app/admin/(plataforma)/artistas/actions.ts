@@ -18,7 +18,7 @@ import { formatDateEs, madridYmd } from "@/lib/dates";
 import { getCommissions, getInvoiceIssuer } from "@/lib/config";
 import { DEFAULT_VAT_PCT, baseFromTotal, eurosToCents, issuerMissing } from "@/lib/invoices";
 import { hasPermission, permissionError } from "@/lib/admin-permissions";
-import { execOrgCreditLimit, execOrgTransaction, execReverseOrgTransaction, maybeRequireApproval } from "@/lib/money-ops";
+import { execOrgCreditLimit, execOrgTransaction, execReverseOrgTransaction } from "@/lib/money-ops";
 import { invalid, optionalHttpUrl, optionalNumber, requiredNumber, uuid, z } from "@/lib/validation";
 import type { ActionState } from "@/lib/action-state";
 
@@ -413,10 +413,10 @@ export async function removeMember(_prev: ActionState, formData: FormData): Prom
   const { data: m, error: readError } = await admin.from("organization_members").select("email, full_name, role, status").eq("id", p.data.member_id).eq("org_id", p.data.org_id).maybeSingle();
   if (readError) return { error: dbErrorMessage(readError) };
   if (!m || m.status === "removed") return { error: "Esa persona no está en el equipo de esta organización." };
+  const { data: org } = await admin.from("organizations").select("name").eq("id", p.data.org_id).maybeSingle();
   const { error } = await admin.from("organization_members").update({ status: "removed" }).eq("id", p.data.member_id).eq("org_id", p.data.org_id);
   if (error) return { error: dbErrorMessage(error) };
   await audit(s.userId, "org.member_removed", "organization", p.data.org_id, { member_id: p.data.member_id, snapshot: { email: m.email, full_name: m.full_name, role: m.role } });
-  const { data: org } = await admin.from("organizations").select("name").eq("id", p.data.org_id).maybeSingle();
   const r = await sendEmail(memberRemovedMail(m.email, m.full_name ?? "", org?.name ?? "la organización"), { org_id: p.data.org_id });
   revalidatePath(`/app/admin/artistas/${p.data.org_id}`);
   return { ok: true, info: mailInfo(r, m.email) };
@@ -474,7 +474,7 @@ export async function setMemberVideoPermission(_prev: ActionState, formData: For
 /* ---------- Saldo de la organización ---------- */
 /**
  * Ingreso (con su % de servicio), devolución o ajuste: función transaccional org_transaction. El signo se valida;
- * `request_id` evita duplicados; por encima del umbral, doble aprobación (#264).
+ * `request_id` evita duplicados; lo hace un admin y queda en Actividad (sin doble aprobación, AD9).
  */
 export async function addOrgTransaction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
@@ -496,9 +496,6 @@ export async function addOrgTransaction(_prev: ActionState, formData: FormData):
   if (!cents) return { error: "El importe no puede ser 0.", fieldErrors: { amount_eur: "No puede ser 0." } };
   // El ingreso usa siempre el % de servicio de la organización (service_pct: null → org_transaction toma el suyo).
   const input = { org_id: d.org_id, kind: d.kind, cents, reason: d.reason, service_pct: null, request_id: d.request_id ?? null };
-  const { data: org } = await createAdminClient().from("organizations").select("name").eq("id", d.org_id).maybeSingle();
-  const pending = await maybeRequireApproval(s.userId, "org_transaction", cents, input, `${d.kind === "deposit" ? "Ingreso" : d.kind === "refund" ? "Devolución" : "Ajuste"} de ${formatMoney(cents)} a ${org?.name ?? "la organización"} (${d.reason})`, d.request_id);
-  if (pending) return pending;
   return execOrgTransaction(s.userId, input);
 }
 
@@ -513,17 +510,13 @@ export async function reverseOrgTransaction(_prev: ActionState, formData: FormDa
   const { data: tx, error: readError } = await admin.from("org_transactions").select("org_id, amount_cents, kind, reason").eq("id", p.data.id).maybeSingle();
   if (readError) return { error: dbErrorMessage(readError) };
   if (!tx || tx.org_id !== p.data.org_id) return { error: "Movimiento no encontrado." };
-  // Anular mueve el mismo importe que el movimiento: por encima del umbral, doble aprobación (#318).
   const input = { id: p.data.id, org_id: p.data.org_id, reason: p.data.reason };
-  const { data: org } = await admin.from("organizations").select("name").eq("id", p.data.org_id).maybeSingle();
-  const pending = await maybeRequireApproval(s.userId, "org_tx_reverse", tx.amount_cents, input, `Anular «${tx.reason ?? tx.kind}» (${formatMoney(tx.amount_cents)}) de ${org?.name ?? "la organización"}: ${p.data.reason}`);
-  if (pending) return pending;
   return execReverseOrgTransaction(s.userId, input);
 }
 
 /**
  * Crédito permitido (#316): saldo negativo que la organización puede alcanzar al pagar vídeos y bonus (p. ej. al
- * forzar una ampliación de bolsa sin ingreso). Exige «Mover dinero»; por encima del umbral, doble aprobación.
+ * forzar una ampliación de bolsa sin ingreso). Exige «Mover dinero»; lo hace un admin y queda en Actividad (sin doble aprobación, AD9).
  */
 export async function setOrgCreditLimit(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
@@ -539,8 +532,6 @@ export async function setOrgCreditLimit(_prev: ActionState, formData: FormData):
   if (org.credit_limit_cents === cents) return { ok: true, info: "Sin cambios." };
   const input = { org_id: p.data.org_id, cents };
   // Lo que cuenta es el riesgo: subirlo se compara con el umbral por el crédito nuevo; bajarlo no necesita a nadie más.
-  const pending = await maybeRequireApproval(s.userId, "org_credit", cents > org.credit_limit_cents ? cents : 0, input, `Crédito permitido de ${org.name}: ${formatMoney(org.credit_limit_cents)} → ${formatMoney(cents)}`);
-  if (pending) return pending;
   return execOrgCreditLimit(s.userId, input);
 }
 

@@ -13,8 +13,8 @@ import { formatMoney } from "@/lib/pricing";
 import { siteUrl } from "@/lib/env";
 import { checked, dbErrorMessage, reportError } from "@/lib/db";
 import { audit } from "@/lib/audit";
-import { deliverableEmail, notifyOrg, userContact } from "@/lib/notify";
-import { execStrikePenalty, maybeRequireApproval } from "@/lib/money-ops";
+import { deliverableEmail, notifyOrg } from "@/lib/notify";
+import { execStrikePenalty } from "@/lib/money-ops";
 import { canTransition } from "@/lib/campaign-transitions";
 import { CAMPAIGN_STATUS } from "@/lib/org-types";
 import { invalid, optionalHttpUrl, optionalInt, optionalNumber, requiredNumber, uuid, z } from "@/lib/validation";
@@ -653,8 +653,8 @@ export async function removeCreatorAdmin(_prev: ActionState, formData: FormData)
 }
 
 /**
- * Aviso o penalización a un creador. La penalización resta dinero: exige «Mover dinero», pasa por la doble aprobación
- * como un ajuste negativo y lleva el request_id del formulario, así que un doble clic no resta dos veces.
+ * Aviso o penalización a un creador. La penalización resta dinero: exige «Mover dinero», lo hace un admin y queda en Actividad (sin doble aprobación, AD9),
+ * y lleva el request_id del formulario, así que un doble clic no resta dos veces.
  */
 export async function strikeAdmin(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
@@ -669,9 +669,6 @@ export async function strikeAdmin(_prev: ActionState, formData: FormData): Promi
     const cents = d.amount_eur != null ? Math.round(d.amount_eur * 100) : 0;
     if (cents <= 0) return { error: "Indica el importe de la penalización.", fieldErrors: { amount_eur: "Obligatorio." } };
     const input = { creator_id: d.creator_id, campaign_id: d.campaign_id || null, reason: d.reason, cents, request_id: d.request_id ?? null };
-    const { name } = await userContact(d.creator_id);
-    const pending = await maybeRequireApproval(s.userId, "strike_penalty", -cents, input, `Penalización de ${formatMoney(cents)} a ${name} (${d.reason})`, d.request_id);
-    if (pending) return pending;
     return execStrikePenalty(s.userId, input);
   }
   const r = await issueStrike(s.userId, "admin", { creator_id: d.creator_id, campaign_id: d.campaign_id || null, kind: "warning", reason: d.reason });

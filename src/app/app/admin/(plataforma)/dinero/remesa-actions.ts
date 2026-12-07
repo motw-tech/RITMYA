@@ -7,7 +7,7 @@ import { formatMoney } from "@/lib/pricing";
 import { dbErrorMessage, reportError } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { permissionError } from "@/lib/admin-permissions";
-import { execAdyenPayout, execCancelPayoutBatch, execConfirmPayoutBatch, maybeRequireApproval, pendingPayoutApproval } from "@/lib/money-ops";
+import { execAdyenPayout, execCancelPayoutBatch, execConfirmPayoutBatch, pendingPayoutApproval } from "@/lib/money-ops";
 import type { ActionState } from "@/lib/action-state";
 import { buildPain001, isValidIban, normalizeIban, sepaDebtorFromEnv } from "@/lib/payments/sepa";
 import { isSepaIban } from "@/lib/creator/fiscal";
@@ -121,8 +121,8 @@ export async function confirmPayoutBatch(batchId: string): Promise<Result> {
 }
 
 /**
- * Marca la remesa como enviada al banco (E2): desde ese momento anularla pasa por la doble aprobación, porque el
- * banco puede ejecutarla igualmente.
+ * Marca la remesa como enviada al banco (E2): desde ese momento el banco puede ejecutarla igualmente, así que
+ * anularla es una decisión con consecuencias: la confirma quien la anula y queda en Actividad.
  */
 export async function markPayoutBatchSent(batchId: string): Promise<Result> {
   const s = await requireRole("admin");
@@ -139,7 +139,7 @@ export async function markPayoutBatchSent(batchId: string): Promise<Result> {
 
 /**
  * Anula una remesa abierta. Si aún no se ha enviado al banco, al momento; si ya se envió (el banco puede
- * ejecutarla igualmente), pasa por la doble aprobación por encima del umbral (E2).
+ * ejecutarla igualmente), también: lo hace un admin y queda en Actividad (sin doble aprobación, AD9) (E2).
  */
 export async function cancelPayoutBatch(batchId: string): Promise<Result> {
   const s = await requireRole("admin");
@@ -150,10 +150,6 @@ export async function cancelPayoutBatch(batchId: string): Promise<Result> {
   if (error) return { ok: false, error: dbErrorMessage(error) };
   if (!b) return { ok: false, error: "Remesa no encontrada." };
   if (b.status !== "generated") return { ok: false, error: "Esta remesa ya no está abierta." };
-  if (b.sent_at) {
-    const pending = await maybeRequireApproval(s.userId, "payout_batch_cancel", Number(b.total_cents), { batch_id: batchId }, `Anular la remesa ${b.reference} ya enviada al banco (${b.payouts_count} cobro(s), ${formatMoney(Number(b.total_cents))})`);
-    if (pending) return fromState(pending);
-  }
   return fromState(await execCancelPayoutBatch(s.userId, batchId));
 }
 

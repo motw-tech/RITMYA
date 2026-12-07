@@ -17,7 +17,6 @@ import { isRevolutIban } from "@/lib/creator/fiscal";
 import { formatIban } from "@/lib/invoices";
 import { adminPayoutStatusText, waitingFor } from "@/lib/admin-labels";
 import { payoutBreakdown } from "@/lib/money";
-import { dualApprovalThresholdCents } from "@/lib/money-ops";
 import { z } from "@/lib/validation";
 import type { AdminMoneyTotals, PayoutStatus } from "@/lib/database.types";
 import { AddEarningForm, ApprovalActions, CreatorInvoiceUpload, PayoutActions, PrivateFileLink } from "./AdminMoneyForms";
@@ -51,13 +50,12 @@ export default async function AdminMoney({ searchParams }: { searchParams: Promi
   if (f.estado === "abiertos") pq = pq.in("status", ["requested", "invoice_received"]);
   else if (f.estado !== "todos") pq = pq.eq("status", f.estado as PayoutStatus);
   if (f.creador) pq = pq.eq("creator_id", f.creador);
-  const [payoutsRes, campaigns, totalsRes, approvalsRes, threshold] = await Promise.all([
+  const [payoutsRes, campaigns, totalsRes, approvalsRes] = await Promise.all([
     pq,
     // Todas las campañas del selector (solo id y nombre), sin el corte silencioso en 300.
     canAdjust ? fetchAll((a, b) => admin.from("campaigns").select("id, name").in("status", ["approved", "active", "paused", "finished"]).order("created_at", { ascending: false }).order("id").range(a, b)) : Promise.resolve([] as { id: string; name: string }[]),
     admin.rpc("admin_money_totals"),
     admin.from("money_approvals").select("*", { count: "exact" }).eq("status", "pending").order("created_at").limit(50),
-    dualApprovalThresholdCents(),
   ]);
   const params = { estado: f.estado, creador: f.creador };
   redirectPastEnd(payoutsRes, { page, size, base: "/app/admin/dinero", params });
@@ -101,9 +99,9 @@ export default async function AdminMoney({ searchParams }: { searchParams: Promi
       {/* Diferencias de la conciliación, con enlace a cada cobro, organización, campaña o creador. */}
       <Conciliacion canAdjust={canAdjust} />
       <Remesas canPay={canPay} />
-      {(approvals.length > 0 || threshold != null) && (
+      {approvals.length > 0 && (
         <Card title={`Aprobaciones de dinero pendientes (${approvalsCount})`} className="mb-6">
-          <p className="mb-3 text-xs text-muted">{threshold != null ? `Los ajustes de más de ${formatMoney(threshold)} los tiene que aprobar otra persona del equipo. Pagar cobros no: queda registrado quién paga.` : "La doble aprobación está desactivada."} Se configura en Admins y permisos. Los importes de organizaciones van en neto para influencers (los ingresos, lo que pagó el artista); el total del artista es neto ÷ (1 − su %).</p>
+          <p className="mb-3 text-xs text-muted">Peticiones de antes de quitar la doble aprobación (y permisos que alguien se da a sí mismo): apruébalas o recházalas. Lo nuevo lo hace una sola persona y queda en Actividad. Los importes de organizaciones van en neto para influencers (los ingresos, lo que pagó el artista); el total del artista es neto ÷ (1 − su %).</p>
           {approvals.length ? (
             <ul className="divide-y divide-border text-sm">
               {approvals.map((a) => (
