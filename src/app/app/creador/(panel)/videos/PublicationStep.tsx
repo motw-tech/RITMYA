@@ -17,7 +17,7 @@ export function PublicationStep({ videoId, retry }: { videoId: string; retry?: b
       <Icon name="link" size={14} className="text-brand" />
       <input
         className="input min-w-0 flex-1 text-xs"
-        placeholder="Enlace del vídeo publicado (TikTok, Instagram o YouTube)"
+        placeholder="Enlace de tu publicación en TikTok"
         value={url}
         onChange={(e) => setUrl(e.target.value)}
         aria-label="Enlace del vídeo publicado"

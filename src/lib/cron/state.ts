@@ -3,20 +3,27 @@
  * comprobación del sistema, el aviso diario y los tests).
  */
 
-/** Tareas de vercel.json, en orden de ejecución. */
-export const CRON_TASKS: { job: string; label: string }[] = [
+/** Tareas de vercel.json, en orden de ejecución. `maxGapH`: horas sin ejecutarse para darla por parada (por defecto, CRON_MAX_GAP_H). */
+export const CRON_TASKS: { job: string; label: string; maxGapH?: number }[] = [
   { job: "cifras", label: "Cifras de los creadores (cada 7 días)" },
   { job: "publicaciones", label: "Verificación de publicaciones" },
   { job: "views", label: "Medición de views" },
   { job: "limpieza", label: "Limpieza de archivos" },
   { job: "bonus", label: "Bolsa de premios (y bonus por vídeo anteriores)" },
   { job: "conciliacion", label: "Conciliación y pedidos caducados" },
-  { job: "plazos", label: "Avisos de plazos" },
+  // Cada hora: caduca contraofertas, saca a quien no entrega y aprueba solos los vídeos. Si se para, se nota en 3 h y no
+  // en 26 (L-P6 de la auditoría post-Joan).
+  { job: "plazos", label: "Plazos y aprobación automática", maxGapH: 3 },
   { job: "captacion", label: "Captación de creadores" },
 ];
 
-/** Diarias (plazos, cada hora): si en 26 h no ha habido ninguna ejecución, algo falla (secreto, despliegue o Vercel). */
+/** Diarias: si en 26 h no ha habido ninguna ejecución, algo falla (secreto, despliegue o Vercel). */
 export const CRON_MAX_GAP_H = 26;
+
+/** Hueco máximo de una tarea (horas sin ejecutarse antes de darla por parada). */
+export function cronMaxGapH(job: string): number {
+  return CRON_TASKS.find((t) => t.job === job)?.maxGapH ?? CRON_MAX_GAP_H;
+}
 /** Una ejecución sin cerrar más allá del tiempo máximo de la función (300 s) se cortó. */
 const RUNNING_MAX_MIN = 10;
 
@@ -56,7 +63,7 @@ export function reconcileIssues(summary: unknown): number {
 }
 
 /** Estado de una tarea a partir de su última ejecución. */
-export function cronState(last: CronRunRow | null, now = Date.now()): { state: CronState; detail: string } {
+export function cronState(last: CronRunRow | null, now = Date.now(), maxGapH = CRON_MAX_GAP_H): { state: CronState; detail: string } {
   if (!last) return { state: "never", detail: "No hay ninguna ejecución registrada. Revisa CRON_SECRET y vercel.json." };
   const started = new Date(last.started_at).getTime();
   const ago = (now - started) / 3_600_000;
@@ -66,7 +73,7 @@ export function cronState(last: CronRunRow | null, now = Date.now()): { state: C
       : { state: "running", detail: "Ejecutándose ahora." };
   }
   if (last.ok === false) return { state: "failed", detail: last.error?.slice(0, 300) || "Error sin detalle." };
-  if (ago > CRON_MAX_GAP_H) return { state: "late", detail: `La última ejecución fue hace ${Math.floor(ago)} h.` };
+  if (ago > maxGapH) return { state: "late", detail: `La última ejecución fue hace ${Math.floor(ago)} h.` };
   const errors = itemErrors(last.summary);
   if (errors) return { state: "item_errors", detail: `${errors} elemento(s) con error en la última ejecución.` };
   // Una conciliación con diferencias no es «Correcta»: el detalle está en Dinero → Conciliación.

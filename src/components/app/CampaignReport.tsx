@@ -8,7 +8,7 @@ import { CAMPAIGN_STATUS } from "@/lib/org-types";
 import { toOrgGross, toOrgPrice } from "@/lib/economics";
 import { cpmCents } from "@/lib/campaign-metrics";
 import { videoCost } from "@/lib/campaign-metrics";
-import { campaignReportKpis, reportInvestmentShown, reportVideoRows, viewsByPlatform, viewsByPublicationDay } from "@/lib/campaign-report";
+import { campaignReportKpis, reportInvestmentShownByVideo, reportVideoRows, viewsByPlatform, viewsByPublicationDay } from "@/lib/campaign-report";
 import { platformLabel } from "@/lib/platforms";
 import { prizeWaitText } from "@/lib/prizes";
 import { formatMoney, formatNumber } from "@/lib/pricing";
@@ -89,7 +89,8 @@ export function CampaignReport({ campaign: c, orgName, servicePct, videos, names
     );
 
   const kpis = campaignReportKpis(videos, { prizesAwardedCents: c.prizes_settled_at ? c.prizes_awarded_cents : 0 });
-  const investment = reportInvestmentShown(kpis.videosCents, kpis.prizesCents, pct);
+  // Suma del bruto de cada vídeo (lo que el artista ve en cada fila), no el bruto del total (A14d).
+  const investment = reportInvestmentShownByVideo(videos, kpis.prizesCents, pct);
   const shownInvestment = investment.total;
   const shownCpm = cpmCents(shownInvestment, kpis.views);
   const days = viewsByPublicationDay(videos);
@@ -105,8 +106,6 @@ export function CampaignReport({ campaign: c, orgName, servicePct, videos, names
     { label: "Vídeos publicados", value: formatNumber(kpis.published), hint: `${kpis.approved} aprobado${kpis.approved === 1 ? "" : "s"}` },
     { label: "Creadores", value: formatNumber(kpis.creators), hint: "con vídeo aprobado" },
     { label: "Views totales", value: formatNumber(kpis.views), hint: "actuales, vídeos medidos" },
-    ...(kpis.views7d != null ? [{ label: "Views a 7 días", value: formatNumber(kpis.views7d), hint: "de cada publicación" }] : []),
-    ...(kpis.views30d != null ? [{ label: "Views a 30 días", value: formatNumber(kpis.views30d), hint: "de cada publicación" }] : []),
     ...(kpis.likes != null ? [{ label: "Likes", value: formatNumber(kpis.likes) }] : []),
     ...(kpis.comments != null ? [{ label: "Comentarios", value: formatNumber(kpis.comments) }] : []),
     ...(kpis.shares != null ? [{ label: "Compartidos", value: formatNumber(kpis.shares) }] : []),

@@ -1,6 +1,6 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useId, useState, useTransition } from "react";
+import { useId, useOptimistic, useState, useTransition } from "react";
 import Link from "next/link";
 import { Icon } from "@/components/app/icons";
 import { clampEur, PriceSlider } from "@/components/app/creator/PriceSlider";
@@ -82,6 +82,8 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
   // Al cambiar el precio se conserva el mensaje que ya envió (apply_to_campaign lo sustituye por el nuevo).
   const [msg, setMsg] = useState<Msg>(null);
   const [pending, start] = useTransition();
+  // La propuesta se ve enviada al momento (App4): si el servidor la rechaza, vuelve la barra con el error.
+  const [sentCents, setSentCents] = useOptimistic<number | null>(null);
   // Al cambiar de formato con los botones del título, el precio vuelve al centro del rango de ese formato.
   const [lastFormat, setLastFormat] = useState(format);
   if (lastFormat !== format) {
@@ -106,6 +108,7 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
   };
   const submit = () =>
     start(async () => {
+      setSentCents(Math.round(price * 100));
       const r = await applyToCampaign({ campaign_id: campaignId, price_eur: price, platform, format });
       if (r.ok) {
         setOpen(false);
@@ -115,6 +118,12 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
       } else setMsg({ ok: false, text: r.error ?? "No se ha podido enviar." });
     });
 
+  if (sentCents != null)
+    return (
+      <p role="status" className={isApp ? "vz-app-card px-5 py-5 text-center text-[15px] font-semibold" : "rounded-xl border border-ok/30 bg-ok/10 px-3 py-2 text-xs font-semibold text-ok"}>
+        Propuesta de {formatEur(sentCents)} enviada{netNote(sentCents)}.
+      </p>
+    );
   if (isApp && app?.status === "accepted")
     return (
       <div className="vz-app-card px-5 py-5 text-center">

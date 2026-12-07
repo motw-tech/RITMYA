@@ -6,7 +6,7 @@ import { waitingFor } from "@/lib/admin-labels";
 
 /**
  * Bandeja del admin: tareas programadas que han fallado, han tenido errores por elemento, no terminaron o llevan
- * más de 26 h sin ejecutarse (#313). Si todas van bien no se muestra nada.
+ * más de 26 h sin ejecutarse (3 h la de plazos) (#313). Si todas van bien no se muestra nada.
  */
 export async function CronInbox() {
   const all = await cronStatus();

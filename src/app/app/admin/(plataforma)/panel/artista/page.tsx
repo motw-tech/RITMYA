@@ -15,7 +15,7 @@ export default async function AdminArtistHelp() {
   const [help, version] = await Promise.all([readArtistHelp(), configVersion(ARTIST_HELP_KEY).catch(() => undefined)]);
   return (
     <>
-      <PageTitle title="Ayuda del panel del artista" intro="Lo que ven las organizaciones (artistas, sellos, distribuidoras…) en Ayuda: cómo funcionan la bolsa, la negociación, los plazos, los avisos y las facturas. {pay_when} se sustituye por cuándo se paga un vídeo aprobado (al aprobarlo o al publicarse, según Parámetros → Vídeos y bonus)." />
+      <PageTitle title="Ayuda del panel del artista" intro="Lo que ven las organizaciones (artistas, sellos, distribuidoras…) en Ayuda: cómo funcionan el presupuesto, la negociación, los plazos, los avisos y las facturas. {pay_when} se sustituye por cuándo se paga un vídeo aprobado (al aprobarlo o al publicarse, según Parámetros → Vídeos y bonus)." />
       {version === undefined || !help.ok ? (
         <p role="alert" className="card text-sm text-danger">No se ha podido leer la ayuda actual: recarga la página antes de editarla.</p>
       ) : (

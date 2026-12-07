@@ -14,7 +14,7 @@ insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, ra
   ('68111111-1111-1111-1111-111111111111', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'pub-1@test.local', '{"provider":"email"}', '{"full_name":"Creadora fotos"}', now(), now()),
   ('68222222-2222-2222-2222-222222222222', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'pub-2@test.local', '{"provider":"email"}', '{"full_name":"Creador cobros"}', now(), now()),
   ('68333333-3333-3333-3333-333333333333', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'pub-3@test.local', '{"provider":"email"}', '{"full_name":"Creador sin nada"}', now(), now());
-update public.creators set review_status = 'approved',
+update public.creators set birth_date = coalesce(birth_date, '1990-01-01'), review_status = 'approved',
   fiscal = '{"kind":"autonomo","fiscal_name":"Creador","tax_id":"X1234567L","address":"Calle 1","city":"Madrid","postal_code":"28001","country":"ES","iban":"LT12 3250 0123 4567 8901"}'
   where user_id::text like '68%';
 insert into public.creator_accounts (creator_id, platform, handle, link_status, linked_at, external_user_id) values

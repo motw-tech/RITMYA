@@ -128,7 +128,7 @@ export function RegisterForm({ auth, refCode, invitedBy, artistOnly = false, ini
       {canSwitch && !inApp && (
         <p className="mt-4 text-center text-[13px]">
           <button type="button" className="au-link font-semibold text-brand hover:underline" onClick={() => setKind(kind === "creator" ? "artist" : "creator")}>
-            {kind === "creator" ? "¿Eres artista o sello? Entra aquí" : "¿Eres creador o influencer? Entra aquí"}
+            {kind === "creator" ? "¿Eres artista o sello? Entra aquí" : "¿Eres influencer? Entra aquí"}
           </button>
         </p>
       )}

@@ -6,10 +6,10 @@ import { siteUrl } from "@/lib/env";
 import { formatMoney, formatNumber } from "@/lib/pricing";
 import { reportError, toJson } from "@/lib/db";
 import { getCampaignFlow } from "@/lib/campaign-settings";
-import { campaignAuthorIds, campaignHandles, checkPublication, measureOutcome, priorityBatches, removedNoticeText, reviewNoticeKey, staleDecision, verifyNotice, type PostStats, type PublicationVerdict } from "@/lib/publication";
+import { authorMismatch, campaignAuthorIds, campaignHandles, checkPublication, measureOutcome, priorityBatches, removedNoticeText, reviewNoticeKey, staleDecision, verifyNotice, type PostStats, type PublicationVerdict } from "@/lib/publication";
 import { bonusLostText, bonusNotice } from "@/lib/bonus";
-import { expectedPostKind, parseVideoLink, type ParsedVideoLink, type VideoPlatform } from "@/lib/video-links";
-import { CHARTEX_PHOTO_MISSING } from "@/lib/scraping/chartex-parse";
+import { expectedPostKind, parseVideoLink, withAccountHandle, type ParsedVideoLink, type VideoPlatform } from "@/lib/video-links";
+import { CHARTEX_PHOTO_MISSING, tiktokIdDate } from "@/lib/scraping/chartex-parse";
 import { anyPostsConfigured, fetchPosts, postsConfigured } from "@/lib/scraping/apify-posts";
 import { campaignBudget, campaignMoney, notifyBudgetThreshold, notifyOrg, notifyPublicationCharge, orgBalance, orgLeftMoney, orgMoney } from "@/lib/campaign-flow";
 import { sendOnce } from "@/lib/cron/run";
@@ -106,10 +106,97 @@ async function addPublicationAdminNote(videoId: string, url: string, notes: stri
       const { data: c } = v ? await db().from("campaigns").select("name").eq("id", v.campaign_id).maybeSingle() : { data: null };
       const to = await adminRecipients();
       if (!to.length) return true;
-      const r = await sendEmails(to.map((email) => simpleMail(email, `Publicación aprobada con dudas · ${c?.name ?? "campaña"}`, `El artista aprobó esta publicación y queda verificada, pero la comprobación automática ha visto esto: ${notes.join(" ")} No se ha deshecho nada; revísala si hace falta.`, { label: "Ver la bandeja", href: `${siteUrl()}/app/admin?tipo=campanas` })));
+      const r = await sendEmails(to.map((email) => simpleMail(email, `Publicación aprobada con dudas · ${c?.name ?? "campaña"}`, `El artista aprobó esta publicación y queda verificada, pero la comprobación automática ha visto esto: ${notes.join(" ")} La aprobación no se ha deshecho; revísala si hace falta.`, { label: "Ver la bandeja", href: `${siteUrl()}/app/admin?tipo=campanas` })));
       return listDone(r);
     });
   });
+}
+
+/**
+ * Usuario de TikTok vinculado ahora por cada creador (L-V1): Chartex lista los vídeos por cuenta y el @ guardado en el
+ * enlace puede ser viejo (si cambió de usuario, cada lectura daba error para siempre) o faltar (formas /embed/, M6).
+ * Si falla la consulta, mapa vacío: se lee con el @ del enlace, como antes.
+ */
+async function currentTikTokHandles(creatorIds: string[]): Promise<Map<string, string>> {
+  const ids = [...new Set(creatorIds.filter(Boolean))];
+  const out = new Map<string, string>();
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data, error } = await db().from("creator_accounts").select("creator_id, handle").eq("platform", "tiktok").eq("link_status", "linked").in("creator_id", ids.slice(i, i + 200));
+    if (error) {
+      reportError("views: cuentas de TikTok vinculadas", error, { n: ids.length });
+      continue;
+    }
+    for (const a of data ?? []) out.set(a.creator_id, a.handle);
+  }
+  return out;
+}
+
+/** Creador de cada vídeo (para leer TikTok con su cuenta vinculada, L-V1). */
+async function videoCreators(videoIds: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  for (let i = 0; i < videoIds.length; i += 200) {
+    const { data, error } = await db().from("campaign_videos").select("id, creator_id").in("id", videoIds.slice(i, i + 200));
+    if (error) {
+      reportError("views: creadores de los vídeos", error, { n: videoIds.length });
+      continue;
+    }
+    for (const v of data ?? []) out.set(v.id, v.creator_id);
+  }
+  return out;
+}
+
+/** Días sin poder leer una publicación de fotos antes de avisar a Ritmya (A1). */
+export const PHOTO_UNREAD_ALERT_DAYS = 3;
+
+/**
+ * Publicación de fotos que ni Chartex ni Apify devuelven desde hace días (A1): un aviso a Ritmya por vídeo, para que
+ * anote las views a mano (si no, no compite por premios ni suma en el informe). La medición la sigue intentando a diario.
+ */
+async function notifyPhotoUnread(videoId: string): Promise<void> {
+  try {
+    await sendOnce(`photo-unread:${videoId}`, async () => {
+      const { data: v, error } = await db().from("campaign_videos").select("campaign_id, published_url").eq("id", videoId).maybeSingle();
+      if (error) throw new Error(error.message);
+      if (!v) return true;
+      const { data: c } = await db().from("campaigns").select("id, name").eq("id", v.campaign_id).maybeSingle();
+      const name = c?.name ?? "una campaña";
+      const to = await adminRecipients();
+      if (!to.length) return true;
+      return listDone(await sendEmails(to.map((email) => simpleMail(email, `Publicación de fotos sin views · ${name}`, `Desde hace más de ${PHOTO_UNREAD_ALERT_DAYS} días no podemos leer las views de una publicación de fotos de TikTok de «${name}» (${v.published_url ?? "sin enlace"}): ni Chartex ni Apify la devuelven. Anota sus views a mano en la campaña; si no, no compite por los premios ni suma en el informe. Vídeo ${videoId}.`, { label: "Anotar views", href: `${siteUrl()}/app/admin/campanas/${v.campaign_id}` }))));
+    });
+  } catch (e) {
+    reportError("notifyPhotoUnread", e, { videoId });
+  }
+}
+
+/**
+ * La comprobación antes de un cobro no se ha podido hacer (AD3d): sin lector de la red, lectura fallida o enlace que no
+ * sabemos leer. No se retiene nada; se avisa a Ritmya (como mucho una vez al día por creador) para que lo mire antes de
+ * pagar, que es manual.
+ */
+async function notifyPayoutRecheckFailed(creatorId: string, why: string): Promise<void> {
+  try {
+    await sendOnce(`payout-recheck-failed:${creatorId}:${new Date().toISOString().slice(0, 10)}`, async () => {
+      const to = await adminRecipients();
+      if (!to.length) return true;
+      return listDone(await sendEmails(to.map((email) => simpleMail(email, "Cobro pedido sin comprobar los vídeos", `Un creador ha pedido el cobro y no hemos podido comprobar que sus vídeos siguen publicados: ${why} No se ha retenido nada: antes de pagarlo, comprueba a mano que los vídeos siguen publicados.`, { label: "Ver el creador", href: `${siteUrl()}/app/admin/creadores/${creatorId}` }))));
+    });
+  } catch (e) {
+    reportError("notifyPayoutRecheckFailed", e, { creatorId });
+  }
+}
+
+/**
+ * Publicación de otra cuenta descubierta después de aprobarla (A7): además de la nota interna, se marca para que su
+ * dinero quede retenido (earning_on_hold mira campaign_videos.author_mismatch_at).
+ */
+async function markAuthorMismatch(videoId: string) {
+  const { error } = await db()
+    .from("campaign_videos")
+    .update({ author_mismatch_at: new Date().toISOString() })
+    .eq("id", videoId)
+    .is("author_mismatch_at", null);
+  if (error) reportError("verifyPublication: otra cuenta", error, { videoId });
 }
 
 async function deferCheck(videoId: string, hours: number) {
@@ -153,7 +240,17 @@ async function checkPublicationLink(videoId: string, prefetched?: PostStats, fet
     forced = ["Enlace que no sabemos leer automáticamente: no hemos podido comprobar la cuenta ni medir las views."];
   } else {
     try {
+      // Primero con el @ del enlace: si es de otra cuenta, así se ve de quién es (A7).
       post = prefetched ?? (await fetchPosts(link.platform, [link])).get(link.url) ?? { found: false };
+      // TikTok que no aparece con ese @: se lee con su cuenta vinculada de ahora (L-V1: si cambió de usuario, el @ del
+      // enlace es viejo y Chartex daba error para siempre).
+      if (!post.found && link.platform === "tiktok") {
+        const readLink = withAccountHandle(link, (await currentTikTokHandles([v.creator_id])).get(v.creator_id));
+        if (readLink !== link) {
+          const alt = (await fetchPosts("tiktok", [readLink])).get(readLink.url);
+          if (alt && (alt.found || (post.error && !alt.error))) post = alt;
+        }
+      }
     } catch (e) {
       reportError("verifyPublication: lectura de la red", e, { videoId });
       return { result: "error", notes: ["No hemos podido leer la red ahora mismo."] };
@@ -180,12 +277,14 @@ async function checkPublicationLink(videoId: string, prefetched?: PostStats, fet
   // Solo vale la cuenta con la que se aceptó la propuesta, aunque después se vincule otra (#328).
   const { data: app } = v.application_id ? await admin.from("campaign_applications").select("account_handle, format").eq("id", v.application_id).maybeSingle() : { data: null };
   if (!c) return { result: "skipped", notes: [] };
+  const linkedHandles = campaignHandles(accounts ?? [], app?.account_handle ?? null);
+  const linkedAuthorIds = campaignAuthorIds(accounts ?? [], app?.account_handle ?? null);
   const verdict: PublicationVerdict = forced
     ? { checks: { found: "unknown", owner: "unknown", sound: "n/a", hashtags: "n/a", window: "n/a", format: "n/a" }, verdict: "verified", notes: forced, fix: [], internal: forced }
     : checkPublication(post, {
         platform: link!.platform,
-        linkedHandles: campaignHandles(accounts ?? [], app?.account_handle ?? null),
-        linkedAuthorIds: campaignAuthorIds(accounts ?? [], app?.account_handle ?? null),
+        linkedHandles,
+        linkedAuthorIds,
         expectedKind: expectedPostKind(app?.format),
         postKind: link!.kind ?? null,
         requiredHashtags: c.hashtags ?? [],
@@ -226,8 +325,14 @@ async function checkPublicationLink(videoId: string, prefetched?: PostStats, fet
   // Con pay_on = 'publication' verificar = cargar: aviso del cargo y de la bolsa a la organización (#304).
   const r = (data ?? {}) as { paid?: boolean; price_cents?: number; no_balance?: boolean };
   const paid = !!r.paid;
+  // Aprobada y de otra cuenta (A7): su dinero queda retenido (author_mismatch_at) y se dice en la nota interna.
+  const otherAccount = ok && reviewed && !forced && !!authorMismatch(post, linkedHandles, linkedAuthorIds);
+  if (otherAccount) {
+    await markAuthorMismatch(v.id);
+    verdict.internal.push("Su dinero queda retenido (no se puede cobrar) hasta que lo revises.");
+  }
   // Dudas de una publicación que el artista ya aprobó (AD4): nota interna para Ritmya (bandeja del admin) y un aviso.
-  if (ok && verdict.internal.length) await addPublicationAdminNote(v.id, url, verdict.internal, internalChecks, mode);
+  if (ok && verdict.internal.length) await addPublicationAdminNote(v.id, url, verdict.internal, otherAccount ? toJson({ ...checksData, notes: verdict.internal }) : internalChecks, mode);
   if (ok && post.found && post.views != null) {
     const { error: mError } = await admin.rpc("record_video_metrics", { p_video: v.id, p_found: true, p_views: post.views, p_likes: post.likes ?? null, p_comments: post.comments ?? null, p_shares: post.shares ?? null, p_source: "apify", p_raw: null, p_actor: null });
     if (mError) reportError("verifyPublication: primera medición", mError, { videoId });
@@ -251,7 +356,7 @@ async function checkPublicationLink(videoId: string, prefetched?: PostStats, fet
       await sendEmail(
         ok
           ? simpleMail(email, `Publicación verificada · ${c.name}`, `Hemos comprobado tu vídeo publicado en «${c.name}». ¡Todo correcto!${paid ? " El pago ya está en tu saldo." : r.no_balance ? ` ${PAYMENT_PENDING_TEXT}` : ""} Seguiremos sus views durante ${flow.bonus_day} días.`, { label: "Mis vídeos", href: `${siteUrl()}/app/creador/videos` })
-          : simpleMail(email, `Revisa tu publicación · ${c.name}`, `Tu vídeo publicado en «${c.name}» no cumple lo que pide la campaña: ${verdict.fix.join(" ")} Corrígelo y pega el enlace de nuevo desde Mis vídeos.`, { label: "Mis vídeos", href: `${siteUrl()}/app/creador/videos` }),
+          : simpleMail(email, `Revisa tu publicación · ${c.name}`, `Tu vídeo publicado en «${c.name}» no cumple lo que pide la campaña: ${verdict.fix.join(" ")} Corrígelo y pega el enlace de nuevo desde Mis campañas → Pendientes de publicar.`, { label: "Mis campañas", href: `${siteUrl()}/app/creador/mis-campanas?apartado=pendientes` }),
       );
     }
   });
@@ -376,8 +481,15 @@ export async function measurePublishedVideos(opts: { max?: number; batch?: numbe
   // Enlaces que no sabemos leer (N10, 06/12/2026): antes desaparecían sin contarse; ahora salen en el resultado de la
   // tarea (sin_leer) con unos ejemplos, para que se vean en el registro de tareas.
   const unreadable: string[] = [];
-  for (const v of due.slice(0, max)) {
-    const link = v.published_url ? parseVideoLink(v.published_url) : null;
+  const list = due.slice(0, max);
+  // TikTok con la cuenta vinculada de ahora y no con el @ del enlace (L-V1): si cambió de usuario, Chartex daba error
+  // para siempre y no se medían las views.
+  const tiktokIds = list.filter((v) => v.published_url && parseVideoLink(v.published_url)?.platform === "tiktok").map((v) => v.id);
+  const creators = tiktokIds.length ? await videoCreators(tiktokIds) : new Map<string, string>();
+  const handles = creators.size ? await currentTikTokHandles([...creators.values()]) : new Map<string, string>();
+  for (const v of list) {
+    const parsed = v.published_url ? parseVideoLink(v.published_url) : null;
+    const link = parsed?.platform === "tiktok" ? withAccountHandle(parsed, handles.get(creators.get(v.id) ?? "")) : parsed;
     if (link && postsConfigured(link.platform)) items.push({ id: v.id, link });
     else if (link) unconfigured++;
     else unreadable.push(v.id);
@@ -414,6 +526,10 @@ export async function measurePublishedVideos(opts: { max?: number; batch?: numbe
       if (measureOutcome(p) === "error") {
         if (x.link.kind === "photo" && p.error === CHARTEX_PHOTO_MISSING) {
           photosUnread++;
+          // Ni Chartex ni Apify la leen (A1): pasados unos días desde que se publicó, aviso a Ritmya (una vez por vídeo)
+          // para que anote las views a mano, en vez de seguir sin views para siempre sin que nadie lo sepa.
+          const at = tiktokIdDate(x.link.externalId);
+          if (at && Date.now() - at.getTime() >= PHOTO_UNREAD_ALERT_DAYS * 86_400_000) await notifyPhotoUnread(x.id);
           continue;
         }
         errors++;
@@ -461,30 +577,60 @@ export async function measurePublishedVideos(opts: { max?: number; batch?: numbe
  *  · un vídeo borrado o archivado suma «no encontrado» (y con dos, retirado) y creator_request_payout deja fuera su
  *    dinero con el mensaje de Joan;
  *  · uno marcado como retirado que vuelve a estar publicado pasa otra vez a verificado y se puede cobrar.
- * Los fallos de la red no cuentan (ni bloquean el cobro). Nunca lanza: si algo falla, decide lo que ya hay guardado.
+ * Los fallos de la red no cuentan (ni bloquean el cobro), pero si algo no se ha podido comprobar (sin lector, lectura
+ * fallida o enlace que no sabemos leer) se avisa a Ritmya antes de que pague (AD3d). Nunca lanza: si algo falla, decide
+ * lo que ya hay guardado.
  */
-export async function recheckPublicationsBeforePayout(creatorId: string, opts: { maxSecs?: number } = {}): Promise<{ checked: number; missing: number; restored: number }> {
-  const out = { checked: 0, missing: 0, restored: 0 };
+export async function recheckPublicationsBeforePayout(creatorId: string, opts: { maxSecs?: number } = {}): Promise<{ checked: number; missing: number; restored: number; unchecked: number }> {
+  const out = { checked: 0, missing: 0, restored: 0, unchecked: 0 };
+  // Lo que no se ha podido comprobar (AD3d): no retiene el cobro, pero se avisa a Ritmya al final.
+  const why = new Set<string>();
   try {
-    if (!anyPostsConfigured()) return out;
     const admin = db();
     const { data: earnings, error } = await admin.from("earnings").select("video_id").eq("creator_id", creatorId).eq("status", "available").is("payout_id", null).not("video_id", "is", null).gt("amount_cents", 0);
     if (error) throw new Error(error.message);
     const ids = [...new Set((earnings ?? []).map((e) => e.video_id).filter((x): x is string => !!x))];
     if (!ids.length) return out;
-    const { data: videos, error: vError } = await admin.from("campaign_videos").select("id, published_url, publication_status").in("id", ids).eq("status", "approved").in("publication_status", ["verified", "removed"]);
+    const { data: videos, error: vError } = await admin.from("campaign_videos").select("id, published_url, publication_status, missing_checks").in("id", ids).eq("status", "approved").in("publication_status", ["verified", "removed"]);
     if (vError) throw new Error(vError.message);
-    const byPlatform = new Map<VideoPlatform, { id: string; status: string; link: ParsedVideoLink }[]>();
+    // TikTok con su cuenta vinculada de ahora (L-V1).
+    const handle = (await currentTikTokHandles([creatorId])).get(creatorId);
+    const byPlatform = new Map<VideoPlatform, { id: string; status: string; missing: number; link: ParsedVideoLink }[]>();
     for (const v of videos ?? []) {
-      const link = v.published_url ? parseVideoLink(v.published_url) : null;
-      if (!link || !link.externalId || !postsConfigured(link.platform)) continue;
-      byPlatform.set(link.platform, [...(byPlatform.get(link.platform) ?? []), { id: v.id, status: v.publication_status ?? "", link }]);
+      const parsed = v.published_url ? parseVideoLink(v.published_url) : null;
+      const link = parsed ? withAccountHandle(parsed, handle) : null;
+      if (!link || !link.externalId) {
+        out.unchecked++;
+        why.add("hay enlaces que no sabemos leer automáticamente.");
+        continue;
+      }
+      if (!postsConfigured(link.platform)) {
+        out.unchecked++;
+        why.add(link.platform === "tiktok" ? "falta la clave de Chartex (TikTok)." : "falta APIFY_TOKEN.");
+        continue;
+      }
+      byPlatform.set(link.platform, [...(byPlatform.get(link.platform) ?? []), { id: v.id, status: v.publication_status ?? "", missing: Number(v.missing_checks ?? 0), link }]);
     }
     for (const [platform, list] of byPlatform) {
-      const posts = await fetchPosts(platform, list.map((x) => x.link), { maxSecs: opts.maxSecs ?? 20 });
+      let posts: Map<string, PostStats>;
+      try {
+        posts = await fetchPosts(platform, list.map((x) => x.link), { maxSecs: opts.maxSecs ?? 20 });
+      } catch (e) {
+        reportError("recheckPublicationsBeforePayout: lectura", e, { creatorId, platform });
+        out.unchecked += list.length;
+        why.add("la lectura de la red ha fallado.");
+        continue;
+      }
       for (const x of list) {
         const p = posts.get(x.link.url) ?? { found: false, error: "sin respuesta" };
-        if (measureOutcome(p) === "error") continue;
+        if (measureOutcome(p) === "error") {
+          out.unchecked++;
+          why.add("la red no ha devuelto algún vídeo ahora mismo.");
+          continue;
+        }
+        // La segunda lectura fallida seguida marca el vídeo como retirado: desde aquí no (dos clics a «Pedir cobro» en un
+        // minuto no son dos días sin verlo; auditoría post-Joan). Su dinero ya está retenido y la medición diaria decide.
+        if (!p.found && x.missing > 0) continue;
         const { data: r, error: mError } = await admin.rpc("record_video_metrics", { p_video: x.id, p_found: p.found, p_views: p.views ?? null, p_likes: p.likes ?? null, p_comments: p.comments ?? null, p_shares: p.shares ?? null, p_source: "apify", p_raw: null, p_actor: null });
         if (mError) {
           reportError("recheckPublicationsBeforePayout: medición", mError, { video: x.id });
@@ -499,7 +645,9 @@ export async function recheckPublicationsBeforePayout(creatorId: string, opts: {
     }
   } catch (e) {
     reportError("recheckPublicationsBeforePayout", e, { creatorId });
+    why.add("no hemos podido leer sus vídeos.");
   }
+  if (why.size) await notifyPayoutRecheckFailed(creatorId, [...why].join(" "));
   return out;
 }
 

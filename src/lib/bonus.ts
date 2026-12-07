@@ -114,8 +114,9 @@ export function bonusLostText(result: "void" | "missed", campaign: string, note:
  * confirmar (disponible + pendiente, sin los bonus pendientes, que se anulan con la baja), lo que espera a que se
  * verifique la publicación y el bonus que pierde (pendiente + en juego). `confirmCents` = saldo + vídeos sin pagar.
  */
-export function deletionMoney(m: { available_cents?: number | null; pending_cents?: number | null; pending_bonus_cents?: number | null; awaiting_publication_cents?: number | null; bonus_possible_cents?: number | null }) {
-  const available = Math.max(0, m.available_cents ?? 0);
+export function deletionMoney(m: { available_cents?: number | null; held_cents?: number | null; pending_cents?: number | null; pending_bonus_cents?: number | null; awaiting_publication_cents?: number | null; bonus_possible_cents?: number | null }) {
+  // Lo retenido por revisión de publicación también es saldo sin cobrar: se avisa al darse de baja.
+  const available = Math.max(0, m.available_cents ?? 0) + Math.max(0, m.held_cents ?? 0);
   const pendingBonus = Math.max(0, m.pending_bonus_cents ?? 0);
   const pending = Math.max(0, (m.pending_cents ?? 0) - pendingBonus);
   const awaiting = Math.max(0, m.awaiting_publication_cents ?? 0);

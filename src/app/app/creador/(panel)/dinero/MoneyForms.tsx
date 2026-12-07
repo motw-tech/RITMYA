@@ -1,5 +1,5 @@
 "use client";
-import { useId, useState, useTransition } from "react";
+import { useId, useOptimistic, useState, useTransition } from "react";
 import { Icon } from "@/components/app/icons";
 import { useUpload } from "@/components/app/creator/useUpload";
 import { FileField, UploadProgress } from "@/components/app/creator/FileField";
@@ -19,8 +19,11 @@ export function RequestPayoutButton({ disabled, reason, early = false, label = "
   const [msg, setMsg] = useState<Msg>(null);
   const [pending, start] = useTransition();
   const [confirming, setConfirming] = useState(false);
+  // El cobro se ve pedido al momento (App4); si el servidor lo rechaza, vuelve el botón con el error.
+  const [requested, setRequested] = useOptimistic(false);
   const send = () =>
     start(async () => {
+      setRequested(true);
       const r = await requestPayout({ early });
       // Con éxito no se deja mensaje: la página pasa a enseñar el cobro abierto y lo que falta (la factura), y un
       // «ahora sube tu factura» suelto se quedaba después de subirla.
@@ -28,6 +31,12 @@ export function RequestPayoutButton({ disabled, reason, early = false, label = "
       setMsg(r.ok ? (r.data?.info ? { ok: false, text: r.data.info } : null) : { ok: false, text: r.error ?? "No se ha podido pedir el cobro." });
       setConfirming(false);
     });
+  if (requested)
+    return (
+      <p role="status" className={`flex items-center justify-center gap-1.5 text-[15px] font-bold ${dark ? "text-cream" : ""}`}>
+        <Icon name="check" size={16} /> Cobro solicitado
+      </p>
+    );
   if (confirming && confirmText)
     return (
       <div className="flex flex-col items-stretch gap-2 text-center" role="group" aria-label={label}>

@@ -44,7 +44,7 @@ describe("fcmMessage", () => {
         token: TOKEN,
         notification: { title: "Nueva propuesta", body: "Entra en «Verano»" },
         data: { href: "/app/creador/campanas" },
-        android: { priority: "high", notification: { sound: "default" } },
+        android: { priority: "high", notification: { sound: "default", channel_id: "ritmya_avisos" } },
       },
     });
   });
@@ -57,11 +57,12 @@ describe("fcmMessage", () => {
 });
 
 describe("classifyFcmResponse", () => {
-  it("200 enviado; UNREGISTERED, 404 o de otro proyecto: el token ya no vale", () => {
+  it("200 enviado; UNREGISTERED: el token ya no vale; de otro proyecto o 404 sin código: error de configuración, se conserva", () => {
     expect(classifyFcmResponse(200, null)).toEqual({ ok: true });
     expect(classifyFcmResponse(404, { error: { status: "NOT_FOUND", details: [{ errorCode: "UNREGISTERED" }] } })).toMatchObject({ gone: true, reason: "UNREGISTERED" });
-    expect(classifyFcmResponse(404, null)).toMatchObject({ gone: true });
-    expect(classifyFcmResponse(403, { error: { status: "PERMISSION_DENIED", details: [{ errorCode: "SENDER_ID_MISMATCH" }] } })).toMatchObject({ gone: true });
+    // Auditoría post-Joan: con la cuenta de servicio de otro proyecto, todos los envíos fallan así; no se borran los tokens.
+    expect(classifyFcmResponse(404, null)).toEqual({ ok: false, reason: "HTTP 404" });
+    expect(classifyFcmResponse(403, { error: { status: "PERMISSION_DENIED", details: [{ errorCode: "SENDER_ID_MISMATCH" }] } })).toEqual({ ok: false, reason: "SENDER_ID_MISMATCH" });
   });
   it("INVALID_ARGUMENT solo olvida el token si el error habla de él", () => {
     expect(classifyFcmResponse(400, { error: { status: "INVALID_ARGUMENT", message: "The registration token is not a valid FCM registration token" } })).toMatchObject({ gone: true });

@@ -206,6 +206,9 @@ export async function sendBoostCode(input: { video_id: string; code: string }): 
   const s = await requireRole("creator");
   const p = z.object({ video_id: z.uuid(), code: z.string().max(2000) }).safeParse(input);
   if (!p.success) return fail("Datos no válidos. Recarga la página.");
+  // Como las demás acciones de campaña: un creador suspendido no actúa en ellas (auditoría post-Joan).
+  const blocked = await creatorCannot(s.userId, "campaigns");
+  if (blocked) return fail(blocked);
   const clean = cleanBoostCode(p.data.code);
   if ("error" in clean) return fail(clean.error);
   const admin = createAdminClient();
@@ -221,7 +224,7 @@ export async function sendBoostCode(input: { video_id: string; code: string }): 
     const name = await creatorDisplayName(s.userId, s.profile.full_name);
     const { data: c } = await admin.from("campaigns").select("name, org_id").eq("id", v.campaign_id).maybeSingle();
     if (!c) return;
-    await notifyOrg(c.org_id, `${name} te ha enviado el boost code`, `${name} ha enviado el boost code de su vídeo en «${c.name}». Lo tienes en Aprobaciones para copiarlo.`, `/app/artista/campanas/${v.campaign_id}?t=videos&estado=aprobados`);
+    await notifyOrg(c.org_id, `${name} te ha enviado el boost code`, `${name} ha enviado el boost code de su vídeo en «${c.name}». Lo tienes en los vídeos aprobados de la campaña para copiarlo.`, `/app/artista/campanas/${v.campaign_id}?t=videos&estado=aprobados`);
   });
   // Sin revalidar el panel del creador: la tarjeta se queda con «Boost code enviado a …» (al volver ya no sale).
   revalidatePath("/app/artista", "layout");

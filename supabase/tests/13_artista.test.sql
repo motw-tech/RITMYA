@@ -26,7 +26,7 @@ insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, ra
   ('d2444444-4444-4444-4444-444444444444', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'd2-admin@test.local', '{"provider":"email"}', '{"full_name":"Admin D2"}', now(), now());
 update public.profiles set role = 'admin' where id = 'd2444444-4444-4444-4444-444444444444';
 update public.profiles set role = 'artist' where id in ('d2333333-3333-3333-3333-333333333333', 'd2555555-5555-5555-5555-555555555555');
-update public.creators set review_status = 'approved' where user_id = 'd2111111-1111-1111-1111-111111111111';
+update public.creators set birth_date = coalesce(birth_date, '1990-01-01'), review_status = 'approved' where user_id = 'd2111111-1111-1111-1111-111111111111';
 insert into public.creator_accounts (creator_id, platform, handle, link_status, linked_at) values
   ('d2111111-1111-1111-1111-111111111111', 'tiktok', 'creadora.d2', 'linked', now());
 insert into public.organizations (id, name, service_pct, credit_limit_cents) values

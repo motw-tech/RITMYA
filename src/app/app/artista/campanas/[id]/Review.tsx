@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useOptimistic, useRef, useState, useTransition } from "react";
 import { Icon } from "@/components/app/icons";
 import { formatMoney } from "@/lib/pricing";
 import { PriceSlider } from "@/components/app/creator/PriceSlider";
@@ -16,8 +16,11 @@ function useRun() {
   const { flash } = usePanel();
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<Msg>(null);
-  const run = (fn: () => Promise<Result>, okText?: string, after?: (text: string) => void) =>
+  // `optimistic`: se llama dentro de la transición, antes de esperar al servidor (useOptimistic, App4): si la acción
+  // falla, React deshace solo ese estado al acabar la transición y queda el mensaje de error.
+  const run = (fn: () => Promise<Result>, okText?: string, after?: (text: string) => void, optimistic?: () => void) =>
     start(async () => {
+      optimistic?.();
       const r = await fn();
       if (r.ok) {
         setMsg(null);
@@ -51,7 +54,7 @@ function Confirm({ question, yes, onYes, onNo, pending, danger }: { question: Re
  * centro); `rangeLabel`, el formato con el que se calcula («baile»).
  * La contraoferta se elige con una barra entre su mínimo y su máximo (19/11/2026, sin CPM de campaña).
  */
-export function ProposalDecision({ applicationId, status, proposedCents, freeCents, blocked, acceptBlocked = null, suggestedCents, bonusPct = null, bonusPoolLeftCents = null, maxPerCreator = null, range = null, rangeLabel = null, minEur = 1, maxEur = null }: { /** Máximo de la contraoferta en euros enteros: el máximo del rango del creador guardado al proponer (A2). */ maxEur?: number | null; applicationId: string; status: string; proposedCents: number | null; freeCents: number | null; blocked: string | null; acceptBlocked?: string | null; suggestedCents: number | null; bonusPct?: number | null; bonusPoolLeftCents?: number | null; maxPerCreator?: number | null; range?: { minCents: number; maxCents: number; recommendedCents: number } | null; rangeLabel?: string | null; minEur?: number }) {
+export function ProposalDecision({ applicationId, status, proposedCents, freeCents, blocked, acceptBlocked = null, suggestedCents, bonusPct = null, bonusPoolLeftCents = null, maxPerCreator = null, range = null, rangeLabel = null, minCents = 100, maxCents = null }: { /** Máximo de la contraoferta en céntimos (en bruto): el máximo del rango del creador guardado al proponer (A2). Con céntimos (L-D2): 12,50 € no se redondea a 12 €. */ maxCents?: number | null; applicationId: string; status: string; proposedCents: number | null; freeCents: number | null; blocked: string | null; acceptBlocked?: string | null; suggestedCents: number | null; bonusPct?: number | null; bonusPoolLeftCents?: number | null; maxPerCreator?: number | null; range?: { minCents: number; maxCents: number; recommendedCents: number } | null; rangeLabel?: string | null; /** Mínimo de la contraoferta en céntimos (en bruto). */ minCents?: number }) {
   const { readOnly } = usePanel();
   const [mode, setMode] = useState<"idle" | "accept" | "counter" | "reject">("idle");
   // Campos independientes (#240): la contraoferta arranca con el recomendado del creador (o la orientación de la campaña),
@@ -62,16 +65,22 @@ export function ProposalDecision({ applicationId, status, proposedCents, freeCen
   const [rejectReason, setRejectReason] = useState("");
   const { pending, msg, run } = useRun();
   const ids = useId();
+  // Lo decidido se ve al momento (App4); si el servidor lo rechaza, vuelve a los botones con el error.
+  const [optimistic, setOptimistic] = useOptimistic<"accepted" | "countered" | "rejected" | null>(null);
   if (status !== "requested" && status !== "countered") return null;
+  if (optimistic) return <p role="status" className="text-xs font-semibold text-foreground/80">{optimistic === "accepted" ? "Propuesta aceptada." : optimistic === "countered" ? "Contraoferta enviada." : "Propuesta rechazada."}</p>;
   if (readOnly) return <p className="text-xs text-muted">{READ_ONLY_HINT}.</p>;
   // Rechazar (o retirar la contraoferta) se puede siempre que la propuesta siga abierta, también con la campaña
   // pausada (canRejectProposal); aceptar y contraofertar, solo con la campaña abierta a creadores.
   const isCounter = status === "countered";
   const canDecide = !isCounter && !blocked;
-  // Límites de la barra en euros enteros: su rango, sin pasar de lo libre de la bolsa (si no, no cabría ni un vídeo).
-  const sliderMin = range ? Math.max(minEur, Math.ceil(range.minCents / 100)) : minEur;
-  const rangeCap = range ? Math.floor((freeCents != null ? Math.min(range.maxCents, freeCents) : range.maxCents) / 100) : null;
-  const sliderCap = maxEur != null ? Math.min(maxEur, rangeCap ?? maxEur) : rangeCap;
+  // Límites de la barra en euros con céntimos (L-D2): su rango, sin pasar de lo libre del presupuesto (si no, no cabría
+  // ni un vídeo). Antes se redondeaban a euros enteros y una banda de 12,50–12,50 € quedaba en «de 13 a 12».
+  const minEur = minCents / 100;
+  const sliderMin = range ? Math.max(minCents, range.minCents) / 100 : minEur;
+  const rangeCap = range ? (freeCents != null ? Math.min(range.maxCents, freeCents) : range.maxCents) : null;
+  const sliderCapCents = maxCents != null ? Math.min(maxCents, rangeCap ?? maxCents) : rangeCap;
+  const sliderCap = sliderCapCents != null ? sliderCapCents / 100 : null;
   const sliderMax = sliderCap != null && sliderCap > sliderMin ? sliderCap : null;
   // Texto con su propio analizador (C10): «12,50», «12.5» o «12 €».
   const counterParsed = parseEurInput(counterEur);
@@ -82,10 +91,10 @@ export function ProposalDecision({ applicationId, status, proposedCents, freeCen
       ? null
       : counterParsed == null
         ? "Escribe la contraoferta en euros, por ejemplo 12 o 12,50."
-        : counterCents < minEur * 100
-        ? `La contraoferta tiene que ser de al menos ${formatMoney(minEur * 100)} por vídeo.`
-        : maxEur != null && counterCents > maxEur * 100
-          ? `La contraoferta puede ser como mucho de ${formatMoney(maxEur * 100)} por vídeo (el máximo de este creador).`
+        : counterCents < minCents
+        ? `La contraoferta tiene que ser de al menos ${formatMoney(minCents)} por vídeo.`
+        : maxCents != null && counterCents > maxCents
+          ? `La contraoferta puede ser como mucho de ${formatMoney(maxCents)} por vídeo (el máximo de este creador).`
           : counterOfferProblem(counterCents, proposedCents, freeCents);
   const bonusOf = (price: number | null) => (bonusPct != null ? bonusCents(price, bonusPct) : null);
   const fitAccept = videosThatFit(freeCents, proposedCents ?? 0, bonusOf(proposedCents), bonusPoolLeftCents);
@@ -109,12 +118,12 @@ export function ProposalDecision({ applicationId, status, proposedCents, freeCen
           question={<>¿Aceptar a <strong className="text-foreground">{formatMoney(proposedCents)}</strong>/vídeo?{fitAccept != null ? ` ${cap(fitPhrase(fitAccept, maxPerCreator, proposedCents ?? 0))}${withBonus(proposedCents)}.` : ""}{fitAccept === 0 && maxPerCreator == null ? " Ojo: ahora no cabe ninguno." : ""}</>}
           yes="Sí, aceptar"
           pending={pending}
-          onYes={() => run(() => decideProposal({ action: "accept", application_id: applicationId, expected_cents: expected }), undefined, () => setMode("idle"))}
+          onYes={() => run(() => decideProposal({ action: "accept", application_id: applicationId, expected_cents: expected }), undefined, () => setMode("idle"), () => setOptimistic("accepted"))}
           onNo={() => setMode("idle")}
         />
       )}
       {mode === "counter" && (
-        <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); if (!problem && counterCents) run(() => decideProposal({ action: "counter", application_id: applicationId, expected_cents: expected, counter_eur: counterCents / 100, note: counterNote }), undefined, () => setMode("idle")); }}>
+        <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); if (!problem && counterCents) run(() => decideProposal({ action: "counter", application_id: applicationId, expected_cents: expected, counter_eur: counterCents / 100, note: counterNote }), undefined, () => setMode("idle"), () => setOptimistic("countered")); }}>
           {sliderMax != null && range ? (
             // Barra entre el mínimo y el máximo de su rango (19/11/2026): lo que se acuerde es lo que descuenta la bolsa.
             <div className="w-full rounded-lg border border-border bg-background p-3">
@@ -142,7 +151,7 @@ export function ProposalDecision({ applicationId, status, proposedCents, freeCen
         </form>
       )}
       {mode === "reject" && (
-        <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); run(() => decideProposal({ action: "reject", application_id: applicationId, expected_cents: expected, reason: rejectReason }), undefined, () => setMode("idle")); }}>
+        <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); run(() => decideProposal({ action: "reject", application_id: applicationId, expected_cents: expected, reason: rejectReason }), undefined, () => setMode("idle"), () => setOptimistic("rejected")); }}>
           {isCounter && <p className="w-full text-muted">Retirar la contraoferta cierra la propuesta (queda rechazada) y se lo decimos al creador.</p>}
           <label htmlFor={`${ids}-r`} className="sr-only">Motivo del rechazo (opcional, lo verá el creador)</label>
           <input id={`${ids}-r`} className="input max-w-72" placeholder="Motivo (opcional, lo verá el creador)" value={rejectReason} maxLength={500} onChange={(e) => setRejectReason(e.target.value)} autoFocus />
@@ -168,15 +177,18 @@ export function VideoDecision({ videoId, status, payOn = "approval", priceCents,
   const [arm, setArm] = useState<"approved" | "rejected" | null>(null);
   const { pending, msg, setMsg, run } = useRun();
   const id = useId();
+  // La revisión se ve al momento (App4); si el servidor la rechaza, vuelven los botones con el error.
+  const [optimistic, setOptimistic] = useOptimistic<"approved" | "changes_requested" | "rejected" | null>(null);
   if (status !== "submitted" && status !== "changes_requested") return null;
   if (readOnly) return <p className="text-xs text-muted">{READ_ONLY_HINT}.</p>;
   if (!canDecide) return <p className="text-xs text-muted">{VIDEO_PERMISSION_HINT}</p>;
+  if (optimistic) return <p role="status" className="text-xs font-semibold text-foreground/80">{optimistic === "approved" ? (payOn === "publication" ? "Vídeo dado por bueno." : "Vídeo aprobado.") : optimistic === "changes_requested" ? "Cambios pedidos." : "Vídeo rechazado."}</p>;
   const needsComment = (st: "changes_requested" | "rejected") => {
     if (comment.trim().length >= MIN_REVIEW_COMMENT) return false;
     setMsg({ ok: false, text: st === "changes_requested" ? "Escribe qué tiene que cambiar (mínimo 5 caracteres)." : "Explica por qué no lo apruebas (mínimo 5 caracteres)." });
     return true;
   };
-  const send = (st: "approved" | "changes_requested" | "rejected") => run(() => reviewVideoOrg({ video_id: videoId, status: st, comment }), undefined, () => setArm(null));
+  const send = (st: "approved" | "changes_requested" | "rejected") => run(() => reviewVideoOrg({ video_id: videoId, status: st, comment }), undefined, () => setArm(null), () => setOptimistic(st));
   // Al aprobar se reserva además su posible bonus (misma regla que approve_video): no queda libre.
   const reserve = freeCents != null && priceCents != null ? bonusReserveCents(bonus, bonusPoolLeftCents, freeCents - priceCents) : 0;
   // «Quedarán X libres»: la cifra de la barra de la campaña (leftAfterCents) si la hay; si no, la cuenta con lo libre.

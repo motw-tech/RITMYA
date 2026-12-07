@@ -33,7 +33,7 @@ update public.profiles set role = 'admin' where id = 'a0000000-0000-4000-8000-00
 update public.profiles set terms_accepted_at = now(),
   terms_version = coalesce((select value->>'version' from public.config where key = 'public.legal'), '2026-11-14')
 where id in ('a0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000002', 'a0000000-0000-4000-8000-000000000003');
-update public.creators set review_status = 'approved', onboarding_step = 5, price_cents = 6000, suggested_price_cents = 6000, suggested_computed_cents = 6000,
+update public.creators set birth_date = '1995-03-14', review_status = 'approved', onboarding_step = 5, price_cents = 6000, suggested_price_cents = 6000, suggested_computed_cents = 6000,
   niches = '{humor,baile}', fiscal = '{"kind":"autonomo","fiscal_name":"Creadora de prueba","tax_id":"00000000T","address":"Calle Falsa 123","city":"Madrid","postal_code":"28001","country":"ES","iban":"ES9121000418450200051332"}'
 where user_id = 'a0000000-0000-4000-8000-000000000002';
 insert into public.creator_accounts (creator_id, platform, handle, url, followers, median_views_30d, verified, link_status, linked_at)

@@ -4,7 +4,7 @@ import { adminRecipients, sendEmails, simpleMail } from "@/lib/email";
 import { siteUrl } from "@/lib/env";
 import { reportError } from "@/lib/db";
 import { claimNotice, releaseNotice } from "@/lib/cron/run";
-import { CRON_STATE_LABEL, CRON_TASKS, cronProblem, cronState, type CronRunRow, type CronState } from "@/lib/cron/state";
+import { CRON_STATE_LABEL, CRON_TASKS, cronMaxGapH, cronProblem, cronState, type CronRunRow, type CronState } from "@/lib/cron/state";
 
 export interface CronJobStatus {
   job: string;
@@ -24,7 +24,7 @@ export async function cronStatus(now = Date.now()): Promise<CronJobStatus[]> {
         reportError(`cronStatus ${job}`, error);
         return { job, label, state: "failed" as const, detail: "No se ha podido leer el registro de ejecuciones.", lastStartedAt: null };
       }
-      const s = cronState((data as CronRunRow | null) ?? null, now);
+      const s = cronState((data as CronRunRow | null) ?? null, now, cronMaxGapH(job));
       return { job, label, ...s, lastStartedAt: data?.started_at ?? null };
     }),
   );
@@ -32,7 +32,7 @@ export async function cronStatus(now = Date.now()): Promise<CronJobStatus[]> {
 
 /**
  * Aviso por correo a ADMIN_EMAILS (una vez al día como mucho) si alguna tarea ha fallado, ha tenido errores por
- * elemento, se cortó o lleva más de 26 h sin ejecutarse. Lo llama la conciliación diaria y runJob cuando una falla.
+ * elemento, se cortó o lleva demasiado sin ejecutarse (26 h; «plazos», 3 h). Lo llama la conciliación diaria y runJob cuando una falla.
  */
 export async function alertCronProblems(opts: { exclude?: string } = {}): Promise<{ problems: number; notified: boolean }> {
   const all = await cronStatus();

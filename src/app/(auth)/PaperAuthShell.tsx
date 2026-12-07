@@ -9,7 +9,7 @@ const EQ = [34, 58, 42, 76, 52, 90, 64, 46, 82, 60, 38, 70, 94, 56, 44, 66, 30];
 
 /**
  * Pantalla de acceso de la WEB (diseño web del creador, pág. 1): pantalla partida. A la izquierda (desde 1024 px), panel
- * oscuro editorial con el logo, la etiqueta «Para creadores e influencers», el titular y el ecualizador; a la derecha, el
+ * oscuro editorial con el logo, la etiqueta «Para influencers», el titular y el ecualizador; a la derecha, el
  * formulario sobre fondo Papel en una columna de ≈ 405 px. En móvil solo la columna clara con el logo arriba.
  * El titular sale de Admin → Registro y acceso (titular y segunda línea) si se ha cambiado; si no, el del diseño.
  * La app de iOS no pasa por aquí (AuthShell oscuro de siempre).
@@ -31,7 +31,7 @@ export function PaperAuthShell({ children, logo, ageNote, headline, highlight }:
             ))}
           </div>
           <div className="relative max-w-[560px]">
-            <p style={{ fontFamily: "var(--font-jetbrains-mono), ui-monospace, monospace" }} className="inline-flex rounded-[4px] border border-[#ff5a36]/60 bg-[#ff5a36]/10 px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#ff7a5c]">Para creadores e influencers</p>
+            <p style={{ fontFamily: "var(--font-jetbrains-mono), ui-monospace, monospace" }} className="inline-flex rounded-[4px] border border-[#ff5a36]/60 bg-[#ff5a36]/10 px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#ff7a5c]">Para influencers</p>
             <p className="mt-6 text-[clamp(40px,4.2vw,56px)] leading-[0.95] tracking-[-0.045em]" style={{ fontFamily: "var(--font-inter-tight), var(--font-sans)" }}>
               <span className="block font-semibold text-[#f4efe7]">{lead}</span>
               <em className="block font-bold text-[#ff5a36]">{accent}</em>

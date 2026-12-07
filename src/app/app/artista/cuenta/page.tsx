@@ -12,13 +12,16 @@ import { DeleteArtistAccount } from "./DeleteArtistAccount";
 import { AppAccountMenu } from "./AppAccountMenu";
 import { isAppRequest } from "@/lib/in-app";
 import { getMyOrg } from "@/lib/orgs";
+import { getCommissions } from "@/lib/config";
 
 export default async function ArtistAccount({ searchParams }: { searchParams: Promise<{ email?: string }> }) {
   const s = await requireRole("artist");
   // Datos de acceso de la cuenta mostrada (en modo vista, los de la persona observada, no los del admin).
   const [access, sp, inApp] = await Promise.all([getAccountAuth(s), searchParams, isAppRequest()]);
   // En la app (especificación del 20/11/2026), Cuenta es también el menú: desde aquí se llega a todo lo demás.
-  const bundle = inApp ? await getMyOrg(s) : null;
+  const [bundle, commissions] = inApp ? await Promise.all([getMyOrg(s), getCommissions()]) : [null, null];
+  // «Hasta un N %» con el % de referidos de Parámetros, no fijo (L-UI4): el tramo más alto.
+  const referralPct = commissions ? Math.max(commissions.referral_artist_pct_1, commissions.referral_artist_pct_2, commissions.referral_artist_pct_3) : null;
   const emailStatus = sp.email === "confirmado" || sp.email === "pendiente" ? sp.email : undefined;
   // ¿Es la única persona activa de alguna de sus organizaciones? (al borrar la cuenta, esa organización se pausa)
   const admin = createAdminClient();
@@ -31,7 +34,7 @@ export default async function ArtistAccount({ searchParams }: { searchParams: Pr
       {inApp ? (
         <>
           <h1 className="vz-app-h1 mb-5">Cuenta</h1>
-          <AppAccountMenu org={bundle ? { id: bundle.org.id, name: bundle.org.name, type: bundle.org.type } : null} role={bundle?.membership.role ?? null} orgs={bundle?.orgs ?? []} viewing={!!s.viewingAs} />
+          <AppAccountMenu org={bundle ? { id: bundle.org.id, name: bundle.org.name, type: bundle.org.type } : null} role={bundle?.membership.role ?? null} orgs={bundle?.orgs ?? []} viewing={!!s.viewingAs} referralPct={referralPct} />
           <h2 className="vz-app-h2 mb-3">Acceso</h2>
         </>
       ) : (

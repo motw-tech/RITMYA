@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { logActivity } from "@/lib/db";
+import { logActivity, reportError } from "@/lib/db";
 import { measureAndStoreAccount, recomputeCreatorPrice, scrapeErrorMessage, storeManualAccount } from "@/lib/metrics";
 import { platformSchema } from "@/lib/platforms";
 import type { CreatorAccount } from "@/lib/database.types";
@@ -20,7 +20,7 @@ import { requireOnboardingCreator } from "./gate";
  * se edita desde Mi cuenta y las cuentas desde Cuentas vinculadas. Todas las escrituras van con la service role.
  */
 
-const DONE = "Tu perfil ya está enviado. Puedes cambiarlo desde Mi cuenta.";
+const DONE = "Tu perfil ya está enviado. Puedes cambiarlo desde Cuenta.";
 
 /** ¿Sigue el creador en el asistente? Devuelve el paso guardado o un error. */
 async function onboardingState(userId: string): Promise<{ step: number } | { error: string }> {
@@ -86,6 +86,9 @@ export async function measureAccount(input: { platform: string; handle: string }
   if (!(await allowed("measureDay", s.userId))) return fail("Has leído muchos perfiles hoy. Vuelve a intentarlo mañana.");
   try {
     const { account } = await measureAndStoreAccount(s.userId, p.data.platform, p.data.handle);
+    // La lectura a mano cuenta para el límite de relecturas aunque luego se desvincule (revisión final, C4).
+    const { error: readError } = await createAdminClient().from("creator_accounts").update({ manual_read_at: new Date().toISOString() }).eq("id", account.id);
+    if (readError) reportError("measureAccount: lectura a mano", readError, { account: account.id });
     return ok({ account });
   } catch (e) {
     return fail(scrapeErrorMessage(e), "handle");

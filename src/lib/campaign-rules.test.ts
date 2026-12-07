@@ -83,13 +83,15 @@ describe("propuestas", () => {
     expect(canRemoveCreator("accepted")).toBeNull();
     expect(canRemoveCreator("requested")).not.toBeNull();
   });
-  it("#151 contraoferta: euros enteros, distinta de lo pedido y dentro de la bolsa libre", () => {
+  it("#151 contraoferta: con céntimos, distinta de lo pedido y dentro de la bolsa libre", () => {
     expect(counterOfferProblem(15000, 20000, 100000)).toBeNull();
     expect(counterOfferProblem(20000, 20000, 100000)).toMatch(/lo mismo/);
     // Sin suelo en el mínimo del creador (22/11/2026): desde 1 €.
     expect(counterOfferProblem(100, 6000, 100000)).toBeNull();
     expect(counterOfferProblem(0, 6000, 100000)).toMatch(/mínimo 1 €/);
-    expect(counterOfferProblem(1250, 20000, null)).toMatch(/euros enteros/);
+    // Con céntimos (auditoría post-Joan): 12,50 € vale, como anuncia el formulario.
+    expect(counterOfferProblem(1250, 20000, null)).toBeNull();
+    expect(counterOfferProblem(1250.5, 20000, null)).toMatch(/mínimo 1 €/);
     expect(counterOfferProblem(30000, 20000, 10000)).toMatch(/no cabría/);
     expect(counterOfferProblem(50, 20000, null)).not.toBeNull();
     expect(videosThatFit(100000, 15000)).toBe(6);

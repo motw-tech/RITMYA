@@ -69,7 +69,7 @@ export default async function ArtistCampaigns({ searchParams }: { searchParams: 
     const pct = pctOf(c.id);
     const prizes = b ? (b.prize_reserved_cents ?? 0) + upcomingPrizeReserveCents(c.status, b) : 0;
     // Como en la ficha: «Quedan» solo baja al aprobar; lo comprometido (aceptados y vídeos en revisión) va aparte.
-    const committed = b ? b.pending_cents + (b.agreed_reserved_cents ?? 0) : 0;
+    const committed = b ? b.pending_cents + (b.agreed_reserved_cents ?? 0) + (b.bonus_reserved_cents ?? 0) : 0;
     const usedVideos = b ? b.spent_cents + (b.unpaid_cents ?? 0) + committed : 0;
     const bar = campaignBar(c.budget_cents, prizes, usedVideos, pct, committed);
     const closed = c.status === "finished" || c.status === "cancelled";

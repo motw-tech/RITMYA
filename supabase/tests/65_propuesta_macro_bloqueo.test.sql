@@ -11,14 +11,15 @@ insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, ra
   ('65111111-1111-1111-1111-111111111111', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'macro65@test.local', '{"provider":"email"}', '{"full_name":"Macro"}', now(), now()),
   ('65222222-2222-2222-2222-222222222222', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'otro65@test.local', '{"provider":"email"}', '{"full_name":"Otro"}', now(), now()),
   ('65333333-3333-3333-3333-333333333333', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'normal65@test.local', '{"provider":"email"}', '{"full_name":"Normal"}', now(), now());
-update public.creators set review_status = 'approved' where user_id in ('65111111-1111-1111-1111-111111111111', '65222222-2222-2222-2222-222222222222', '65333333-3333-3333-3333-333333333333');
+update public.creators set birth_date = coalesce(birth_date, '1990-01-01'), review_status = 'approved' where user_id in ('65111111-1111-1111-1111-111111111111', '65222222-2222-2222-2222-222222222222', '65333333-3333-3333-3333-333333333333');
 insert into public.creator_accounts (creator_id, platform, handle, verified, link_status, linked_at) values
   ('65111111-1111-1111-1111-111111111111', 'tiktok', 'macro65', true, 'linked', now()),
   ('65222222-2222-2222-2222-222222222222', 'tiktok', 'otro65', true, 'linked', now()),
   ('65333333-3333-3333-3333-333333333333', 'tiktok', 'normal65', true, 'linked', now());
 update public.creators set macro = true, macro_price_cents = 10000, macro_fee_pct = 5 where user_id = '65111111-1111-1111-1111-111111111111';
 update public.creators set macro = true, macro_price_cents = 30000 where user_id = '65222222-2222-2222-2222-222222222222';
-insert into public.organizations (id, name, review_status) values ('65aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Sello macro 65', 'approved');
+insert into public.organizations (id, name, review_status, fiscal_name, fiscal_id, fiscal_address)
+  values ('65aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Sello macro 65', 'approved', 'Sello 65 SL', 'B12345678', 'Calle Mayor 1, Madrid');
 insert into public.org_transactions (org_id, kind, amount_cents, reason) values ('65aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'deposit', 50000, 'Ingreso');
 
 -- ---------- Primera propuesta: campaña macro y propuesta al precio fijo ----------

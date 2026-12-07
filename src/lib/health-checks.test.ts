@@ -1,4 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("server-only", () => ({}));
 import { paymentCheck } from "@/lib/health-checks";
 import { adyenBasicAuthOk, adyenConfig } from "@/lib/payments/adyen";
 

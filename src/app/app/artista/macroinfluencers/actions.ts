@@ -12,6 +12,8 @@ import { platformLabel, platformSchema } from "@/lib/platforms";
 import { siteUrl } from "@/lib/env";
 import { dbErrorMessage, logActivity, reportError } from "@/lib/db";
 import { todayMadrid } from "@/lib/creator/rules";
+import { billingPublishProblem, SOUND_NOT_RESOLVED } from "@/lib/campaign-publish-rules";
+import { isShortTikTok, resolveSoundUrl } from "@/lib/scraping/short-links";
 
 export interface MacroResult {
   ok: boolean;
@@ -58,6 +60,13 @@ export async function proposeToMacro(input: MacroProposalInput): Promise<MacroRe
   if (org.review_status !== "approved") return fail("Estamos revisando tu cuenta: podrás proponer en cuanto la aceptemos.");
   if (!cr?.macro || cr.macro_price_cents == null || cr.review_status !== "approved") return fail("Este creador ya no está disponible como macroinfluencer.");
   if (!acc?.length) return fail(`Este creador no tiene vinculada su cuenta de ${platformLabel(d.platform)}.`);
+  // La propuesta publica la campaña al momento: como en las demás puertas de publicación (A17), datos fiscales y factura
+  // pagada o contrato. billingPublishProblem también bloquea si no se puede leer (M10; la base de datos lo vuelve a comprobar).
+  const badBilling = await billingPublishProblem(org.id, "org");
+  if (badBilling) return fail(badBilling);
+  // El enlace corto del sound se guarda ya abierto, como en las campañas normales (A13); si TikTok no responde, se avisa.
+  const soundUrl = d.sound_url ? ((await resolveSoundUrl(d.sound_url)) || d.sound_url) : "";
+  const soundShort = !!soundUrl && isShortTikTok(soundUrl);
 
   const unit = cr.macro_price_cents;
   const total = unit * d.videos;
@@ -84,7 +93,7 @@ export async function proposeToMacro(input: MacroProposalInput): Promise<MacroRe
     p_platform: d.platform,
     p_videos: d.videos,
     p_song_title: d.song_title || undefined,
-    p_sound_url: d.sound_url || undefined,
+    p_sound_url: soundUrl || undefined,
     p_end_date: d.end_date || undefined,
     p_note: note,
   });
@@ -106,7 +115,7 @@ export async function proposeToMacro(input: MacroProposalInput): Promise<MacroRe
     await sendEmail(simpleMail(to.email, `Propuesta de ${org.name}`, text, { label: "Ver la propuesta", href: `${siteUrl()}/app/creador/campanas/${c.id}` }, "macro.proposal"), { creator_id: cr.user_id }).catch((e) => reportError("proposeToMacro: aviso al creador", e));
   }
   refresh(c.id);
-  return { ok: true, info: `Propuesta enviada a ${cr.display_name || "el creador"}. Te avisamos cuando responda.` };
+  return { ok: true, info: `Propuesta enviada a ${cr.display_name || "el creador"}. Te avisamos cuando responda.${soundShort ? ` ${SOUND_NOT_RESOLVED}` : ""}` };
 }
 
 /** Retirar una propuesta que el macroinfluencer aún no ha aceptado: la campaña se cancela y el saldo queda libre. */

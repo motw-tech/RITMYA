@@ -353,14 +353,23 @@ export const DEFAULT_FAQ_ITEMS: FaqItem[] = [
   { q: "¿Necesito muchos seguidores?", a: "Buscamos cuentas reales, con cara y vídeos recientes. ¿Tienes menos de {minimo_seguidores} seguidores o views? Solicita igualmente: revisamos cada perfil." },
   { q: "¿Cuánto cobro?", a: "Lo que tú propones y el artista acepta, según tu alcance. Antes de enviar tu propuesta ves cuánto vas a recibir. Si tu vídeo es de los que más rinden, te llevas un premio." },
   { q: "¿Qué tipo de contenido puedo crear?", a: "Trend de baile, lip sync o fotos, con la canción de la campaña y tu cara. El brief te dice qué busca el artista." },
-  { q: "¿Tendré que pagar algo?", a: "Registrarte es gratis. De lo que acuerdas se descuenta un {comision_creador} % de gestión y ves lo que recibes antes de proponer. Retirar es gratis a los {plazo_cobro} días; antes, un {comision_retirada} % de esa parte. A Revolut, gratis; a otro banco, {comision_banco}." },
+  { q: "¿Tendré que pagar algo?", a: "Registrarte es gratis. Ves lo que recibes antes de proponer. Retirar es gratis a los {plazo_cobro} días; antes, un {comision_retirada} % de esa parte. A Revolut, gratis; a otro banco, {comision_banco}." },
   { q: "¿Puedo participar desde cualquier país?", a: "Trabajamos con influencers de España y Europa. Para cobrar necesitas una cuenta con IBAN europeo." },
   { q: "¿Qué pasa si mi vídeo no cumple el brief?", a: "El artista lo aprueba o te pide cambios. Si borras o archivas el vídeo, no podrás retirar ese dinero hasta que lo vuelvas a publicar." },
-  { q: "Soy artista: ¿cómo sé lo que pago?", a: "Tú decides a qué influencer pagas y cuánto, y solo se descuenta cada vídeo que apruebas. CPM máximo estimado de {cpm_maximo}." },
+  { q: "¿Cómo sé lo que pago?", a: "Tú decides a qué influencer pagas y cuánto, y solo se descuenta cada vídeo que apruebas. CPM máximo estimado de {cpm_maximo}." },
 ];
 
 /** CPM máximo estimado que se comunica a los artistas (mensaje de Joan, 05/12/2026): {cpm_maximo} en la web. */
 export const ARTIST_MAX_CPM_EUR = 1.5;
+
+/**
+ * El CPM como lo escribe Joan (L3, L19): «1,5 €», no «1,50 €». Sin ceros a la derecha (1 → «1 €», 1,25 → «1,25 €»);
+ * el espacio antes de «€» es el de Intl (sin separación), como el resto de importes de la web.
+ */
+export function cpmEurText(eur: number = ARTIST_MAX_CPM_EUR): string {
+  const decimals = Math.round(eur * 100) % 10 ? 2 : Math.round(eur * 100) % 100 ? 1 : 0;
+  return new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR", minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(eur);
+}
 
 export const DEFAULT_FAQ: FaqContent = { enabled: true, eyebrow: "Dudas", title: "Preguntas", highlight: "frecuentes", items: DEFAULT_FAQ_ITEMS };
 
@@ -497,7 +506,7 @@ export const LEGAL_SECTIONS = [
   { id: "aviso", title: "Aviso legal" },
   { id: "privacidad", title: "Política de privacidad" },
   { id: "cookies", title: "Política de cookies" },
-  { id: "terminos", title: "Términos para creadores" },
+  { id: "terminos", title: "Términos para influencers" },
   { id: "terminos-artistas", title: "Términos para artistas y sellos" },
 ] as const;
 export type LegalSectionId = (typeof LEGAL_SECTIONS)[number]["id"];

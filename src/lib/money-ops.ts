@@ -9,32 +9,25 @@ import { formatMoney } from "@/lib/pricing";
 import { siteUrl } from "@/lib/env";
 import { payoutBreakdown } from "@/lib/money";
 import { audit } from "@/lib/audit";
-import { approvalBlocker, cancelBlocker, needsDualApproval, permissionsChangeError, revokeAdminError } from "@/lib/admin-rules";
-import { saveConfig } from "@/lib/config-write";
+import { approvalBlocker, cancelBlocker, permissionsChangeError, revokeAdminError } from "@/lib/admin-rules";
 import type { ActionState } from "@/lib/action-state";
 import type { MoneyApprovalKind, Profile } from "@/lib/database.types";
 import { isValidIban } from "@/lib/payments/sepa";
 import { AdyenRejectedError, adyenPayoutsConfig, adyenTransferKey, startAdyenPayout } from "@/lib/payments/adyen-payouts";
-import { issueStrike } from "@/lib/campaign-flow";
+import { issueStrike, orgBalanceView } from "@/lib/campaign-flow";
 import { toOrgGross } from "@/lib/economics";
 import { sendOnce } from "@/lib/cron/run";
 
 /**
  * Operaciones de dinero del admin, separadas de las acciones para poder ejecutarlas también al aprobar una
- * petición de doble validación (#264). Cada una llama a su función transaccional de la base de datos.
+ * petición pendiente de antes (la doble aprobación se quitó: AD9). Cada una llama a su función transaccional de la base de datos.
  */
 
-/* ---------- Doble aprobación (#264) ---------- */
-
-/** Importe (céntimos) por encima del cual un pago o ajuste necesita la aprobación de otra persona. null = desactivado. */
-export async function dualApprovalThresholdCents(): Promise<number | null> {
-  const { data, error } = await createAdminClient().from("config").select("value").eq("key", "admin.security").maybeSingle();
-  // Si no se puede leer, se exige la doble aprobación por prudencia… salvo que no exista la clave (desactivada).
-  if (error) throw new Error(`No se pudo leer el umbral de doble aprobación: ${error.message}`);
-  const v = (data?.value ?? null) as { dual_approval_above_eur?: number | null } | null;
-  const eur = v?.dual_approval_above_eur;
-  return typeof eur === "number" && Number.isFinite(eur) && eur > 0 ? Math.round(eur * 100) : null;
-}
+/*
+ * Doble aprobación (#264): quitada (AD9, PDF de Joan: «Quitar la opción de doble aprobación»). Cada pago, ajuste o
+ * devolución lo hace un solo admin y queda en Actividad con quién y cuándo. money_approvals sigue para las peticiones
+ * antiguas y para darse permisos a uno mismo (S3-1).
+ */
 
 export { APPROVAL_PERMISSION } from "@/lib/admin-rules";
 
@@ -61,15 +54,6 @@ export async function requestApproval(actorId: string, kind: MoneyApprovalKind, 
   revalidatePath("/app/admin");
   revalidatePath("/app/admin/dinero");
   return { ok: true, info: "Queda pendiente de que otra persona del equipo lo apruebe (Bandeja → Aprobaciones de dinero)." };
-}
-
-/** Si el importe supera el umbral, deja la operación pendiente de otra persona y devuelve el estado para el admin. */
-export async function maybeRequireApproval(actorId: string, kind: MoneyApprovalKind, amountCents: number, payload: Record<string, unknown>, summary: string, requestId?: string | null): Promise<ActionState | null> {
-  const threshold = await dualApprovalThresholdCents();
-  if (!needsDualApproval(threshold, amountCents)) return null;
-  const r = await requestApproval(actorId, kind, amountCents, payload, summary, requestId);
-  if (r.error || r.duplicate) return r;
-  return { ok: true, info: `Supera ${formatMoney(threshold!)}: queda pendiente de que otra persona del equipo lo apruebe (Bandeja → Aprobaciones de dinero).` };
 }
 
 /** Quien pidió una aprobación la retira mientras siga pendiente (#319). No se mueve dinero. */
@@ -138,7 +122,7 @@ export async function decideApproval(approver: { userId: string; profile: Profil
                             ? await execAdminPermissions(approver.userId, p as unknown as AdminPermissionsInput, row.requested_by)
                             : row.kind === "admin_revoke"
                               ? await execRevokeAdmin(approver.userId, String(p.id), row.requested_by)
-                              : await execDualApprovalConfig(approver.userId, p as unknown as DualApprovalInput);
+                              : { error: "La doble aprobación ya no existe: no hay nada que cambiar." };
   const { error: resultError } = await admin.from("money_approvals").update({ status: r.error ? "failed" : "approved", result: JSON.parse(JSON.stringify(r)) }).eq("id", id);
   // Si no se guarda, una operación fallida se queda como «aprobada» (ya reclamada arriba) y no se puede volver a pedir:
   // queda al menos el rastro para corregirla a mano.
@@ -429,9 +413,10 @@ export async function execOrgTransaction(actorId: string, d: OrgTxInput): Promis
   if (r.duplicate) return { ok: true, info: "Ese movimiento ya estaba registrado (doble envío): no se ha duplicado." };
   // Aviso a la organización (panel y correo; los ajustes, solo en el panel). Como en Saldo y facturas: el ingreso, tal
   // cual lo pagó; el resto y el saldo, con su % de servicio dentro (toOrgGross). Sin hablar de comisiones.
-  const pct = await orgServicePct(d.org_id);
-  const amount = formatMoney(Math.abs(d.kind === "deposit" ? d.cents : toOrgGross(d.cents, pct)));
-  const balance = formatMoney(toOrgGross(r.balance_cents, pct));
+  // AD10: el saldo, como en Saldo y facturas (suma de lo que enseña cada movimiento) y lo demás con el % con que se ingresó.
+  const view = await shownOrgBalance(d.org_id, r.balance_cents);
+  const amount = formatMoney(Math.abs(d.kind === "deposit" ? d.cents : toOrgGross(d.cents, view.pct)));
+  const balance = formatMoney(view.balance);
   if (d.kind === "deposit") {
     await notifyOrg(d.org_id, `Ingreso registrado: ${amount}`, `Ritmya ha registrado un ingreso de ${amount} en vuestro saldo (${d.reason}). Saldo actual: ${balance}.`, `/app/artista/dinero?org=${d.org_id}`, { kind: "deposit", label: "Ver mi saldo" });
   } else if (d.kind === "refund") {
@@ -446,6 +431,21 @@ export async function execOrgTransaction(actorId: string, d: OrgTxInput): Promis
 async function orgServicePct(orgId: string): Promise<number> {
   const { data } = await createAdminClient().from("organizations").select("service_pct").eq("id", orgId).maybeSingle();
   return Number(data?.service_pct ?? 0);
+}
+
+/**
+ * Saldo como lo ve la organización en Saldo y facturas (AD10: no recalculado con el % de hoy) y el % con que se ingresó.
+ * Si no se puede calcular, el saldo neto con el % de la organización.
+ */
+async function shownOrgBalance(orgId: string, balanceNetCents: number): Promise<{ balance: number; pct: number }> {
+  try {
+    const v = await orgBalanceView(orgId);
+    return { balance: v.balance, pct: v.paidInPct };
+  } catch (e) {
+    reportError("shownOrgBalance", e, { orgId });
+    const pct = await orgServicePct(orgId);
+    return { balance: toOrgGross(balanceNetCents, pct), pct };
+  }
 }
 
 /** Anulación de un ingreso, devolución o ajuste con contra-asiento (función reverse_org_transaction). */
@@ -463,7 +463,7 @@ export async function execReverseOrgTransaction(actorId: string, d: OrgTxReverse
   revalidatePath(`/app/admin/artistas/${d.org_id}`);
   revalidatePath("/app/artista", "layout");
   // Aviso a la organización, como los ingresos, devoluciones y ajustes (panel y correo).
-  await notifyOrg(d.org_id, `Movimiento anulado`, `Ritmya ha anulado un movimiento de vuestro saldo (${d.reason}). Saldo actual: ${formatMoney(toOrgGross(r.balance_cents, await orgServicePct(d.org_id)))}.`, `/app/artista/dinero?org=${d.org_id}`, { kind: "adjustment", label: "Ver mi saldo" });
+  await notifyOrg(d.org_id, `Movimiento anulado`, `Ritmya ha anulado un movimiento de vuestro saldo (${d.reason}). Saldo actual: ${formatMoney((await shownOrgBalance(d.org_id, r.balance_cents)).balance)}.`, `/app/artista/dinero?org=${d.org_id}`, { kind: "adjustment", label: "Ver mi saldo" });
   return { ok: true, info: `Anulado (${r.delta_cents > 0 ? "+" : ""}${formatMoney(r.delta_cents)}). Saldo: ${formatMoney(r.balance_cents)}. Avisamos a la organización.` };
 }
 
@@ -529,13 +529,6 @@ export async function execEarningStatus(actorId: string, d: EarningStatusInput):
   return { ok: true, info: notes.join(" ") || undefined };
 }
 
-/* ---------- Configuración de la doble aprobación (#319) ---------- */
-
-export interface DualApprovalInput {
-  /** Importe en euros a partir del cual hace falta otra persona; null = desactivada. */
-  eur: number | null;
-}
-
 /* ---------- Permisos de un admin pendientes de aprobación (S3-1) ---------- */
 
 export interface AdminPermissionsInput {
@@ -552,12 +545,12 @@ const samePerms = (a: string[] | null, b: string[] | null) => (a == null || b ==
 /** Aplica un cambio de permisos (directo o al aprobarlo otra persona) con las mismas comprobaciones que al pedirlo. */
 export async function execAdminPermissions(actorId: string, d: AdminPermissionsInput, requestedBy?: string): Promise<ActionState> {
   const admin = createAdminClient();
-  const [{ data: admins, error }, threshold] = await Promise.all([admin.from("profiles").select("id, admin_permissions").eq("role", "admin").eq("status", "active"), dualApprovalThresholdCents()]);
+  const { data: admins, error } = await admin.from("profiles").select("id, admin_permissions").eq("role", "admin").eq("status", "active");
   if (error) return { error: dbErrorMessage(error) };
   const target = admins?.find((a) => a.id === d.id);
   if (!target) return { error: "Ese usuario no es un admin activo." };
   if (!samePerms(target.admin_permissions, d.before)) return { error: "Los permisos de esa persona han cambiado desde que se pidió: vuelve a pedirlo." };
-  const blocked = permissionsChangeError(admins ?? [], d.id, d.next, threshold != null);
+  const blocked = permissionsChangeError(admins ?? [], d.id, d.next);
   if (blocked) return { error: blocked };
   const { error: upError } = await admin.from("profiles").update({ admin_permissions: d.next }).eq("id", d.id).eq("role", "admin");
   if (upError) return { error: dbErrorMessage(upError) };
@@ -573,9 +566,9 @@ export async function execAdminPermissions(actorId: string, d: AdminPermissionsI
  */
 export async function execRevokeAdmin(actorId: string, targetId: string, requestedBy?: string): Promise<ActionState> {
   const admin = createAdminClient();
-  const [{ data: admins, error }, threshold] = await Promise.all([admin.from("profiles").select("id, admin_permissions").eq("role", "admin").eq("status", "active"), dualApprovalThresholdCents()]);
+  const { data: admins, error } = await admin.from("profiles").select("id, admin_permissions").eq("role", "admin").eq("status", "active");
   if (error) return { error: dbErrorMessage(error) };
-  const blocked = revokeAdminError(admins ?? [], requestedBy ?? actorId, targetId, threshold != null);
+  const blocked = revokeAdminError(admins ?? [], requestedBy ?? actorId, targetId);
   if (blocked) return { error: blocked };
   const target = admins!.find((a) => a.id === targetId)!;
   const { data: authUser, error: authError } = await admin.auth.admin.getUserById(targetId);
@@ -591,8 +584,3 @@ export async function execRevokeAdmin(actorId: string, targetId: string, request
   return { ok: true, info: "Admin revocado: ya no puede entrar en el admin (ADMIN_EMAILS no lo volverá a promocionar). Quita también su email de ADMIN_EMAILS si estaba." };
 }
 
-export async function execDualApprovalConfig(actorId: string, d: DualApprovalInput): Promise<ActionState> {
-  const r = await saveConfig("admin.security", { dual_approval_above_eur: d.eur }, actorId, { description: "Seguridad del admin: doble aprobación de pagos y ajustes", revalidate: [["/app/admin/equipo", "page"], ["/app/admin/dinero", "page"]] });
-  if (!r.ok) return { error: r.error };
-  return { ok: true, info: d.eur ? `Doble aprobación a partir de ${formatMoney(Math.round(d.eur * 100))}.` : "Doble aprobación desactivada." };
-}

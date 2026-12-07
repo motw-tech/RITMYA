@@ -14,3 +14,20 @@ export function isForwardNav(fromPath: string, to: URL, origin: string, roots: r
   if (/\.[a-z0-9]{2,5}$/i.test(path) || /\/(export|api)(\/|$)/.test(path)) return false;
   return true;
 }
+
+export type BackAction = "close" | "home" | "back" | "exit";
+
+/**
+ * Botón o gesto Atrás de Android (M9 del code review final; MainActivity pregunta a window.ritmyaBack):
+ * - con una hoja o un diálogo abierto, Atrás lo cierra;
+ * - en una pantalla interior, vuelve (como la flecha de la cabecera);
+ * - en otra pestaña raíz, va a la de inicio;
+ * - solo en la pestaña de inicio sale de la app.
+ */
+export function backAction(pathname: string, roots: readonly string[], home: string, dialogOpen: boolean): BackAction {
+  if (dialogOpen) return "close";
+  const path = pathname.replace(/\/+$/, "") || "/";
+  if (path === home) return "exit";
+  if (roots.includes(path)) return "home";
+  return "back";
+}

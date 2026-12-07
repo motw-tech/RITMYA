@@ -180,7 +180,16 @@ distingue Android por el user agent del WebView).
 - **Push por FCM:** `@capacitor/push-notifications` + Firebase. El token se guarda en `push_devices` con
   `platform = 'android'` (migración `20261213190000_push_android.sql`) y se envía por la API HTTP v1 de FCM
   (`src/lib/push/fcm.ts`). Sin `google-services.json` la build funciona pero sin push: la web lo pregunta antes
-  (`RitmyaNativePlugin.pushAvailable`), porque registrar sin Firebase cerraría la app.
+  (`RitmyaNativePlugin.pushAvailable`), porque registrar sin Firebase cerraría la app. Los avisos llegan al canal
+  «Avisos» (`ritmya_avisos`, creado en `MainActivity`) con el icono monocromo `res/drawable/ic_stat_ritmya.xml`.
+  En la CI, el secreto `GOOGLE_SERVICES_JSON` (el contenido del fichero) hace que la build lleve push.
+- **Atrás (botón o gesto):** `MainActivity` pregunta a la web (`window.ritmyaBack`, en `AppShell`): cierra la hoja
+  abierta, vuelve de una pantalla interior, va de otra pestaña a la de inicio y solo en inicio sale de la app. Fuera
+  del panel (acceso, onboarding) vuelve con el historial de la vista web.
+- **Borde a borde (Android 15+):** Capacitor 8 (SystemBars) deja la vista web entre la barra de estado y la de
+  gestos; lo que se ve detrás de ellas lo pinta `RitmyaNativePlugin.setBars` con el color de cada pantalla
+  (`NativeChrome`). Sin copia de seguridad (`allowBackup="false"` y `data_extraction_rules.xml`): llevaba las
+  cookies de sesión.
 - **Iconos y arranque:** generados desde `AppIcon` y el splash de iOS (mismo diseño). Android 12+ pinta su propio
   arranque con el icono sobre negro (`styles.xml`).
 - **Compilar:** `npm run android:sync` y `npm run android:open` (Android Studio). La CI (`.github/workflows/android.yml`)

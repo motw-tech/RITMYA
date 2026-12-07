@@ -10,6 +10,7 @@ import { fail, ok, type ActionResult } from "@/lib/creator/result";
 import { notifyOrg } from "@/lib/notify";
 import { EVENT_LIMITS } from "@/lib/events";
 import { orgEventHref } from "@/lib/event-flow";
+import { ageApplyError } from "@/lib/creator/demographics";
 
 /*
  * Eventos del creador: apuntarse y cancelar su solicitud. Plazas, fecha límite y estado del evento se comprueban bajo
@@ -32,8 +33,14 @@ export async function applyToEvent(input: { event_id: string; message?: string }
   if (!p.success) return fail(p.error.issues[0]?.message ?? "Revisa la solicitud.");
   const blocked = await creatorCannot(s.userId, "campaigns");
   if (blocked) return fail(blocked.replace("participar en campañas", "apuntarte a eventos"));
+  const admin = createAdminClient();
+  // 18 años o más, como en las campañas (C3c de la auditoría de Joan): sin fecha o menor, no se apunta.
+  const { data: creator, error: ce } = await admin.from("creators").select("birth_date").eq("user_id", s.userId).maybeSingle();
+  if (ce) return fail(toUserError(ce, "applyToEvent"));
+  const ageProblem = ageApplyError(creator?.birth_date, new Date(), "eventos");
+  if (ageProblem) return fail(ageProblem);
   if (!(await hitLimit(`creator:events:${s.userId}`, APPLY_LIMIT))) return fail("Has hecho muchos cambios en la última hora. Espera un poco antes de volver a intentarlo.");
-  const { data, error } = await createAdminClient().rpc("event_apply", { p_creator: s.userId, p_event: p.data.event_id, p_message: p.data.message || null });
+  const { data, error } = await admin.rpc("event_apply", { p_creator: s.userId, p_event: p.data.event_id, p_message: p.data.message || null });
   if (error) return fail(toUserError(error, "applyToEvent"));
   const r = data as { org_id: string; title: string };
   notifyLater("applyToEvent", async () => {

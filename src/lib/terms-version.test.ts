@@ -1,4 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("server-only", () => ({}));
 import { legalVersion } from "./terms-version";
 
 const all = { aviso: "a", privacidad: "p", cookies: "c", terminos: "t", "terminos-artistas": "ta" };
