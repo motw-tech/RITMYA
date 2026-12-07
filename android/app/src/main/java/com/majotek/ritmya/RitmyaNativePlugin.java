@@ -1,8 +1,21 @@
 package com.majotek.ritmya;
 
 import android.content.Intent;
+import android.content.res.Configuration;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.ColorFilter;
+import android.graphics.Paint;
+import android.graphics.PixelFormat;
+import android.graphics.Rect;
+import android.graphics.drawable.Drawable;
 import android.net.Uri;
+import android.view.View;
+import android.view.Window;
 import androidx.browser.customtabs.CustomTabsIntent;
+import androidx.core.graphics.ColorUtils;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Logger;
 import com.getcapacitor.Plugin;
@@ -23,6 +36,11 @@ import java.util.Set;
  *   verificador PKCE en su cookie. Si se cierra la Custom Tab sin volver, la web recibe «ritmya:auth-cancel».
  * - pushAvailable(): sin google-services.json en la build no hay Firebase y registrar push cerraría la app; la web lo
  *   pregunta antes (PushRegistration).
+ * - setBars({ top, bottom }): color de las franjas de la barra de estado y de la de gestos. En Android 15+ (target SDK 36)
+ *   la app va de borde a borde: Capacitor 8 (SystemBars) deja la vista web entre las dos barras, pero lo que se ve
+ *   detrás de ellas es el fondo de la ventana, del tema del sistema (blanco o casi negro), y StatusBar.setBackgroundColor
+ *   ya no hace nada. Aquí se pinta ese fondo con el color de la cabecera (arriba) y de la barra de pestañas (abajo), y los
+ *   iconos del sistema en claro u oscuro según cada color (src/lib/native.ts, NativeChrome).
  */
 @CapacitorPlugin(name = "RitmyaNative")
 public class RitmyaNativePlugin extends Plugin {
@@ -34,6 +52,78 @@ public class RitmyaNativePlugin extends Plugin {
 
     /** Hay una Custom Tab de inicio de sesión abierta y aún no ha vuelto por ritmya://auth/callback. */
     private boolean authPending = false;
+
+    /** Últimos colores pedidos por la web (null hasta la primera llamada): se vuelven a poner tras un cambio de tema. */
+    private Integer barsTop = null;
+    private Integer barsBottom = null;
+
+    @PluginMethod
+    public void setBars(PluginCall call) {
+        int top;
+        int bottom;
+        try {
+            top = Color.parseColor(call.getString("top", ""));
+            bottom = Color.parseColor(call.getString("bottom", call.getString("top", "")));
+        } catch (IllegalArgumentException e) {
+            call.reject("Color no válido");
+            return;
+        }
+        barsTop = top;
+        barsBottom = bottom;
+        getActivity().runOnUiThread(() -> {
+            applyBars();
+            call.resolve();
+        });
+    }
+
+    @Override
+    protected void handleOnConfigurationChanged(Configuration newConfig) {
+        super.handleOnConfigurationChanged(newConfig);
+        // SystemBars (Capacitor) vuelve a poner el fondo del tema al cambiar de modo claro/oscuro o al girar: después.
+        View decor = getActivity().getWindow().getDecorView();
+        decor.post(this::applyBars);
+    }
+
+    private void applyBars() {
+        if (barsTop == null || barsBottom == null) return;
+        Window window = getActivity().getWindow();
+        View decor = window.getDecorView();
+        decor.setBackground(new SplitColorDrawable(barsTop, barsBottom));
+        WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(window, decor);
+        controller.setAppearanceLightStatusBars(ColorUtils.calculateLuminance(barsTop) > 0.5);
+        controller.setAppearanceLightNavigationBars(ColorUtils.calculateLuminance(barsBottom) > 0.5);
+    }
+
+    /** Fondo de la ventana: la mitad de arriba de un color (barra de estado) y la de abajo de otro (barra de gestos). */
+    static final class SplitColorDrawable extends Drawable {
+
+        private final Paint top = new Paint();
+        private final Paint bottom = new Paint();
+
+        SplitColorDrawable(int topColor, int bottomColor) {
+            top.setColor(topColor);
+            bottom.setColor(bottomColor);
+        }
+
+        @Override
+        public void draw(Canvas canvas) {
+            Rect r = getBounds();
+            int mid = r.top + r.height() / 2;
+            canvas.drawRect(r.left, r.top, r.right, mid, top);
+            canvas.drawRect(r.left, mid, r.right, r.bottom, bottom);
+        }
+
+        @Override
+        public void setAlpha(int alpha) {}
+
+        @Override
+        public void setColorFilter(ColorFilter colorFilter) {}
+
+        @Override
+        public int getOpacity() {
+            return PixelFormat.OPAQUE;
+        }
+    }
 
     @PluginMethod
     public void pushAvailable(PluginCall call) {

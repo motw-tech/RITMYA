@@ -9,7 +9,7 @@ import { Notice, Panel, SectionTitle } from "@/components/app/creator/ui";
 import { CampaignCover } from "@/components/app/creator/CampaignCover";
 import { Icon, type IconName } from "@/components/app/icons";
 import { ClientTabs, TabLink, TabPanel } from "@/components/app/ClientTabs";
-import { isAppRequest } from "@/lib/in-app";
+import { isAppRequest, isIosAppRequest } from "@/lib/in-app";
 import { campaignFormats, FORMAT_INFO, type Format } from "@/lib/campaign-formats";
 import { FormatIcon } from "@/components/app/FormatIcon";
 import { nicheLabel } from "@/lib/niches";
@@ -126,6 +126,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   const page = Math.max(1, Number(sp.p) || 1);
 
   const inApp = await isAppRequest();
+  const iosApp = await isIosAppRequest();
   // Sin filtros de estado ni en la app (RITMYA, 24/11/2026) ni en la web (auditoría de Joan, 05/12/2026): la pestaña
   // Vídeos enseña todos, separados en apartados (videoSections). Solo queda el filtro por creador.
   const filter = VIDEO_FILTER;
@@ -636,7 +637,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                             {isCounter && a.decided_at ? ` · Contraoferta enviada${byWho(a) ? ` ${byWho(a)}` : ""} el ${formatDateTimeEs(a.decided_at)}.` : ""}
                           </p>
                           {/* Solo en la app de iOS, un «Reportar» discreto (App Store 1.2; C8 / A12 de la auditoría de Joan). */}
-                          {inApp && <div className="mt-2"><ReportButton target="creator" id={a.creator_id} /></div>}
+                          {iosApp && <div className="mt-2"><ReportButton target="creator" id={a.creator_id} /></div>}
                           {!ritmyaPicks && <div className="mt-3"><ProposalDecision applicationId={a.id} status={a.status} range={grossRange(a.creator_id, a.platform, a.format)} rangeLabel={rangeLabel(a.format)} proposedCents={gp(a.proposed_cents)} freeCents={gp(free)} blocked={openNo ?? fullNo} acceptBlocked={acceptBudgetProblem(free, a.proposed_cents)} suggestedCents={gp(suggested)} bonusPct={legacyBonus && commissions ? LEGACY_BONUS_PCT : null} bonusPoolLeftCents={gp(poolLeft)} maxPerCreator={c.max_videos_per_creator} minEur={minOrgCounterEur(pct, flow.block_below_range && a.band_min_cents != null ? Math.max(MIN_PRICE_CENTS, a.band_min_cents) : MIN_PRICE_CENTS)} maxEur={a.band_max_cents != null ? Math.floor(toOrgPrice(a.band_max_cents, pct) / 100) : null} /></div>}
                         </li>
                       );

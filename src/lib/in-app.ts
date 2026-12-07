@@ -1,6 +1,6 @@
 import "server-only";
 import { cookies, headers } from "next/headers";
-import { appBuild } from "@/lib/app-client";
+import { appBuild, appPlatform } from "@/lib/app-client";
 
 /** Cookie para ver el diseño de la app en un navegador normal, solo en desarrollo (nunca en producción). */
 export const APP_PREVIEW_COOKIE = "vz_app_preview";
@@ -15,5 +15,20 @@ export const APP_PREVIEW_COOKIE = "vz_app_preview";
  */
 export async function isAppRequest(): Promise<boolean> {
   if (appBuild((await headers()).get("user-agent") ?? "") !== null) return true;
+  return devPreview();
+}
+
+/**
+ * ¿La petición viene de la app de iOS? Para lo que solo pide la App Store, como «Reportar» (guía 1.2, decisión 2 de la
+ * auditoría de Joan): la app de Android también es «RitmyaApp/…» y no debe enseñarlo (L-UI2 / C8 del code review
+ * final). La vista previa de desarrollo cuenta como iOS.
+ */
+export async function isIosAppRequest(): Promise<boolean> {
+  const platform = appPlatform((await headers()).get("user-agent") ?? "");
+  if (platform !== null) return platform === "ios";
+  return devPreview();
+}
+
+async function devPreview(): Promise<boolean> {
   return process.env.NODE_ENV !== "production" && (await cookies()).get(APP_PREVIEW_COOKIE)?.value === "1";
 }

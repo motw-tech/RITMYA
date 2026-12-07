@@ -61,6 +61,10 @@ describe("auditoría post-Joan", () => {
   });
 
   it("A3: en el onboarding el permiso de notificaciones lo pide su botón, no la entrada", () => {
-    expect(read("components/app/PushRegistration.tsx")).toMatch(/const asks = !window\.location\.pathname\.startsWith\("\/app\/creador\/onboarding"\);\s*if \(asks &&/);
+    // Desde L-A3 del code review final, se mira en cada cambio de página (usePathname), no solo al montar.
+    const src = read("components/app/PushRegistration.tsx");
+    expect(src).toMatch(/return !pathname\.startsWith\("\/app\/creador\/onboarding"\);/);
+    expect(src).toMatch(/const asks = asksPushOn\(pathname\);/);
+    expect(src).toMatch(/if \(asks && \(receive === "prompt"/);
   });
 });

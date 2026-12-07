@@ -44,7 +44,7 @@ describe("fcmMessage", () => {
         token: TOKEN,
         notification: { title: "Nueva propuesta", body: "Entra en «Verano»" },
         data: { href: "/app/creador/campanas" },
-        android: { priority: "high", notification: { sound: "default" } },
+        android: { priority: "high", notification: { sound: "default", channel_id: "ritmya_avisos" } },
       },
     });
   });

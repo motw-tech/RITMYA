@@ -21,7 +21,19 @@ interface SplashScreenPlugin {
 }
 interface RitmyaNativePlugin {
   pushAvailable(): Promise<{ available: boolean }>;
+  /** Android (builds con el código del code review final; las anteriores rechazan la llamada): color de las franjas detrás de la barra de estado y de la de gestos (#rrggbb). */
+  setBars(o: SystemBarColors): Promise<void>;
 }
+
+/** Colores de lo que hay detrás de la barra de estado (top) y de la de gestos (bottom) en Android, en #rrggbb. */
+export interface SystemBarColors {
+  top: string;
+  bottom: string;
+}
+
+/** Fondos de las pantallas de la app: Papel (panel) y negro (Inicio, Crear cuenta, acceso). */
+export const PAPER = "#fbf8f3";
+export const INK = "#0c0c0e";
 
 const Haptics = registerPlugin<HapticsPlugin>("Haptics");
 const StatusBar = registerPlugin<StatusBarPlugin>("StatusBar");
@@ -56,16 +68,51 @@ export function haptic(kind: HapticKind = "tap"): void {
   }
 }
 
-/** Barra de estado según el fondo de la pantalla: «light» (Papel, texto oscuro) o «dark» (negro, texto claro). */
-export function setStatusBar(background: "light" | "dark"): void {
+/**
+ * Barra de estado según el fondo de la pantalla: «light» (Papel, texto oscuro) o «dark» (negro, texto claro).
+ * En Android, `bars` pinta además lo que se ve detrás de la barra de estado y de la de gestos (de borde a borde en
+ * Android 15+, donde StatusBar.setBackgroundColor ya no hace nada): la cabecera arriba y la barra de pestañas abajo.
+ */
+export function setStatusBar(background: "light" | "dark", bars?: SystemBarColors): void {
+  const android = (() => {
+    try {
+      return Capacitor.getPlatform() === "android";
+    } catch {
+      return false;
+    }
+  })();
+  if (android && has("RitmyaNative")) {
+    try {
+      quiet(RitmyaNative.setBars(bars ?? { top: background === "light" ? PAPER : INK, bottom: background === "light" ? PAPER : INK }));
+    } catch {
+      /* build sin setBars */
+    }
+  }
   if (!has("StatusBar")) return;
   try {
     quiet(StatusBar.setStyle({ style: background === "light" ? "LIGHT" : "DARK" }));
-    // Solo Android pinta el fondo de la barra (en iOS la web va por debajo).
-    if (Capacitor.getPlatform() === "android") quiet(StatusBar.setBackgroundColor({ color: background === "light" ? "#fbf8f3" : "#0c0c0e" }));
+    // Android 14 y anteriores: el fondo de la barra (en iOS la web va por debajo).
+    if (android) quiet(StatusBar.setBackgroundColor({ color: bars?.top ?? (background === "light" ? PAPER : INK) }));
   } catch {
     /* nada */
   }
+}
+
+/**
+ * Color CSS calculado (getComputedStyle) a #rrggbb, sin la transparencia: «rgb(…)», «rgba(…)» o «color(srgb …)».
+ * null si es transparente o con otro formato (quien llama usa su color por defecto).
+ */
+export function cssColorToHex(css: string | null | undefined): string | null {
+  if (!css) return null;
+  const hex = (n: number) => Math.round(Math.min(255, Math.max(0, n))).toString(16).padStart(2, "0");
+  const rgb = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)$/i.exec(css.trim());
+  const srgb = /^color\(srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)(?:\s*\/\s*([\d.]+%?))?\s*\)$/i.exec(css.trim());
+  const m = rgb ?? srgb;
+  if (!m) return null;
+  const alpha = m[4] === undefined ? 1 : m[4].endsWith("%") ? Number(m[4].slice(0, -1)) / 100 : Number(m[4]);
+  if (!(alpha > 0)) return null;
+  const k = rgb ? 1 : 255;
+  return `#${hex(Number(m[1]) * k)}${hex(Number(m[2]) * k)}${hex(Number(m[3]) * k)}`;
 }
 
 /** Quita la pantalla de arranque en cuanto la web ha pintado (capacitor.config.ts deja un tope de 4 s). */

@@ -54,6 +54,11 @@ const config: CapacitorConfig = {
       splashFullScreen: false,
       splashImmersive: false,
     },
+    // Android 15+ (borde a borde): iconos claros sobre el negro del arranque hasta que NativeChrome pinta cada pantalla
+    // (RitmyaNativePlugin.setBars). Sin esto, SystemBars los ponía según el modo claro/oscuro del sistema.
+    SystemBars: {
+      style: "DARK",
+    },
     StatusBar: {
       // Texto claro sobre el negro del arranque; NativeChrome lo cambia a oscuro en las pantallas de fondo Papel.
       style: "DARK",
