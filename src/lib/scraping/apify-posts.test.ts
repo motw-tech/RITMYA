@@ -62,8 +62,50 @@ describe("fetchPosts", () => {
   });
 });
 
+describe("vídeo de TikTok que Chartex no devuelve (08/12/2026)", () => {
+  const missing = async () => (await import("@/lib/scraping/chartex-parse")).CHARTEX_VIDEO_MISSING;
+  it("si Apify lo lee por la URL, sigue publicado con sus views", async () => {
+    const { fetchPosts } = await import("@/lib/scraping/apify-posts");
+    fetchTikTokPosts.mockResolvedValueOnce(new Map([[link("7").url, { found: false, error: await missing() }]]) as never);
+    vi.stubEnv("APIFY_TOKEN", "x");
+    items = [ok("7")];
+    const r = await fetchPosts("tiktok", [link("7")]);
+    vi.unstubAllEnvs();
+    expect(r.get(link("7").url)).toMatchObject({ found: true, views: 1000 });
+  });
+  it("solo es «no encontrado» si TikTok dice que ya no existe", async () => {
+    const { fetchPosts } = await import("@/lib/scraping/apify-posts");
+    fetchTikTokPosts.mockResolvedValueOnce(new Map([[link("7").url, { found: false, error: await missing() }]]) as never);
+    vi.stubEnv("APIFY_TOKEN", "x");
+    items = [{ error: "Video was deleted", url: link("7").url }];
+    const r = await fetchPosts("tiktok", [link("7")]);
+    vi.unstubAllEnvs();
+    expect(r.get(link("7").url)).toEqual({ found: false });
+  });
+  it("si Apify no lo lee (lectura vacía o bloqueo), se queda el error: nunca «retirado»", async () => {
+    const { fetchPosts } = await import("@/lib/scraping/apify-posts");
+    for (const read of [[], [{ error: "Request blocked", url: link("7").url }]]) {
+      fetchTikTokPosts.mockResolvedValueOnce(new Map([[link("7").url, { found: false, error: await missing() }]]) as never);
+      vi.stubEnv("APIFY_TOKEN", "x");
+      items = read;
+      const r = await fetchPosts("tiktok", [link("7")]);
+      vi.unstubAllEnvs();
+      expect(r.get(link("7").url)).toEqual({ found: false, error: await missing() });
+    }
+  });
+  it("sin APIFY_TOKEN se queda el error de Chartex", async () => {
+    const { fetchPosts } = await import("@/lib/scraping/apify-posts");
+    fetchTikTokPosts.mockResolvedValueOnce(new Map([[link("7").url, { found: false, error: await missing() }]]) as never);
+    vi.stubEnv("APIFY_TOKEN", "");
+    const r = await fetchPosts("tiktok", [link("7")]);
+    vi.unstubAllEnvs();
+    expect(r.get(link("7").url)).toEqual({ found: false, error: await missing() });
+  });
+});
+
 describe("fetchPosts por red", () => {
   it("TikTok va por Chartex (15/11/2026), no por Apify", async () => {
+    fetchTikTokPosts.mockClear();
     const { fetchPosts } = await import("@/lib/scraping/apify-posts");
     const { runActor } = await import("@/lib/scraping/apify");
     vi.mocked(runActor).mockClear();

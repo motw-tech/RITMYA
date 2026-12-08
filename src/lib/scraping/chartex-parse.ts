@@ -216,6 +216,14 @@ export const chartexRefreshFollowers = (json: unknown): number | null => num(get
 /** Error de una publicación de fotos que Chartex no devuelve (no cuenta como «no encontrada», ver matchChartexPosts). */
 export const CHARTEX_PHOTO_MISSING = "Chartex no ha devuelto esta publicación de fotos: no se pueden leer sus views ahora mismo.";
 
+/**
+ * Error de un vídeo antiguo que Chartex no devuelve en la lista de la cuenta (08/12/2026). Que Chartex no lo tenga no
+ * prueba que se haya borrado: dos lecturas así lo daban por retirado y anulaban el pago y el bonus de vídeos que seguían
+ * publicados. Es un fallo pasajero; solo la lectura directa por la URL (Apify, ver apify-posts.ts) puede confirmar que ya
+ * no existe.
+ */
+export const CHARTEX_VIDEO_MISSING = "Chartex no devuelve este vídeo en la lista de la cuenta: se comprueba por la URL antes de darlo por retirado.";
+
 /** Horas que se espera a que Chartex tenga un vídeo nuevo antes de darlo por no encontrado. */
 export const CHARTEX_NEW_VIDEO_GRACE_H = 72;
 
@@ -231,7 +239,8 @@ export function dateWindow(links: ParsedVideoLink[], now: Date = new Date()): { 
  * Empareja los enlaces de una cuenta con los vídeos que devuelve Chartex. Un vídeo que no está:
  *  · si se publicó hace menos de CHARTEX_NEW_VIDEO_GRACE_H horas (o no se sabe cuándo) → error puntual (se reintenta):
  *    Chartex actualiza las cuentas una vez al día y puede no tenerlo todavía;
- *  · si es más antiguo → { found: false } («no encontrado»);
+ *  · si es más antiguo → error CHARTEX_VIDEO_MISSING (08/12/2026): nunca «no encontrado», que con dos lecturas lo
+ *    daría por retirado; lo confirma la lectura por la URL;
  *  · si es una publicación de fotos (…/photo/…, A1 06/12/2026) → siempre error puntual: no está confirmado que Chartex
  *    devuelva los carruseles en la lista de vídeos de la cuenta, y darla por no encontrada la marcaría como retirada.
  * `missingRecent` dice si conviene pedir a Chartex que refresque la cuenta.
@@ -259,7 +268,7 @@ export function matchChartexPosts(links: ParsedVideoLink[], items: unknown[], ha
     if (recent) {
       missingRecent = true;
       posts.set(link.url, { found: false, error: "Chartex todavía no tiene este vídeo (actualiza las cuentas una vez al día)." });
-    } else posts.set(link.url, { found: false });
+    } else posts.set(link.url, { found: false, error: CHARTEX_VIDEO_MISSING });
   }
   return { posts, missingRecent };
 }
