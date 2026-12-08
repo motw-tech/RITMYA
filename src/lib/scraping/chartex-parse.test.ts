@@ -11,6 +11,7 @@ import {
   matchChartexPosts,
   chartexUserId,
   CHARTEX_PHOTO_MISSING,
+  CHARTEX_VIDEO_MISSING,
   parseChartexDate,
   parseChartexProfile,
   tiktokAvatarUrl,
@@ -196,10 +197,10 @@ describe("chartexRefreshFollowers (seguidores en vivo, 17/11/2026)", () => {
 });
 
 describe("matchChartexPosts", () => {
-  it("empareja por id; un vídeo antiguo que no está es «no encontrado»", () => {
+  it("empareja por id; un vídeo antiguo que no está es un error pasajero, no «no encontrado» (08/12/2026)", () => {
     const { posts, missingRecent } = matchChartexPosts([link("7678009073421405471"), link("7177832058478234880")], VIDEOS.data.items, "khaby.lame", NOW);
     expect(posts.get(link("7678009073421405471").url)?.views).toBe(3300000);
-    expect(posts.get(link("7177832058478234880").url)).toEqual({ found: false });
+    expect(posts.get(link("7177832058478234880").url)).toEqual({ found: false, error: CHARTEX_VIDEO_MISSING });
     expect(missingRecent).toBe(false);
   });
   it("una publicación de fotos que Chartex no devuelve es siempre un error puntual, nunca «no encontrada» (A1)", () => {
@@ -293,11 +294,11 @@ describe("fetchTikTokPosts (llamadas a Chartex)", () => {
     expect(fetchMock.mock.calls.filter((c) => String(c[0]).includes("/video-statistics/"))).toHaveLength(3);
   });
 
-  it("con la lista leída entera, un vídeo antiguo que no está sí es «no encontrado»", async () => {
+  it("con la lista leída entera, un vídeo antiguo que no está tampoco es «no encontrado»: se comprueba por la URL (08/12/2026)", async () => {
     vi.stubGlobal("fetch", vi.fn(async (u: URL | string) => (String(u).includes("/video-statistics/") ? reply(200, page(pageOf(u), pageOf(u) < 2)) : reply(200, {}))));
     const { fetchTikTokPosts } = await load();
     const r = await fetchTikTokPosts([link(OLD)]);
-    expect(r.get(link(OLD).url)).toEqual({ found: false });
+    expect(r.get(link(OLD).url)).toEqual({ found: false, error: CHARTEX_VIDEO_MISSING });
   });
 
   it("sin tiempo (maxSecs) no se llama a Chartex y los enlaces vuelven como «aplazado»", async () => {

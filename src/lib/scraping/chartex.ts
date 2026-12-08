@@ -3,7 +3,7 @@ import { DEFAULT_PRICING, summarizeVideos, type PricingParams } from "@/lib/pric
 import type { PostStats } from "@/lib/publication";
 import type { ParsedVideoLink } from "@/lib/video-links";
 import { ScrapeError } from "@/lib/scraping/errors";
-import { chartexData, chartexHasNext, chartexItems, chartexRefreshFollowers, dateWindow, matchChartexPosts, parseChartexProfile, parseSongDaily, type SoundDay } from "@/lib/scraping/chartex-parse";
+import { CHARTEX_VIDEO_MISSING, chartexData, chartexHasNext, chartexItems, chartexRefreshFollowers, dateWindow, matchChartexPosts, parseChartexProfile, parseSongDaily, type SoundDay } from "@/lib/scraping/chartex-parse";
 
 /**
  * Lectura de TikTok con la API de Chartex (https://chartex.com/apidocs): perfil (seguidores, bio, mediana de views)
@@ -195,12 +195,12 @@ async function postsOfAccount(handle: string, links: ParsedVideoLink[], deadline
   }
   const { posts, missingRecent } = matchChartexPosts(links, items, handle);
   if (incomplete) {
-    for (const [url, p] of posts) if (!p.found && !p.error) posts.set(url, inconclusive(incomplete));
+    for (const [url, p] of posts) if (!p.found && (!p.error || p.error === CHARTEX_VIDEO_MISSING)) posts.set(url, inconclusive(incomplete));
     return posts;
   }
   if (missingRecent) await refreshTikTokAccount(handle);
   // Algún vídeo antiguo que no aparece: se asegura el seguimiento diario (cuentas que Chartex tenía sin seguir).
-  else if ([...posts.values()].some((p) => !p.found && !p.error)) await trackTikTokAccount(handle).catch(() => undefined);
+  else if ([...posts.values()].some((p) => p.error === CHARTEX_VIDEO_MISSING)) await trackTikTokAccount(handle).catch(() => undefined);
   return posts;
 }
 

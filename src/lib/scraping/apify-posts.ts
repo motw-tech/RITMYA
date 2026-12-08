@@ -2,7 +2,7 @@ import "server-only";
 import type { PostStats } from "@/lib/publication";
 import { runActor } from "@/lib/scraping/apify";
 import { chartexConfigured, fetchTikTokPosts } from "@/lib/scraping/chartex";
-import { CHARTEX_PHOTO_MISSING } from "@/lib/scraping/chartex-parse";
+import { CHARTEX_PHOTO_MISSING, CHARTEX_VIDEO_MISSING } from "@/lib/scraping/chartex-parse";
 import type { ParsedVideoLink, VideoPlatform } from "@/lib/video-links";
 
 /**
@@ -182,14 +182,18 @@ export async function fetchApifyPosts(platform: VideoPlatform, links: ParsedVide
 }
 
 /**
- * TikTok: Chartex y, para las publicaciones de fotos que Chartex no lista (A1), Apify por la URL como respaldo (si hay
- * APIFY_TOKEN). Lo que Apify tampoco lee se queda con el error de Chartex (fallo pasajero; la medición avisa al admin
- * pasados unos días, ver views.ts).
+ * TikTok: Chartex y, para lo que Chartex no lista (publicaciones de fotos, A1, y vídeos antiguos que no devuelve,
+ * 08/12/2026), Apify por la URL como respaldo (si hay APIFY_TOKEN). Solo Apify puede decir «no encontrado» (cuando
+ * TikTok responde que el vídeo no existe); lo que Apify tampoco lee se queda con el error de Chartex (fallo pasajero,
+ * nunca «retirado»; la medición avisa al admin pasados unos días, ver views.ts).
  */
 async function fetchTikTok(links: ParsedVideoLink[], opts: { maxSecs?: number }): Promise<Map<string, PostStats>> {
   const started = Date.now();
   const out = await fetchTikTokPosts(links, opts);
-  const missing = links.filter((l) => l.kind === "photo" && out.get(l.url)?.error === CHARTEX_PHOTO_MISSING);
+  const missing = links.filter((l) => {
+    const error = out.get(l.url)?.error;
+    return (l.kind === "photo" && error === CHARTEX_PHOTO_MISSING) || error === CHARTEX_VIDEO_MISSING;
+  });
   if (!missing.length || !apifyConfigured()) return out;
   const left = opts.maxSecs != null ? opts.maxSecs - Math.ceil((Date.now() - started) / 1000) : undefined;
   if (left != null && left < 30) return out;
