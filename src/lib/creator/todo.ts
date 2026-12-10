@@ -126,10 +126,14 @@ export async function creatorPendingCounts(userId: string): Promise<{ campaigns:
   return { campaigns: data?.campaigns ?? 0, videos: data?.videos ?? 0 };
 }
 
-/** Lista de pendientes para el Inicio, lo más urgente primero (publicaciones con plazo y enlaces rechazados). */
-export async function creatorTodo(userId: string): Promise<CreatorTodoItem[]> {
+/**
+ * Lista de pendientes para el Inicio, lo más urgente primero (publicaciones con plazo y enlaces rechazados). Dos tandas
+ * de consultas en vez de cinco seguidas (audio de Joan, 10/12/2026: la app «va lenta»), y una sola vez por petición
+ * aunque la pidan el panel y la página.
+ */
+export const creatorTodo = cache(async (userId: string): Promise<CreatorTodoItem[]> => {
   const admin = createAdminClient();
-  const [{ data: apps, error: e1 }, { data: vids, error: e2 }] = await Promise.all([
+  const [{ data: apps, error: e1 }, { data: vids, error: e2 }, { data: evApps, error: e3 }, first, approved] = await Promise.all([
     admin.from("campaign_applications").select("id, campaign_id, counter_cents, markup_pct, decided_at").eq("creator_id", userId).eq("status", "countered").order("decided_at").limit(50),
     admin
       .from("campaign_videos")
@@ -138,23 +142,26 @@ export async function creatorTodo(userId: string): Promise<CreatorTodoItem[]> {
       .or("status.eq.changes_requested,and(status.eq.approved,publication_status.in.(pending,failed))")
       .order("decided_at")
       .limit(50),
+    // Eventos en los que le han aceptado y aún no se han celebrado (#438): campaignId/campaignName son el evento.
+    EVENTS_ENABLED
+      ? admin.from("event_applications").select("id, event_id, decided_at").eq("creator_id", userId).eq("status", "accepted").limit(50)
+      : Promise.resolve({ data: [] as { id: string; event_id: string; decided_at: string | null }[], error: null }),
+    firstVideoDue(userId),
+    isApproved(userId),
   ]);
   if (e1) reportError("creatorTodo: contraofertas", e1, { userId });
-  // Eventos en los que le han aceptado y aún no se han celebrado (#438): campaignId/campaignName son el evento.
-  const { data: evApps, error: e3 } = await admin.from("event_applications").select("id, event_id, decided_at").eq("creator_id", userId).eq("status", "accepted").limit(50);
-  if (e3) reportError("creatorTodo: eventos", e3, { userId });
-  const evIds = EVENTS_ENABLED ? (evApps ?? []).map((a) => a.event_id) : [];
-  const { data: evs } = evIds.length
-    ? await admin.from("events").select("id, title, starts_at").in("id", evIds).in("status", ["published", "closed"]).gt("starts_at", new Date().toISOString())
-    : { data: [] as { id: string; title: string; starts_at: string }[] };
   if (e2) reportError("creatorTodo: vídeos", e2, { userId });
-  const [first, approved] = await Promise.all([firstVideoDue(userId), isApproved(userId)]);
+  if (e3) reportError("creatorTodo: eventos", e3, { userId });
+  const evIds = (evApps ?? []).map((a) => a.event_id);
   const ids = [...new Set([...(apps ?? []).map((a) => a.campaign_id), ...(vids ?? []).map((v) => v.campaign_id), ...first.map((a) => a.campaign_id)])];
-  // Nombres y disponibilidad a la vez.
-  const [{ data: camps }, open, openCounters] = await Promise.all([
+  // Nombres, disponibilidad y eventos a la vez.
+  const [{ data: camps }, open, openCounters, { data: evs }] = await Promise.all([
     ids.length ? admin.from("campaigns").select("id, name").in("id", ids) : Promise.resolve({ data: [] as { id: string; name: string }[] }),
     uploadableCampaigns(userId, [...new Set((vids ?? []).filter((v) => v.status === "changes_requested").map((v) => v.campaign_id))]),
     openCampaigns([...new Set((apps ?? []).map((a) => a.campaign_id))]),
+    evIds.length
+      ? admin.from("events").select("id, title, starts_at").in("id", evIds).in("status", ["published", "closed"]).gt("starts_at", new Date().toISOString())
+      : Promise.resolve({ data: [] as { id: string; title: string; starts_at: string }[] }),
   ]);
   const name = (id: string) => camps?.find((c) => c.id === id)?.name ?? "Campaña";
   const items: CreatorTodoItem[] = [
@@ -175,4 +182,4 @@ export async function creatorTodo(userId: string): Promise<CreatorTodoItem[]> {
       .sort((a, b) => (a.deadline ?? "9").localeCompare(b.deadline ?? "9")),
   ];
   return items;
-}
+});

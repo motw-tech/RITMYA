@@ -29,15 +29,19 @@ export default async function CreatorCampaigns({ searchParams }: { searchParams:
   // Filtro por formato (?tipo=dance_trend…, 13/11/2026): la campaña lo admite entre sus formatos. Otro valor = todas.
   const { tipo } = await searchParams;
   const typeFilter = isFormat(tipo) ? tipo : null;
-  const [bundle, supabase] = await Promise.all([getMyCreator(s.userId), createClient()]);
-  const review = bundle?.creator.review_status;
-  const [{ data: campaigns }, { data: apps }, { data: videos }, inApp] = await Promise.all([
+  // Todo lo que no depende de otra consulta, a la vez (audio de Joan, 10/12/2026: la app «va lenta»). Antes eran cinco
+  // tandas seguidas; ahora dos.
+  const supabase = await createClient();
+  const [bundle, { data: campaigns }, { data: apps }, { data: videos }, inApp, todo] = await Promise.all([
+    getMyCreator(s.userId),
     // creator_campaigns_for(): abiertas + en las que tiene o tuvo propuesta, sin notas internas; solo desde el servidor.
     createAdminClient().rpc("creator_campaigns_for", { p_creator: s.userId }).order("created_at", { ascending: false }),
     supabase.from("campaign_applications").select("*").eq("creator_id", s.userId),
     supabase.from("campaign_videos").select("campaign_id").eq("creator_id", s.userId),
     isAppRequest(),
+    creatorTodo(s.userId),
   ]);
+  const review = bundle?.creator.review_status;
   // Quién puede participar (especificación de RITMYA): si la campaña es solo para chicos, chicas o unas ciudades y el
   // creador no encaja, no le sale (salvo que ya tenga propuesta en ella).
   const hasApp = (id: string) => (apps ?? []).some((a) => a.campaign_id === id);
@@ -73,7 +77,6 @@ export default async function CreatorCampaigns({ searchParams }: { searchParams:
     const first = c.prize_pool_pct ? prizeAmounts(c.budget_cents, (c.prize_split ?? []).map(Number))[0] ?? null : null;
     return { id: c.id, name: c.name, artist: c.artist_name, formats: campaignFormats(c).length ? campaignFormats(c) : c.cpm_eur != null ? [pricingFormat(null, c)] : [], cover: c.cover_url, video: c.cover_video_url, pct: bar?.pct ?? null, daysLeft, firstPrizeCents: first && first > 0 ? first : null };
   };
-  const todo = await creatorTodo(s.userId);
   const pending: AppPendingItem[] = todo.flatMap((t): AppPendingItem[] =>
     t.kind === "first" || t.kind === "publish"
       ? [{ id: t.id, campaign: t.campaignName, kind: "time", hours: t.deadline ? hoursUntil(t.deadline) : null }]

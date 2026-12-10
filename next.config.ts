@@ -60,12 +60,13 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   experimental: {
     // Caché del router en el navegador para páginas dinámicas: volver a una página del panel visitada hace menos de
-    // 30 s es instantáneo (por defecto, 0: siempre se vuelve a pedir). Cualquier acción que guarde algo la vacía
+    // 2 min es instantáneo (por defecto, 0: siempre se vuelve a pedir). Antes 30 s: en la app, cada vuelta a una
+    // pestaña esperaba al servidor (audio de Joan, 10/12/2026: «va lento»). Cualquier acción que guarde algo la vacía
     // (revalidatePath / updateTag / cookies.set en una Server Action y router.refresh), así que lo propio se ve al
-    // momento; lo que cambien otras personas puede tardar hasta 30 s en verse al volver a una página ya abierta.
-    // static: lo que se precarga entero (prefetch en las pestañas de la app, AppShell) vale 60 s en vez de 5 min, para
-    // que una pestaña precargada no enseñe datos de hace minutos.
-    staleTimes: { dynamic: 30, static: 60 },
+    // momento; lo que cambien otras personas puede tardar hasta 2 min en verse al volver a una página ya abierta, y la
+    // app la vuelve a pedir al volver de segundo plano (AppShell).
+    // static: lo que se precarga entero (prefetch en las pestañas de la app, AppShell), igual.
+    staleTimes: { dynamic: 120, static: 120 },
   },
   async redirects() {
     const r = (source: string, destination: string) => ({ source, destination, permanent: false });

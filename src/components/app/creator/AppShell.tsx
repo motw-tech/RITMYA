@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState, ViewTransition } from "react";
+import { useEffect, useRef, useState, useTransition, ViewTransition } from "react";
 import { backAction, isForwardNav } from "@/lib/app-nav";
 import { haptic } from "@/lib/native";
 import { Logo, type LogoImage } from "@/components/Logo";
@@ -92,6 +92,9 @@ export function AppShell({
   const pathname = usePathname();
   const router = useRouter();
   const isRoot = nav.roots.includes(pathname);
+  // Navegación a una pantalla interior en curso: barra fina arriba para que el toque se note aunque el servidor tarde
+  // (audio de Joan, 10/12/2026: «algunos puntos se quedan parados»).
+  const [navPending, startNav] = useTransition();
   // Enlaces a otras webs (referencias de TikTok, el sound, el material…): en la vista web de iOS un enlace con
   // target="_blank" puede no hacer nada. Se abren navegando en la propia vista y la app (Capacitor) los manda a Safari
   // o a la app de TikTok/Instagram, sin salir de Ritmya.
@@ -111,7 +114,7 @@ export function AppShell({
       if (!a.target && !a.closest("[data-no-slide]") && isForwardNav(window.location.pathname, url, window.location.origin, nav.roots, nav.parentOf(window.location.pathname))) {
         e.preventDefault();
         haptic("tap");
-        router.push(url.pathname + url.search + url.hash, { transitionTypes: FORWARD_TRANSITION });
+        startNav(() => router.push(url.pathname + url.search + url.hash, { transitionTypes: FORWARD_TRANSITION }));
         return;
       }
       if (a.target !== "_blank") return;
@@ -161,14 +164,32 @@ export function AppShell({
       if (w.ritmyaBack === handler) delete w.ritmyaBack;
     };
   }, [nav, router]);
-  // Pestañas: datos completos precargados (prefetch) y vibración corta al tocar.
-  const onTab = () => haptic("tap");
+  // Al volver a la app tras un rato en segundo plano (más de 1 min), la pantalla se actualiza sola, sin dejar de verse:
+  // las pestañas guardan lo cargado 2 min (staleTimes en next.config.ts) y así no se queda nada viejo al volver.
+  useEffect(() => {
+    let hiddenAt = 0;
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") hiddenAt = Date.now();
+      else if (hiddenAt && Date.now() - hiddenAt > 60_000) router.refresh();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, [router]);
+  // Pestañas: datos completos precargados (prefetch) y vibración corta al tocar. La pestaña tocada se marca al momento,
+  // sin esperar a que llegue la pantalla; en cuanto cambia la ruta manda la ruta.
+  const [tapped, setTapped] = useState<{ href: string; from: string } | null>(null);
+  if (tapped && tapped.from !== pathname) setTapped(null);
+  const isActive = (t: Tab) => (tapped ? tapped.href === t.href : t.match(pathname));
+  const onTab = (t: Tab) => () => {
+    haptic("tap");
+    if (!t.match(pathname)) setTapped({ href: t.href, from: pathname });
+  };
 
   const sideTab = (t: Tab, dot: boolean) => {
-    const active = t.match(pathname);
+    const active = isActive(t);
     return (
       <li className="flex-1">
-        <Link href={t.href} prefetch transitionTypes={TAB_TRANSITION} onClick={onTab} aria-current={active ? "page" : undefined} className={`flex h-full flex-col items-center justify-center gap-1 text-[12px] font-semibold ${active ? "text-brand-ink" : "text-muted"}`}>
+        <Link href={t.href} prefetch transitionTypes={TAB_TRANSITION} onClick={onTab(t)} aria-current={active ? "page" : undefined} className={`flex h-full flex-col items-center justify-center gap-1 text-[12px] font-semibold ${active ? "text-brand-ink" : "text-muted"}`}>
           <span className="relative">
             <Icon name={t.icon} size={24} strokeWidth={active ? 2.1 : 1.8} />
             {dot && <span className="vz-tabbar-dot" aria-hidden="true" />}
@@ -179,7 +200,7 @@ export function AppShell({
       </li>
     );
   };
-  const centerActive = nav.center.match(pathname);
+  const centerActive = isActive(nav.center);
 
   return (
     <div className="vz-panel vz-app min-h-screen bg-background pb-[calc(4.75rem+env(safe-area-inset-bottom))] text-foreground [--vz-tabbar:calc(4.75rem+env(safe-area-inset-bottom))]">
@@ -192,6 +213,7 @@ export function AppShell({
         </div>
       )}
       <header className="sticky top-0 z-30 bg-background/90 backdrop-blur">
+        {navPending && <div className="vz-app-navbar" role="progressbar" aria-label="Cargando" />}
         <div className="mx-auto flex h-16 max-w-lg items-center gap-3 px-5">
           {isRoot ? (
             <span className="vz-app-logo"><Logo href={nav.home} image={logo} /></span>
@@ -244,7 +266,7 @@ export function AppShell({
         <ul className="mx-auto flex h-[4.75rem] max-w-lg items-stretch">
           {sideTab(nav.left, pendingDot)}
           <li className="flex-1">
-            <Link href={nav.center.href} prefetch transitionTypes={TAB_TRANSITION} onClick={onTab} aria-current={centerActive ? "page" : undefined} className={`flex h-full flex-col items-center justify-start gap-1 text-[12px] font-semibold ${centerActive ? "text-brand-ink" : "text-muted"}`}>
+            <Link href={nav.center.href} prefetch transitionTypes={TAB_TRANSITION} onClick={onTab(nav.center)} aria-current={centerActive ? "page" : undefined} className={`flex h-full flex-col items-center justify-start gap-1 text-[12px] font-semibold ${centerActive ? "text-brand-ink" : "text-muted"}`}>
               <span className="vz-tabbar-center">
                 <Icon name={nav.center.icon} size={role === "artista" ? 30 : 26} strokeWidth={2.2} />
               </span>
