@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { swipeAxis, swipeOffset, swipeResult } from "@/lib/app-swipe";
 import { haptic } from "@/lib/native";
 
 export interface Segment {
@@ -14,9 +15,36 @@ export interface Segment {
   small?: boolean;
 }
 
-/** Lo que no cuenta como deslizar para cambiar de apartado: un gesto que empieza sobre un botón, campo o barra. */
-const NO_SWIPE = "a, button, input, select, textarea, label, summary, [role='slider'], [data-no-swipe]";
+/**
+ * Lo que no cuenta como deslizar para cambiar de apartado: un gesto que empieza sobre un campo, una barra o algo marcado
+ * con data-no-swipe. Sobre tarjetas, enlaces y botones sí se desliza (audio de Joan, 10/12/2026): casi todo el contenido
+ * son tarjetas y antes el gesto apenas se activaba. Un toque sigue abriendo la tarjeta; un deslizamiento, no.
+ */
+const NO_SWIPE = "input, select, textarea, [contenteditable='true'], [role='slider'], [data-no-swipe]";
 const PARAM = "apartado";
+
+/** ¿El dedo empieza dentro de algo con scroll horizontal propio (una fila de tarjetas)? Entonces el gesto es suyo. */
+function inHorizontalScroller(target: Element, stop: Element): boolean {
+  for (let el: Element | null = target; el && el !== stop; el = el.parentElement) {
+    if (el.scrollWidth > el.clientWidth + 1) {
+      const ox = getComputedStyle(el).overflowX;
+      if (ox === "auto" || ox === "scroll") return true;
+    }
+  }
+  return false;
+}
+
+/** Tras deslizar, el clic que el navegador pueda mandar al soltar no abre la tarjeta (antes que el de AppShell). */
+function swallowNextClick() {
+  const stop = (e: MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  window.addEventListener("click", stop, { capture: true, once: true });
+  window.setTimeout(() => window.removeEventListener("click", stop, { capture: true }), 400);
+}
+
+const reducedMotion = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 /**
  * Barra de apartados de la app (especificación del 20/11/2026): un solo contenedor redondeado dividido en segmentos,
@@ -36,7 +64,10 @@ export function SegmentedTabs({ segments, panels, initial, label }: { segments: 
   }
   const baseId = useId();
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
-  const touch = useRef<{ x: number; y: number } | null>(null);
+  const touch = useRef<{ x: number; y: number; t: number; axis: "x" | "y" | null; dx: number } | null>(null);
+  const track = useRef<HTMLDivElement | null>(null);
+  /** Lado por el que entra el apartado nuevo (1: desde la derecha), para animarlo al pintarse. */
+  const enterFrom = useRef<number>(0);
 
   // Al volver atrás/adelante en el historial, el apartado sigue a la URL.
   useEffect(() => {
@@ -48,9 +79,26 @@ export function SegmentedTabs({ segments, panels, initial, label }: { segments: 
     return () => window.removeEventListener("popstate", onPop);
   }, [segments]);
 
+  // El apartado nuevo entra por el lado hacia el que se deslizó (o por el que corresponde al tocar la barra), sin esperar
+  // a nada: ya está pintado, solo estaba oculto.
+  useLayoutEffect(() => {
+    const el = track.current;
+    const dir = enterFrom.current;
+    enterFrom.current = 0;
+    if (!el) return;
+    el.style.transition = "";
+    el.style.transform = "";
+    if (!dir || reducedMotion() || typeof el.animate !== "function") return;
+    el.animate([{ transform: `translateX(${dir * 28}%)`, opacity: 0.35 }, { transform: "translateX(0)", opacity: 1 }], {
+      duration: 220,
+      easing: "cubic-bezier(.2, .8, .2, 1)",
+    });
+  }, [active]);
+
   const go = (i: number, focus = false) => {
     if (i < 0 || i >= segments.length || i === active) return;
     haptic("select");
+    enterFrom.current = i > active ? 1 : -1;
     setActive(i);
     const url = new URL(window.location.href);
     url.searchParams.set(PARAM, segments[i].id);
@@ -67,20 +115,48 @@ export function SegmentedTabs({ segments, panels, initial, label }: { segments: 
     go(Math.max(0, Math.min(segments.length - 1, next)), true);
   };
 
+  // Deslizar: el contenido sigue al dedo y, al soltar, pasa al apartado de al lado o vuelve a su sitio. La transformación
+  // va directa al elemento (sin renderizar en cada movimiento), para que vaya a 60 fps también en móviles modestos. Solo
+  // mientras se arrastra: un transform fijo cambiaría dónde se colocan las hojas (position: fixed) de dentro.
+  const setOffset = (px: number, animate: boolean) => {
+    const el = track.current;
+    if (!el) return;
+    el.style.transition = animate ? "transform 200ms cubic-bezier(.2, .8, .2, 1)" : "none";
+    el.style.transform = px ? `translateX(${px}px)` : "";
+  };
   const onTouchStart = (e: React.TouchEvent) => {
     const t = e.touches[0];
-    touch.current = e.touches.length === 1 && !(e.target as Element).closest?.(NO_SWIPE) ? { x: t.clientX, y: t.clientY } : null;
+    const target = e.target as Element;
+    const ok = segments.length > 1 && e.touches.length === 1 && !target.closest?.(NO_SWIPE) && !(track.current && inHorizontalScroller(target, track.current));
+    touch.current = ok ? { x: t.clientX, y: t.clientY, t: e.timeStamp, axis: null, dx: 0 } : null;
+  };
+  const onTouchMove = (e: React.TouchEvent) => {
+    const s = touch.current;
+    if (!s) return;
+    if (e.touches.length !== 1) {
+      touch.current = null;
+      setOffset(0, true);
+      return;
+    }
+    const t = e.touches[0];
+    const dx = t.clientX - s.x;
+    if (!s.axis) s.axis = swipeAxis(dx, t.clientY - s.y);
+    if (s.axis !== "x") return;
+    s.dx = dx;
+    setOffset(swipeOffset(dx, active, segments.length), false);
   };
   const onTouchEnd = (e: React.TouchEvent) => {
-    const start = touch.current;
+    const s = touch.current;
     touch.current = null;
-    if (!start) return;
-    const t = e.changedTouches[0];
-    const dx = t.clientX - start.x;
-    const dy = t.clientY - start.y;
-    // Horizontal claro (no un scroll torcido) y de al menos 60 px.
-    if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
-    go(dx < 0 ? active + 1 : active - 1);
+    if (!s || s.axis !== "x") return;
+    swallowNextClick();
+    const dir = swipeResult({ dx: s.dx, dt: e.timeStamp - s.t, width: track.current?.clientWidth ?? window.innerWidth, index: active, count: segments.length });
+    if (dir) go(active + dir);
+    else setOffset(0, true);
+  };
+  const onTouchCancel = () => {
+    touch.current = null;
+    setOffset(0, true);
   };
 
   return (
@@ -113,12 +189,23 @@ export function SegmentedTabs({ segments, panels, initial, label }: { segments: 
           </button>
         ))}
       </div>
-      <div className="min-h-[50vh] pt-4" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
-        {segments.map((s, i) => (
-          <div key={s.id} role="tabpanel" id={`${baseId}-panel-${s.id}`} aria-labelledby={`${baseId}-tab-${s.id}`} hidden={i !== active}>
-            {panels[i]}
-          </div>
-        ))}
+      {/* pan-y: el navegador se queda el scroll vertical y deja el horizontal al gesto; overflow-x-clip: lo que se
+          desplaza al arrastrar no saca una barra horizontal. */}
+      <div className="min-h-[50vh] overflow-x-clip pt-4">
+        <div
+          ref={track}
+          className="touch-pan-y"
+          onTouchStart={onTouchStart}
+          onTouchMove={onTouchMove}
+          onTouchEnd={onTouchEnd}
+          onTouchCancel={onTouchCancel}
+        >
+          {segments.map((s, i) => (
+            <div key={s.id} role="tabpanel" id={`${baseId}-panel-${s.id}`} aria-labelledby={`${baseId}-tab-${s.id}`} hidden={i !== active}>
+              {panels[i]}
+            </div>
+          ))}
+        </div>
       </div>
       <p className="mt-6 text-center text-xs text-muted md:hidden" aria-hidden="true">Desliza para cambiar de apartado</p>
     </div>

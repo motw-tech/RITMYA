@@ -29,10 +29,23 @@
 .vz-app a, .vz-app button { -webkit-tap-highlight-color: transparent; }
 .vz-app :is(a, button):not(:disabled):active { opacity: .72; transition: opacity 60ms; }
 
+/* Pantalla interior cargando (AppShell): barra fina arriba. Sale a los 120 ms para no parpadear si llega al momento. */
+.vz-app-navbar {
+  position: absolute; inset: 0 0 auto 0; height: 3px; overflow: hidden; pointer-events: none;
+  opacity: 0; animation: vz-navbar-in 1ms linear 120ms forwards;
+}
+.vz-app-navbar::before {
+  content: ""; position: absolute; inset: 0 auto 0 0; width: 40%; border-radius: 0 3px 3px 0;
+  background: var(--color-brand, #ff5a36); animation: vz-navbar-run 900ms cubic-bezier(.4, 0, .2, 1) infinite;
+}
+@keyframes vz-navbar-in { to { opacity: 1; } }
+@keyframes vz-navbar-run { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
+
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*),
   ::view-transition-old(*),
   ::view-transition-new(*) {
     animation: none !important;
   }
+  .vz-app-navbar::before { animation: none; width: 100%; opacity: .5; }
 }

@@ -58,7 +58,8 @@ export default async function MyCampaigns({ searchParams }: { searchParams: Prom
   const s = await requireRole("creator");
   const admin = createAdminClient();
   const supabase = await createClient();
-  const [sp, todo, bundle, { data: strikes }, { data: requested, error: e1 }, { data: videos, error: e2 }, inApp] = await Promise.all([
+  // Todo lo que no depende de otra consulta, a la vez (audio de Joan, 10/12/2026: la app «va lenta»).
+  const [sp, todo, bundle, { data: strikes }, { data: requested, error: e1 }, { data: videos, error: e2 }, inApp, { data: accepted }, { data: changeVids }, { data: boosts }] = await Promise.all([
     searchParams,
     creatorTodo(s.userId),
     getMyCreator(s.userId),
@@ -73,15 +74,13 @@ export default async function MyCampaigns({ searchParams }: { searchParams: Prom
       .order("created_at", { ascending: false })
       .limit(40),
     isAppRequest(),
-  ]);
-  if (e1 || e2) reportError("MyCampaigns", e1 ?? e2, { userId: s.userId });
-  // Lo que cobra en cada campaña en la que está dentro (ya sin el sobreprecio ni la comisión) y el motivo de los rechazos.
-  const [{ data: accepted }, { data: changeVids }, { data: boosts }] = await Promise.all([
+    // Lo que cobra en cada campaña en la que está dentro (ya sin el sobreprecio ni la comisión) y el motivo de los rechazos.
     admin.from("campaign_applications").select("campaign_id, agreed_cents, markup_pct, creator_fee_pct, deadline_at").eq("creator_id", s.userId).eq("status", "accepted").limit(100),
     admin.from("campaign_videos").select("id, org_comment").eq("creator_id", s.userId).eq("status", "changes_requested").limit(50),
     // Boost code pedido por el artista y aún sin enviar (especificación de RITMYA).
     admin.from("campaign_videos").select("id, campaign_id").eq("creator_id", s.userId).not("boost_requested_at", "is", null).is("boost_code", null).order("boost_requested_at").limit(20),
   ]);
+  if (e1 || e2) reportError("MyCampaigns", e1 ?? e2, { userId: s.userId });
   const netOf = (campaignId: string) => {
     const a = (accepted ?? []).find((x) => x.campaign_id === campaignId);
     return a ? creatorNetCents(a.agreed_cents, a.markup_pct, a.creator_fee_pct) : null;
