@@ -16,19 +16,26 @@ import { getCommissions } from "@/lib/config";
 
 export default async function ArtistAccount({ searchParams }: { searchParams: Promise<{ email?: string }> }) {
   const s = await requireRole("artist");
-  // Datos de acceso de la cuenta mostrada (en modo vista, los de la persona observada, no los del admin).
-  const [access, sp, inApp] = await Promise.all([getAccountAuth(s), searchParams, isAppRequest()]);
-  // En la app (especificación del 20/11/2026), Cuenta es también el menú: desde aquí se llega a todo lo demás.
-  const [bundle, commissions] = inApp ? await Promise.all([getMyOrg(s), getCommissions()]) : [null, null];
+  // ¿Es la única persona activa de alguna de sus organizaciones? (al borrar la cuenta, esa organización se pausa)
+  const admin = createAdminClient();
+  const teamsP = admin
+    .from("organization_members")
+    .select("org_id, role, organizations(name)")
+    .eq("user_id", s.userId)
+    .eq("status", "active")
+    .then(async ({ data: mine }) => {
+      const orgIds = (mine ?? []).map((m) => m.org_id);
+      const { data: teams } = orgIds.length ? await admin.from("organization_members").select("org_id").in("org_id", orgIds).eq("status", "active") : { data: [] };
+      return { mine, alone: orgIds.some((id) => (teams ?? []).filter((t) => t.org_id === id).length <= 1) };
+    });
+  // Todo a la vez: antes eran 4 tandas seguidas (revisión de la app, 11/12/2026). Datos de acceso de la cuenta
+  // mostrada (en modo vista, los de la persona observada, no los del admin). En la app (especificación del
+  // 20/11/2026), Cuenta es también el menú: desde aquí se llega a todo lo demás (organización y referidos).
+  const [access, sp, inApp, appMenu, { mine, alone }] = await Promise.all([getAccountAuth(s), searchParams, isAppRequest(), Promise.all([getMyOrg(s), getCommissions()]), teamsP]);
+  const [bundle, commissions] = inApp ? appMenu : [null, null];
   // «Hasta un N %» con el % de referidos de Parámetros, no fijo (L-UI4): el tramo más alto.
   const referralPct = commissions ? Math.max(commissions.referral_artist_pct_1, commissions.referral_artist_pct_2, commissions.referral_artist_pct_3) : null;
   const emailStatus = sp.email === "confirmado" || sp.email === "pendiente" ? sp.email : undefined;
-  // ¿Es la única persona activa de alguna de sus organizaciones? (al borrar la cuenta, esa organización se pausa)
-  const admin = createAdminClient();
-  const { data: mine } = await admin.from("organization_members").select("org_id, role, organizations(name)").eq("user_id", s.userId).eq("status", "active");
-  const orgIds = (mine ?? []).map((m) => m.org_id);
-  const { data: teams } = orgIds.length ? await admin.from("organization_members").select("org_id").in("org_id", orgIds).eq("status", "active") : { data: [] };
-  const alone = orgIds.some((id) => (teams ?? []).filter((t) => t.org_id === id).length <= 1);
   return (
     <>
       {inApp ? (

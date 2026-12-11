@@ -249,17 +249,20 @@ export function capBands(raw: Record<string, Partial<Record<Format, RawBand>>>, 
  */
 export async function campaignPctsFor(campaigns: { id: string; org_id: string }[]): Promise<Map<string, number>> {
   const orgIds = [...new Set(campaigns.map((c) => c.org_id).filter(Boolean))];
-  const orgPct = new Map<string, number>();
-  if (orgIds.length) {
-    const { data } = await createAdminClient().from("organizations").select("id, service_pct").in("id", orgIds);
-    for (const o of data ?? []) orgPct.set(o.id, Number(o.service_pct ?? 20));
-  }
-  const fallback = (orgId: string | null | undefined) => (orgId ? orgPct.get(orgId) : null) ?? 20;
-  try {
-    return await campaignServicePcts(campaigns, fallback);
-  } catch {
+  // Las dos lecturas a la vez (revisión de la app, 11/12/2026: antes la de las campañas esperaba a la de las
+  // organizaciones). Las campañas sin % guardado quedan marcadas con -1 y se completan con el de su organización.
+  const NONE = -1;
+  const [orgs, stored] = await Promise.all([
+    orgIds.length ? createAdminClient().from("organizations").select("id, service_pct").in("id", orgIds).then((r) => r.data ?? []) : Promise.resolve([]),
     // L-D3: el fallo ya queda registrado. Para el creador es solo la barra del total de la campaña: mejor la del %
     // de la organización que dejarle sin la lista de campañas.
-    return new Map(campaigns.map((c) => [c.id, fallback(c.org_id)]));
-  }
+    campaignServicePcts(campaigns, () => NONE).catch(() => null),
+  ]);
+  const orgPct = new Map<string, number>();
+  for (const o of orgs) orgPct.set(o.id, Number(o.service_pct ?? 20));
+  const fallback = (orgId: string | null | undefined) => (orgId ? orgPct.get(orgId) : null) ?? 20;
+  return new Map(campaigns.map((c) => {
+    const pct = stored?.get(c.id);
+    return [c.id, pct == null || pct === NONE ? fallback(c.org_id) : pct];
+  }));
 }

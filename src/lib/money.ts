@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { formatMoney } from "@/lib/pricing";
 import { reportError } from "@/lib/db";
@@ -32,7 +33,8 @@ const EMPTY: CreatorMoneySummary = { generated_cents: 0, available_cents: 0, res
  * Solo el resumen (creator_money_summary), sin descargar movimientos ni cobros: para Inicio. Si falla, lanza (la
  * página muestra su error.tsx) en lugar de enseñar 0 € como si fuera el saldo.
  */
-export async function getMoneySummary(userId: string): Promise<MoneySummary> {
+// Memorizada por petición: el layout (pastilla de la cartera) y Mi cartera / Cuenta la piden en el mismo render.
+export const getMoneySummary = cache(async (userId: string): Promise<MoneySummary> => {
   const supabase = await createClient();
   const { data: totals, error } = await supabase.rpc("creator_money_summary", { p_creator: userId });
   if (error) {
@@ -53,7 +55,7 @@ export async function getMoneySummary(userId: string): Promise<MoneySummary> {
     in_review_cents: t.in_review_cents ?? 0,
     awaiting_publication_cents: t.awaiting_publication_cents ?? 0,
   };
-}
+});
 
 /** Comisión de gestión de un vídeo (auditoría de Joan, 05/12/2026, C2): el precio acordado, el % y lo que se descuenta. */
 export type EarningFee = { pct: number; price_cents: number; fee_cents: number };
@@ -69,13 +71,12 @@ async function earningFees(userId: string, earnings: Earning[]): Promise<Map<str
   if (!videoIds.length) return out;
   try {
     const admin = createAdminClient();
-    const videos = await inChunks(videoIds, (ids) => admin.from("campaign_videos").select("id, price_cents, application_id").eq("creator_id", userId).in("id", ids));
-    const apps = await inChunks(videos.map((v) => v.application_id), (ids) => admin.from("campaign_applications").select("id, markup_pct, creator_fee_pct").eq("creator_id", userId).in("id", ids));
-    const appById = new Map(apps.map((a) => [a.id, a]));
+    // Vídeo y su solicitud en una sola consulta (antes dos seguidas; revisión de la app, 11/12/2026).
+    const videos = await inChunks(videoIds, (ids) => admin.from("campaign_videos").select("id, price_cents, application_id, campaign_applications(markup_pct, creator_fee_pct, creator_id)").eq("creator_id", userId).in("id", ids));
     const videoById = new Map(videos.map((v) => [v.id, v]));
     for (const e of earnings) {
       const v = e.video_id ? videoById.get(e.video_id) : null;
-      const a = v?.application_id ? appById.get(v.application_id) : null;
+      const a = v?.campaign_applications?.creator_id === userId ? v.campaign_applications : null;
       if (!v || v.price_cents == null || !a || !(Number(a.creator_fee_pct) > 0)) continue;
       const price = creatorShareCents(v.price_cents, a.markup_pct);
       const fee = price - e.amount_cents;

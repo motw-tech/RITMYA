@@ -56,7 +56,7 @@ vi.mock("@/lib/supabase/admin", () => ({
     }),
   }),
 }));
-vi.mock("@/lib/auth", () => ({ getAuthUser: async () => state.user, getSession: async () => null, homeFor: (r: string) => (r === "artist" ? "/app/artista" : r === "admin" ? "/app/admin" : "/app/creador") }));
+vi.mock("@/lib/auth", () => ({ getAuthUser: async () => state.user, getSession: async () => null, homeFor: (r: string) => (r === "artist" ? "/app/artista" : r === "admin" ? "/app/admin" : "/app/creador"), startFor: (r: string) => (r === "artist" ? "/app/artista" : r === "admin" ? "/app/admin" : "/app/creador/campanas") }));
 vi.mock("@/lib/recovery-cookie", () => ({
   hasRecovery: async () => state.recovery,
   markRecovery: async (id: string) => void state.marked.push(id),

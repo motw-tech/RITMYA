@@ -73,6 +73,11 @@ export function SegmentedTabs({ segments, panels, initial, label }: { segments: 
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const touch = useRef<{ x: number; y: number; t: number; axis: "x" | "y" | null; dx: number } | null>(null);
   const track = useRef<HTMLDivElement | null>(null);
+  // Cada apartado recuerda hasta dónde se había bajado; al cambiar, si la barra había quedado arriba fuera de la vista,
+  // se vuelve a ella (antes se aterrizaba a media lista del otro apartado; revisión de la app, 11/12/2026).
+  const bar = useRef<HTMLDivElement | null>(null);
+  const segScroll = useRef<Record<number, number>>({});
+  const switched = useRef(false);
   /** Lado por el que entra el apartado nuevo (1: desde la derecha), para animarlo al pintarse. */
   const enterFrom = useRef<number>(0);
 
@@ -89,6 +94,12 @@ export function SegmentedTabs({ segments, panels, initial, label }: { segments: 
   // El apartado nuevo entra por el lado hacia el que se deslizó (o por el que corresponde al tocar la barra), sin esperar
   // a nada: ya está pintado, solo estaba oculto.
   useLayoutEffect(() => {
+    if (switched.current && bar.current) {
+      switched.current = false;
+      const barTop = bar.current.getBoundingClientRect().top + window.scrollY - 72;
+      const saved = segScroll.current[active] ?? 0;
+      if (window.scrollY > barTop) window.scrollTo(0, Math.max(barTop, saved));
+    }
     const el = track.current;
     const dir = enterFrom.current;
     enterFrom.current = 0;
@@ -106,6 +117,8 @@ export function SegmentedTabs({ segments, panels, initial, label }: { segments: 
     if (i < 0 || i >= segments.length || i === active) return;
     haptic("select");
     enterFrom.current = i > active ? 1 : -1;
+    segScroll.current[active] = window.scrollY;
+    switched.current = true;
     setActive(i);
     const url = new URL(window.location.href);
     url.searchParams.set(PARAM, segments[i].id);
@@ -169,7 +182,7 @@ export function SegmentedTabs({ segments, panels, initial, label }: { segments: 
 
   return (
     <div>
-      <div role="tablist" aria-label={label} className="vz-seg" onKeyDown={onKeyDown}>
+      <div ref={bar} role="tablist" aria-label={label} className="vz-seg" onKeyDown={onKeyDown}>
         {segments.map((s, i) => (
           <button
             key={s.id}

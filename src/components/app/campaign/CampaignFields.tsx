@@ -329,7 +329,7 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
         <label className="label" htmlFor="budget_eur">{budget.grossPct != null ? "Presupuesto total de la campaña (€, lo que paga el artista)" : "Presupuesto de la campaña (€)"}</label>
         {budget.editable ? (
           <>
-            <input className="input" id="budget_eur" name="budget_eur" type="number" step={eurStep} min="1" value={budgetEur} onChange={(e) => setBudgetEur(e.target.value)} required={(appStep != null || artistProp) && budgetRequired} />
+            <input className="input" id="budget_eur" name="budget_eur" type="number" inputMode="decimal" step={eurStep} min="1" value={budgetEur} onChange={(e) => setBudgetEur(e.target.value)} required={(appStep != null || artistProp) && budgetRequired} />
             {appStep != null && (
               <div className="mt-3" data-no-swipe>
                 <input type="range" className="w-full accent-brand" min={500} max={10000} step={50} value={Math.min(10000, Math.max(500, Number(budgetEur) || 500))} onChange={(e) => setBudgetEur(e.target.value)} aria-label="Presupuesto de la campaña" />
@@ -422,7 +422,7 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
         <div>
           <input type="hidden" name="suggested_min_eur" value={v?.suggested_min_cents != null ? v.suggested_min_cents / 100 : ""} />
           <label className="label" htmlFor="suggested_max_eur">Máximo € por vídeo (opcional)</label>
-          <input className="input" id="suggested_max_eur" name="suggested_max_eur" type="number" step={eurStep} min="0" defaultValue={v?.suggested_max_cents != null ? v.suggested_max_cents / 100 : ""} placeholder="Sin máximo" />
+          <input className="input" id="suggested_max_eur" name="suggested_max_eur" type="number" inputMode="decimal" step={eurStep} min="0" defaultValue={v?.suggested_max_cents != null ? v.suggested_max_cents / 100 : ""} placeholder="Sin máximo" />
           <Err errors={errors} name="suggested_max_eur" />
           <p className="help">Ningún creador podrá proponer por encima.</p>
         </div>
@@ -430,7 +430,7 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label className="label" htmlFor="suggested_min_eur">Orientación mín. por vídeo (€)</label>
-          <input className="input" id="suggested_min_eur" name="suggested_min_eur" type="number" step={eurStep} min="0" defaultValue={v?.suggested_min_cents != null ? v.suggested_min_cents / 100 : ""} />
+          <input className="input" id="suggested_min_eur" name="suggested_min_eur" type="number" inputMode="decimal" step={eurStep} min="0" defaultValue={v?.suggested_min_cents != null ? v.suggested_min_cents / 100 : ""} />
           <Err errors={errors} name="suggested_min_eur" />
         </div>
         <div>

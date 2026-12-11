@@ -27,15 +27,20 @@ import type { FiscalInput } from "@/lib/creator/validation";
  */
 export async function CreatorAccountView({ searchParams, mode }: { searchParams: Promise<{ email?: string }>; mode: "web" | "app-menu" | "app-profile" }) {
   const s = await requireRole("creator");
-  const [bundle, params, supabase, sp, com] = await Promise.all([getMyCreator(s.userId), getPricingParams(), createClient(), searchParams, getCommissions()]);
-  if (!bundle) redirect("/app/creador/onboarding");
-  const { creator, accounts } = bundle;
-  // Datos de acceso de la cuenta mostrada (en modo vista, los del creador observado, no los del admin).
-  const [{ data: strikes }, access, { data: money, error: moneyError }] = await Promise.all([
+  const supabase = await createClient();
+  // Todo a la vez (antes en dos tandas seguidas; revisión de la app, 11/12/2026). Datos de acceso de la cuenta mostrada:
+  // en modo vista, los del creador observado, no los del admin.
+  const [bundle, params, sp, com, { data: strikes }, access, { data: money, error: moneyError }] = await Promise.all([
+    getMyCreator(s.userId),
+    getPricingParams(),
+    searchParams,
+    getCommissions(),
     supabase.from("creator_strikes").select("*").eq("creator_id", s.userId).order("created_at", { ascending: false }),
     getAccountAuth(s),
     supabase.rpc("creator_money_summary", { p_creator: s.userId }),
   ]);
+  if (!bundle) redirect("/app/creador/onboarding");
+  const { creator, accounts } = bundle;
   const { provider, hasPassword } = access;
   // Sin el saldo no se puede ofrecer la baja con su confirmación: lanza (error.tsx) en vez de tratarlo como 0 €.
   if (moneyError) throw new Error("No se ha podido leer tu saldo.");

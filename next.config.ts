@@ -71,6 +71,8 @@ const nextConfig: NextConfig = {
   async redirects() {
     const r = (source: string, destination: string) => ({ source, destination, permanent: false });
     return [
+      // /app/creador no tiene pantalla: abre Campañas. Aquí, sin pasar por el layout del panel (revisión de la app, 11/12/2026).
+      r("/app/creador", "/app/creador/campanas"),
       r("/app/creador/perfil", "/app/creador/cuenta"),
       r("/app/creador/ajustes", "/app/creador/cuenta"),
       r("/app/admin/web/mensajes", "/app/admin/mensajes"),

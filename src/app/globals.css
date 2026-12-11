@@ -428,9 +428,12 @@ html:has(body .vz-auth), html:has(body .vz-auth) body { background: #0c0c0e; col
 .vz-panel tbody tr {
   @apply border-t border-border;
 }
-.admin-ui tbody tr:hover,
-.vz-panel tbody tr:hover {
-  background: color-mix(in srgb, var(--background) 70%, transparent);
+/* Solo con ratón: en el móvil el :hover se queda pegado tras tocar (revisión de la app, 11/12/2026). */
+@media (hover: hover) {
+  .admin-ui tbody tr:hover,
+  .vz-panel tbody tr:hover {
+    background: color-mix(in srgb, var(--background) 70%, transparent);
+  }
 }
 
 /* Piezas de los paneles de creador y artista en claro (10/11/2026). */
@@ -440,7 +443,7 @@ html:has(body .vz-auth), html:has(body .vz-auth) body { background: #0c0c0e; col
 .vz-panel .input { background: var(--surface); }
 .vz-panel .vz-tile { border-radius: var(--radius-card); border: 1px solid var(--border); background: var(--surface); padding: .85rem 1rem; box-shadow: 0 1px 2px rgba(16,17,20,.04); }
 .vz-panel .vz-chip { display: inline-flex; align-items: center; gap: .35rem; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); padding: .3rem .65rem; font-size: .78rem; font-weight: 500; color: var(--muted); transition: all .15s; }
-.vz-panel .vz-chip:hover { color: var(--foreground); border-color: color-mix(in srgb, var(--foreground) 25%, transparent); }
+@media (hover: hover) { .vz-panel .vz-chip:hover { color: var(--foreground); border-color: color-mix(in srgb, var(--foreground) 25%, transparent); } }
 .vz-panel .vz-chip[data-on="true"] { border-color: var(--foreground); background: var(--foreground); color: #fff; }
 .vz-panel .vz-chip:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 .vz-panel .vz-chip:disabled { cursor: not-allowed; opacity: .45; }
@@ -537,7 +540,7 @@ html:has(body :is(.vz-app, .vz-paper)), html:has(body :is(.vz-app, .vz-paper)) b
 :is(.vz-app, .vz-paper) .vz-app-tag-navy { border-color: transparent; background: var(--navy); color: var(--cream); }
 /* Botón principal: naranja, 52 px de alto, radio 14 px. Secundario: blanco con borde. */
 :is(.vz-app, .vz-paper) .vz-app-btn { display: inline-flex; min-height: 52px; align-items: center; justify-content: center; gap: .5rem; border-radius: 14px; background: var(--brand); padding: 0 1.25rem; font-size: 16px; font-weight: 700; color: var(--on-brand); transition: filter .15s, opacity .15s; }
-:is(.vz-app, .vz-paper) .vz-app-btn:hover { filter: brightness(1.04); }
+@media (hover: hover) { :is(.vz-app, .vz-paper) .vz-app-btn:hover { filter: brightness(1.04); } }
 :is(.vz-app, .vz-paper) .vz-app-btn:disabled, :is(.vz-app, .vz-paper) .vz-app-btn[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
 :is(.vz-app, .vz-paper) .vz-app-btn-sm { min-height: 44px; border-radius: 14px; font-size: 15px; padding: 0 1.1rem; }
 :is(.vz-app, .vz-paper) .vz-app-btn-ghost { display: inline-flex; min-height: 52px; align-items: center; justify-content: center; gap: .5rem; border-radius: 14px; border: 1px solid var(--border); background: var(--surface); padding: 0 1.25rem; font-size: 16px; font-weight: 700; color: var(--foreground); }
@@ -633,3 +636,20 @@ html:has(body :is(.vz-app, .vz-paper)), html:has(body :is(.vz-app, .vz-paper)) b
 /* Acceso en la app (oscuro): «Continuar con Apple» en crema y el resto (Google…) en oscuro, como en el diseño. */
 .vz-auth .vz-auth-btn[data-provider="apple"] { background: #f4efe7; border-color: transparent; color: #160804; --au-icon-mono: #160804; }
 .vz-auth .vz-auth-btn[data-provider]:not([data-provider="apple"]) { background: #1a1715; border-color: rgba(255, 255, 255, .14); color: #f4efe7; }
+
+/* ---------- App: tacto de app y no de web (revisión de la app, 11/12/2026) ----------
+   Sin el destello gris al tocar; mantener pulsado un botón, una pestaña o una tarjeta no selecciona texto ni abre la
+   vista previa del enlace (el texto normal se sigue pudiendo seleccionar y copiar); campos de 48 px con letra de 16 px
+   (con menos, iOS acerca la página); zonas de toque de al menos 44 px; y con el teclado abierto se esconde el menú
+   inferior, que es fijo y tapaba el campo en el que se escribe. */
+.vz-app { -webkit-tap-highlight-color: transparent; }
+.vz-app :is(a, button, [role="tab"], label, summary, nav) { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.vz-app :is(.input, .vz-auth-input) { min-height: 48px; border-radius: 12px; padding: .7rem .9rem; font-size: 16px; }
+.vz-app textarea:is(.input, .vz-auth-input) { min-height: 96px; }
+.vz-app .label { font-size: 14px; }
+.vz-app .vz-text-btn { min-height: 44px; min-width: 44px; }
+.vz-app .btn-ghost { min-height: 44px; }
+.vz-app:has(:is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]), textarea, select, [contenteditable="true"]):focus) .vz-tabbar { display: none; }
+/* Barra de apartados fija bajo la cabecera mientras se baja por la lista (con un borde del color del fondo para que lo
+   que pasa por detrás no asome entre ella y la cabecera). */
+.vz-app .vz-seg { position: sticky; top: calc(4rem + 4px); z-index: 20; box-shadow: 0 0 0 6px var(--background); }

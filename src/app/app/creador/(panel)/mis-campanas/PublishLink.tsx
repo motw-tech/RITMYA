@@ -28,7 +28,7 @@ export function PublishLink({ campaignId, videoId, label = "Enviar vídeo" }: { 
   return (
     <div className="mt-3 space-y-2">
       <label className="block text-sm font-semibold" htmlFor={`${id}-url`}>Enlace de tu TikTok</label>
-      <input id={`${id}-url`} className="input min-h-12 w-full text-[15px]" placeholder="https://www.tiktok.com/@tu_usuario/video/…" value={url} onChange={(e) => setUrl(e.target.value)} maxLength={400} inputMode="url" autoCapitalize="none" autoCorrect="off" />
+      <input id={`${id}-url`} className="input min-h-12 w-full text-[15px]" placeholder="https://www.tiktok.com/@tu_usuario/video/…" value={url} onChange={(e) => setUrl(e.target.value)} maxLength={400} inputMode="url" enterKeyHint="send" autoCapitalize="none" autoCorrect="off" />
       <button type="button" className="vz-app-btn w-full" disabled={pending || url.trim().length < 10} onClick={send}>{pending ? "Enviando…" : label}</button>
       <FormMessage msg={msg} className="text-sm" />
     </div>

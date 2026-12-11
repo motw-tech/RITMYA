@@ -229,10 +229,15 @@ export async function requireRole(role: UserRole): Promise<SessionInfo> {
 }
 
 /** Email, proveedor y si tiene contraseña de la cuenta que se está mostrando (la observada en modo vista). */
-export async function getAccountAuth(s: SessionInfo): Promise<{ email: string; provider: string; hasPassword: boolean }> {
-  const { data } = await createAdminClient().rpc("auth_users_by_ids", { p_ids: [s.userId] });
+// Memorizada por petición (por usuario): el layout y la página (Mi cartera, Cuenta) la piden en el mismo render.
+const accountAuthFor = cache(async (userId: string, fallbackEmail: string): Promise<{ email: string; provider: string; hasPassword: boolean }> => {
+  const { data } = await createAdminClient().rpc("auth_users_by_ids", { p_ids: [userId] });
   const u = data?.[0];
-  return { email: u?.email ?? s.email, provider: u?.provider ?? "email", hasPassword: u?.has_password === true };
+  return { email: u?.email ?? fallbackEmail, provider: u?.provider ?? "email", hasPassword: u?.has_password === true };
+});
+
+export async function getAccountAuth(s: SessionInfo): Promise<{ email: string; provider: string; hasPassword: boolean }> {
+  return accountAuthFor(s.userId, s.email);
 }
 
 /** ¿Se ha identificado el usuario (contraseña, enlace, recuperación, red social…) hace menos de `minutes` minutos? */
@@ -240,6 +245,15 @@ export async function authenticatedWithin(minutes: number): Promise<boolean> {
   const supabase = await createClient();
   const { data } = await supabase.auth.getClaims();
   return amrWithin(data?.claims?.amr, minutes);
+}
+
+/**
+ * Primera pantalla de cada rol, sin saltos: /app/creador solo redirige a Campañas, así que al abrir la app o al entrar
+ * se va directo (cada redirección es un viaje más del móvil al servidor; revisión de la app, 11/12/2026). El artista
+ * sigue pasando por /app/artista, que decide según tenga organización o no.
+ */
+export function startFor(role: UserRole): string {
+  return role === "creator" ? "/app/creador/campanas" : homeFor(role);
 }
 
 export function homeFor(role: UserRole): string {
