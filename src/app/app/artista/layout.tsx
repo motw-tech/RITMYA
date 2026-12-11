@@ -26,14 +26,14 @@ export default async function ArtistLayout({ children }: { children: React.React
   // getMyOrg), a la vez que se leen la organización y su equipo; sin organización no se enseñan.
   // Con la membresía ya leída (sin volver a pedirla) y la facturación a la vez que lo demás: antes eran 5 viajes a la
   // base de datos seguidos antes de pintar nada, ahora 3 (revisión de la app, 11/12/2026).
-  const countsP = activeMembership(s.userId).then((m) =>
-    m ? Promise.all([orgPendingCounts(m.org_id, s.userId, m), EVENTS_ENABLED ? orgEventPendingCount(m.org_id) : 0, orgBillingStatus(m.org_id).catch(() => null)] as const) : null,
-  );
-  const [bundle, theme, panel, invites, orgCounts, inApp, access] = await Promise.all([getMyOrg(s), getTheme(), getPanelContent(), pendingInvitations(s.userId), countsP, isAppRequest(), s.viewingAs ? null : getAccountAuth(s).catch(() => null)]);
+  // En la app, el punto de «Mis campañas» llega después por streaming: la barra se pinta sin esperar a los contadores.
+  const memberP = activeMembership(s.userId);
+  const countsP = memberP.then((m) => (m ? Promise.all([orgPendingCounts(m.org_id, s.userId, m), EVENTS_ENABLED ? orgEventPendingCount(m.org_id) : 0] as const) : null));
+  const billingP = memberP.then((m) => (m ? orgBillingStatus(m.org_id).catch(() => null) : null));
+  const [bundle, theme, panel, invites, billingAll, inApp, access] = await Promise.all([getMyOrg(s), getTheme(), getPanelContent(), pendingInvitations(s.userId), billingP, isAppRequest(), s.viewingAs ? null : getAccountAuth(s).catch(() => null)]);
   // Alta desde el admin o invitación al equipo (13/11/2026): entra con el enlace y luego no puede entrar con contraseña
   // porque no tiene. Se le pide crearla.
   const needsPassword = !!access && access.provider === "email" && !access.hasPassword;
-  const [counts, eventsTodo, billingAll] = bundle && orgCounts ? orgCounts : [{ todo: 0, unread: 0 }, 0, null];
   // A17 de la auditoría de Joan: 7 días desde el alta para completar los datos fiscales (sin ellos no se publica nada y,
   // pasado el plazo, tampoco se crean campañas).
   const billing = bundle ? billingAll : null;
@@ -81,7 +81,7 @@ export default async function ArtistLayout({ children }: { children: React.React
       <AppShell
         role="artista"
         logo={{ src: theme.logo_url, height: theme.logo_height, name: theme.site_name }}
-        pendingDot={counts.todo > 0}
+        pendingDot={countsP.then((c) => !!bundle && !!c && c[0].todo > 0).catch(() => false)}
         viewingAs={s.viewingAs ? { adminEmail: s.viewingAs.adminEmail, userName: s.profile.full_name || s.email, exitAction: stopViewAs } : undefined}
       >
         {notices}
@@ -98,6 +98,8 @@ export default async function ArtistLayout({ children }: { children: React.React
   // Web (rediseño del 26/11/2026, «web artista.pdf»): «+ Crear campaña», Mis campañas y Saldo y facturas; «Tu sello» con
   // Cuenta, Equipo, Invita y gana y Ayuda. Avisos es la campana de arriba; Macroinfluencers se abre desde Crear campaña;
   // Eventos, si están activados, sigue en el menú. Inicio lleva a Mis campañas.
+  const orgCounts = await countsP;
+  const [counts, eventsTodo] = bundle && orgCounts ? orgCounts : [{ todo: 0, unread: 0 }, 0];
   const nav: PaperNavGroup[] = [
     {
       items: [

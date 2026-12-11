@@ -2,6 +2,7 @@ import { Banner, Notice, Panel, SectionTitle } from "@/components/app/creator/ui
 import { getAccountAuth, requireRole } from "@/lib/auth";
 import { signOut } from "@/app/(auth)/actions";
 import { stopViewAs } from "@/lib/view-as";
+import { SubmitButton } from "@/components/app/SubmitButton";
 import { PasswordChange } from "@/components/app/PasswordChange";
 import { EmailChange } from "@/components/app/EmailChange";
 import { SignOutEverywhere } from "@/components/app/SignOutEverywhere";
@@ -57,7 +58,7 @@ export default async function ArtistAccount({ searchParams }: { searchParams: Pr
           <Panel>
             <SectionTitle icon="logout">Modo vista</SectionTitle>
             <form action={stopViewAs}>
-              <button className="btn-secondary min-h-11">Volver al admin</button>
+              <SubmitButton className="btn-secondary min-h-11" pendingText="Volviendo…">Volver al admin</SubmitButton>
             </form>
           </Panel>
         </div>
@@ -101,7 +102,7 @@ export default async function ArtistAccount({ searchParams }: { searchParams: Pr
               </div>
               <div className="flex flex-wrap items-center gap-3">
                 <form action={signOut}>
-                  <button className="btn-secondary min-h-11">Cerrar sesión</button>
+                  <SubmitButton className="btn-secondary min-h-11" pendingText="Cerrando sesión…">Cerrar sesión</SubmitButton>
                 </form>
                 <SignOutEverywhere />
               </div>

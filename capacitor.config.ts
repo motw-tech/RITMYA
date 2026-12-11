@@ -31,6 +31,9 @@ const config: CapacitorConfig = {
     contentInset: "automatic",
     backgroundColor: "#0c0c0e",
     limitsNavigationsToAppBoundDomains: false,
+    // Sin la vista previa de Safari al mantener pulsado un enlace (revisión de la app, 11/12/2026): en una app no se
+    // espera. La web también la quita con -webkit-touch-callout (globals.css, .vz-app), pero no en las pantallas de acceso.
+    allowsLinkPreview: false,
   },
   android: {
     // Mismo número de build que iOS: la web decide qué ofrecer por él (src/lib/app-client.ts). Sin google-services.json

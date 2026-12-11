@@ -13,7 +13,7 @@ function Row({ r, i, meId }: { r: RankRow; i: number; meId?: string }) {
       <span className="w-7 text-center text-lg">{MEDAL[i] ? <span role="img" aria-label={`Puesto ${i + 1}`}>{MEDAL[i]}</span> : <span className="text-xs font-bold text-subtle">{i + 1}</span>}</span>
       {r.avatar ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={r.avatar} alt="" className="h-8 w-8 rounded-full object-cover" referrerPolicy="no-referrer" />
+        <img src={r.avatar} alt="" loading="lazy" decoding="async" className="h-8 w-8 rounded-full object-cover" referrerPolicy="no-referrer" />
       ) : (
         <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand/20 text-xs font-bold text-brand" aria-hidden>{r.name[0]?.toUpperCase()}</span>
       )}

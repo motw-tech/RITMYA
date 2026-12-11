@@ -1,12 +1,13 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useLayoutEffect, useRef, useState, useTransition, ViewTransition } from "react";
+import { Suspense, use, useEffect, useLayoutEffect, useRef, useState, useTransition, ViewTransition } from "react";
 import { backAction, isAncestorNav, isForwardNav } from "@/lib/app-nav";
 import { haptic } from "@/lib/native";
 import { Logo, type LogoImage } from "@/components/Logo";
 import { Icon, type IconName } from "@/components/app/icons";
 import { BottomSheet } from "./BottomSheet";
+import { SubmitButton } from "@/components/app/SubmitButton";
 import "./app-transitions.css";
 
 export interface AppMenuItem {
@@ -75,6 +76,24 @@ const FORWARD_TRANSITION = ["vz-forward"];
  * Cabecera con el logo (o volver en las páginas interiores); en el creador, además, la pastilla de la cartera (→ Mi
  * cartera) y «+» (hoja «Más»). El artista no tiene nada arriba. En la web se usa PaperShell.
  */
+/** Un valor que puede llegar después (promesa del layout): la barra y la cabecera se pintan sin esperarlo. */
+type Later<T> = T | Promise<T>;
+function useLater<T>(v: Later<T>): T {
+  return v instanceof Promise ? use(v) : v;
+}
+function BalanceText({ value }: { value: Later<string | undefined> }) {
+  return <>{useLater(value) ?? "—"}</>;
+}
+function PendingDot({ value }: { value: Later<boolean> }) {
+  if (!useLater(value)) return null;
+  return (
+    <>
+      <span className="vz-tabbar-dot" aria-hidden="true" />
+      <span className="sr-only"> (tienes algo por hacer)</span>
+    </>
+  );
+}
+
 export function AppShell({
   role,
   logo,
@@ -86,12 +105,12 @@ export function AppShell({
 }: {
   role: AppRole;
   logo?: LogoImage;
-  /** Solo creador: cartera ya formateada («500 €»), o «—» si no se ha podido leer. */
-  balance?: string;
+  /** Solo creador: cartera ya formateada («500 €»), o «—» si no se ha podido leer. Puede llegar después (promesa). */
+  balance?: Later<string>;
   /** Solo creador: hoja «Más». */
   menu?: AppMenuItem[];
-  /** Punto naranja en «Mis campañas»: hay algo por hacer. */
-  pendingDot?: boolean;
+  /** Punto naranja en «Mis campañas»: hay algo por hacer. Puede llegar después (promesa). */
+  pendingDot?: Later<boolean>;
   viewingAs?: { adminEmail: string; userName: string; exitAction: () => Promise<void> };
   children: React.ReactNode;
 }) {
@@ -262,17 +281,18 @@ export function AppShell({
     if (!t.match(pathname)) setTapped({ href: t.href, from: pathname });
   };
 
-  const sideTab = (t: Tab, dot: boolean) => {
+  const sideTab = (t: Tab, dot: Later<boolean>) => {
     const active = isActive(t);
     return (
       <li className="flex-1">
         <Link href={t.href} prefetch replace scroll={false} transitionTypes={TAB_TRANSITION} onClick={(e) => onTab(t, e)} aria-current={active ? "page" : undefined} className={`flex h-full flex-col items-center justify-center gap-1 text-[12px] font-semibold ${active ? "text-brand-ink" : "text-muted"}`}>
           <span className="relative">
             <Icon name={t.icon} size={24} strokeWidth={active ? 2.1 : 1.8} />
-            {dot && <span className="vz-tabbar-dot" aria-hidden="true" />}
+            <Suspense fallback={null}>
+              <PendingDot value={dot} />
+            </Suspense>
           </span>
           {t.label}
-          {dot && <span className="sr-only"> (tienes algo por hacer)</span>}
         </Link>
       </li>
     );
@@ -285,7 +305,7 @@ export function AppShell({
         <div className="relative z-[60] flex min-h-10 items-center justify-center gap-x-3 bg-brand px-4 py-1.5 text-center text-xs font-semibold text-on-brand">
           <span>Modo vista de <strong>{viewingAs.userName}</strong>: solo lectura.</span>
           <form action={viewingAs.exitAction}>
-            <button className="rounded-full bg-white/20 px-3 py-1 hover:bg-white/30">Volver al admin</button>
+            <SubmitButton className="rounded-full bg-white/20 px-3 py-1 hover:bg-white/30" pendingText="Volviendo…">Volver al admin</SubmitButton>
           </form>
         </div>
       )}
@@ -301,8 +321,11 @@ export function AppShell({
           )}
           {role === "creador" && (
             <div className="ml-auto flex items-center gap-2.5">
-              <Link href="/app/creador/dinero" className="inline-flex h-11 items-center gap-2 rounded-full border border-border bg-surface px-4 text-[15px] font-bold tabular-nums text-foreground" aria-label={`Mi cartera: ${balance ?? "—"}`}>
-                <Icon name="wallet" size={18} /> {balance ?? "—"}
+              <Link href="/app/creador/dinero" className="inline-flex h-11 items-center gap-2 rounded-full border border-border bg-surface px-4 text-[15px] font-bold tabular-nums text-foreground" >
+                <Icon name="wallet" size={18} /> <span className="sr-only">Mi cartera: </span>
+                <Suspense fallback="—">
+                  <BalanceText value={balance} />
+                </Suspense>
               </Link>
               {menu && (
                 <BottomSheet

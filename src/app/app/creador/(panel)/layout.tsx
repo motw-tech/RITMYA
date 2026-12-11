@@ -61,7 +61,17 @@ async function walletFor(userId: string): Promise<number | null> {
 
 export default async function CreatorLayout({ children }: { children: React.ReactNode }) {
   const s = await requireRole("creator");
-  const [bundle, theme, panel, todo, inApp, access, unread, wallet] = await Promise.all([getMyCreator(s.userId), getTheme(), getPanelContent(), creatorPendingCounts(s.userId), isAppRequest(), s.viewingAs ? null : getAccountAuth(s).catch(() => null), unreadCreatorNotices(s.userId), walletFor(s.userId)]);
+  // En la app, la barra de abajo y la cabecera se pintan sin esperar a la cartera ni a lo pendiente (revisión de la app,
+  // 11/12/2026): llegan después por streaming. Si lo pendiente falla, sin punto (antes rompía todo el panel).
+  const walletP = walletFor(s.userId);
+  // Avisos sin leer: solo la web los enseña (la campana); se piden ya, a la vez que lo demás, y en la app no se piden.
+  const inAppP = isAppRequest();
+  const unreadP = inAppP.then((app) => (app ? 0 : unreadCreatorNotices(s.userId)));
+  const todoP = creatorPendingCounts(s.userId).catch((e) => {
+    reportError("creatorPendingCounts", e, { userId: s.userId });
+    return { campaigns: 0, videos: 0 };
+  });
+  const [bundle, theme, panel, inApp, access] = await Promise.all([getMyCreator(s.userId), getTheme(), getPanelContent(), inAppP, s.viewingAs ? null : getAccountAuth(s).catch(() => null)]);
   // Alta desde el admin con enlace de acceso: sin contraseña no puede entrar con email. Se le pide crearla.
   const needsPassword = !!access && access.provider === "email" && !access.hasPassword;
   if (!bundle || bundle.creator.review_status === "incomplete") redirect("/app/creador/onboarding");
@@ -93,9 +103,9 @@ export default async function CreatorLayout({ children }: { children: React.Reac
       <AppShell
         role="creador"
         logo={{ src: theme.logo_url, height: theme.logo_height, name: theme.site_name }}
-        balance={wallet === null ? "—" : formatMoney(wallet)}
+        balance={walletP.then((w) => (w === null ? "—" : formatMoney(w)))}
         menu={menu}
-        pendingDot={todo.campaigns + todo.videos > 0}
+        pendingDot={todoP.then((t) => t.campaigns + t.videos > 0)}
         viewingAs={s.viewingAs ? { adminEmail: s.viewingAs.adminEmail, userName: creator.display_name || s.email, exitAction: stopViewAs } : undefined}
       >
         {notices}
@@ -109,6 +119,7 @@ export default async function CreatorLayout({ children }: { children: React.Reac
     );
   }
 
+  const [todo, unread, wallet] = await Promise.all([todoP, unreadP, walletP]);
   // Enlaces de la comunidad (WhatsApp…) del Panel de creador, al final del menú.
   const community = panel.community_url ? { url: panel.community_url, label: panel.community_label } : null;
   const navGroups = groups(todo, community);

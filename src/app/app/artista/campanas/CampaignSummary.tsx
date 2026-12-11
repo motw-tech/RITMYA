@@ -107,7 +107,7 @@ export function CampaignSummary({ formRef, prices, showFee }: { formRef: RefObje
       <div className="mt-3 flex items-center gap-3">
         {v.cover ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={v.cover} alt="" className="h-14 w-14 shrink-0 rounded-xl border border-border object-cover" />
+          <img src={v.cover} alt="" loading="lazy" decoding="async" className="h-14 w-14 shrink-0 rounded-xl border border-border object-cover" />
         ) : (
           <span className="vz-app-cover h-14 w-14 shrink-0 rounded-xl" aria-hidden="true" />
         )}
