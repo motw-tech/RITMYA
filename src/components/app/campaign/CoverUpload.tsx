@@ -1,6 +1,5 @@
 "use client";
 import { useRef, useState } from "react";
-import { createClient } from "@/lib/supabase/client";
 import { confirmCampaignCover, prepareCampaignCover } from "@/lib/campaign-cover-actions";
 import { CAMPAIGN_COVER_ACCEPT, CAMPAIGN_COVER_MAX_MB, CAMPAIGN_COVER_TYPES } from "@/lib/campaign-cover";
 import { CoverCropper } from "./CoverCropper";
@@ -35,7 +34,7 @@ export function CoverUpload({ defaultValue, orgId }: { defaultValue: string | nu
     try {
       const prep = await prepareCampaignCover({ name: file.name, size: file.size, type: file.type, orgId });
       if (!prep.ok) return setError(prep.error);
-      const { error: upError } = await createClient().storage.from("media").uploadToSignedUrl(prep.path, prep.token, file, { contentType: file.type, cacheControl: "31536000" });
+      const { error: upError } = await (await import("@/lib/supabase/client")).createClient().storage.from("media").uploadToSignedUrl(prep.path, prep.token, file, { contentType: file.type, cacheControl: "31536000" });
       if (upError) return setError(`No se pudo subir: ${upError.message}`);
       const check = await confirmCampaignCover(prep.path, orgId);
       if (!check.ok) return setError(check.error ?? "El archivo no es válido.");

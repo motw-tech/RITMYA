@@ -57,7 +57,7 @@ export function MacroCard({ orgId, macro, canPropose }: { orgId: string; macro: 
       <div className="flex items-start gap-3">
         {macro.avatar ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={macro.avatar} alt="" className="h-12 w-12 shrink-0 rounded-full object-cover" />
+          <img src={macro.avatar} alt="" loading="lazy" decoding="async" className="h-12 w-12 shrink-0 rounded-full object-cover" />
         ) : (
           <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-foreground/[0.07] text-lg font-semibold">{macro.name.charAt(0).toUpperCase()}</span>
         )}

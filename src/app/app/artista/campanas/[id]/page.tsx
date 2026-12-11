@@ -74,9 +74,7 @@ function platformOf(url: string): { label: string; icon: IconName } {
 }
 
 export default async function ArtistCampaignDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ t?: string; estado?: string; creador?: string; p?: string; creada?: string; ampliar?: string; sound?: string }> }) {
-  const s = await requireRole("artist");
-  const { id } = await params;
-  const sp = await searchParams;
+  const [s, { id }, sp, inApp, iosApp] = await Promise.all([requireRole("artist"), params, searchParams, isAppRequest(), isIosAppRequest()]);
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   // Auditoría 14/11/2026: campañas, propuestas y vídeos guardan importes en neto; el artista ya no los lee con su sesión
   // (RLS) sino aquí, en el servidor, y la campaña se valida contra su organización antes de pintar nada.
@@ -84,9 +82,23 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   // La organización sale de la campaña (los enlaces de los emails abren aunque no sea la activa) (#147). La campaña,
   // los vídeos y lo demás que se lee con RLS se piden a la vez y la campaña se valida después contra la organización.
   // Listas completas paginando con .range() (#auditoría I9): PostgREST corta a 1000 filas sin avisar. Desempate por id.
-  const [bundle, { data: campaign }, lite, approvedFull, activeOrg, apps, txs, { data: budgetReq }, { data: changeReq }, flow, commissions] = await Promise.all([
-    getOrgForCampaign(s, id),
-    supabase.from("campaigns").select("*").eq("id", id).neq("status", "draft").maybeSingle(),
+  // Velocidad en la app (11/12/2026): todo lo que solo depende del id (la página de vídeos, la bolsa, el % de servicio,
+  // los parámetros de precio) va en esta misma tanda, y lo que depende de la organización o de la campaña se encadena a
+  // su promesa en vez de esperar a la tanda entera. Antes eran 5 viajes seguidos a la base de datos; ahora 2 o 3.
+  const creatorFilter = sp.creador && /^[0-9a-f-]{36}$/i.test(sp.creador) ? sp.creador : null;
+  const page = Math.max(1, Number(sp.p) || 1);
+  // Sin filtros de estado ni en la app (RITMYA, 24/11/2026) ni en la web (auditoría de Joan, 05/12/2026): la pestaña
+  // Vídeos enseña todos en una sola lista (videoList). Solo queda el filtro por creador.
+  const filter = VIDEO_FILTER;
+  let videosQ = supabase.from("campaign_videos").select("*", { count: "exact" }).eq("campaign_id", id).in("status", filter.statuses).order("created_at", { ascending: filter.key === "pendientes" || filter.key === "publicacion" }).order("id");
+  if (filter.pub) videosQ = videosQ.in("publication_status", filter.pub);
+  if (filter.review) videosQ = videosQ.not("verification", "is", null);
+  if (creatorFilter) videosQ = videosQ.eq("creator_id", creatorFilter);
+  const bundleP = getOrgForCampaign(s, id);
+  const campaignP = supabase.from("campaigns").select("*").eq("id", id).neq("status", "draft").maybeSingle();
+  const [bundle, { data: campaign }, lite, approvedFull, activeOrg, apps, txs, { data: budgetReq }, { data: changeReq }, flow, commissions, pct, { data: videos, count: videoTotal }, budget, freeOrg, prizes, siblings, pricingParams] = await Promise.all([
+    bundleP,
+    campaignP,
     // Para contadores (filtros, por creador y fuera de plazo): solo columnas ligeras de todos los vídeos (#257).
     fetchAll((from, to) => supabase.from("campaign_videos").select("id, creator_id, application_id, status, publication_status").eq("campaign_id", id).order("id").range(from, to)),
     // Resultados (#146): todos los vídeos aprobados, no solo la página del filtro.
@@ -100,6 +112,16 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
     getCampaignFlow(),
     // Campañas del sistema anterior: para estimar la reserva del posible bonus de una propuesta (se fija al aceptarla).
     getCommissions().catch(() => null),
+    // Importes como los ve el artista: el % de servicio de la campaña (fijado al crearla); sin fila, el de la organización.
+    campaignServicePct(id, async () => Number((await bundleP)?.org.service_pct ?? 0) || 0),
+    videosQ.range((page - 1) * PAGE, page * PAGE - 1),
+    campaignBudget(id),
+    bundleP.then((b) => (b ? orgFreeBalance(b.org.id) : 0)),
+    // Bolsa de premios (campañas nuevas): reservado, ranking provisional y premios pagados. Si falla, se dice en su panel.
+    campaignP.then(({ data }) => (data ? campaignPrizeInfo(data).catch(() => "error" as const) : null)),
+    // Otras campañas de la organización a las que se puede pasar presupuesto (A10): aprobadas o en marcha, con presupuesto.
+    bundleP.then((b) => (b ? supabase.from("campaigns").select("id, name, kind").eq("org_id", b.org.id).in("status", ["approved", "active", "paused"]).not("budget_cents", "is", null).neq("id", id).order("created_at", { ascending: false }).limit(20).then((r) => r.data ?? []) : [])),
+    getPricingParams(),
   ]);
   if (!bundle || !campaign || campaign.org_id !== bundle.org.id) notFound();
   const c = campaign;
@@ -108,11 +130,9 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   const services = campaignServices(c);
   const ritmyaPicks = services.select;
   const ritmyaReviews = services.review;
-  // Importes como los ve el artista (reunión del 06/11/2026): lo que paga, con el % de servicio de la campaña (fijado al
-  // crearla, 05/12/2026)
-  // dentro. Por dentro (bolsa, saldo, cargos, precios) todo va en neto; aquí solo se enseña (g) y se pasa a los
-  // componentes de decisión ya en bruto (la acción convierte lo que escriba).
-  const pct = await campaignServicePct(c.id, bundle.org.service_pct);
+  // Importes como los ve el artista (reunión del 06/11/2026): lo que paga, con el % de servicio de la campaña (pct, fijado
+  // al crearla, 05/12/2026) dentro. Por dentro (bolsa, saldo, cargos, precios) todo va en neto; aquí solo se enseña (g) y
+  // se pasa a los componentes de decisión ya en bruto (la acción convierte lo que escriba).
   const g = (cents: number | null | undefined) => toOrgGross(cents, pct);
   const gn = (cents: number) => toOrgGross(cents, pct);
   const money = (cents: number | null | undefined) => formatMoney(g(cents));
@@ -123,27 +143,6 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   const isOwner = memberCan(bundle.membership.role, "money");
   // Aprobar, pedir cambios o rechazar vídeos y decidir publicaciones: el responsable o quien tenga el permiso (S3-4).
   const canVideos = memberCan(bundle.membership, "videos");
-  const creatorFilter = sp.creador && /^[0-9a-f-]{36}$/i.test(sp.creador) ? sp.creador : null;
-  const page = Math.max(1, Number(sp.p) || 1);
-
-  const inApp = await isAppRequest();
-  const iosApp = await isIosAppRequest();
-  // Sin filtros de estado ni en la app (RITMYA, 24/11/2026) ni en la web (auditoría de Joan, 05/12/2026): la pestaña
-  // Vídeos enseña todos en una sola lista (videoList). Solo queda el filtro por creador.
-  const filter = VIDEO_FILTER;
-  let videosQ = supabase.from("campaign_videos").select("*", { count: "exact" }).eq("campaign_id", c.id).in("status", filter.statuses).order("created_at", { ascending: filter.key === "pendientes" || filter.key === "publicacion" }).order("id");
-  if (filter.pub) videosQ = videosQ.in("publication_status", filter.pub);
-  if (filter.review) videosQ = videosQ.not("verification", "is", null);
-  if (creatorFilter) videosQ = videosQ.eq("creator_id", creatorFilter);
-  // Bolsa de premios (campañas nuevas): reservado, ranking provisional y premios pagados. Si falla, se dice en su panel.
-  const [{ data: videos, count: videoTotal }, budget, freeOrg, prizes, { data: siblings }] = await Promise.all([
-    videosQ.range((page - 1) * PAGE, page * PAGE - 1),
-    campaignBudget(c.id),
-    orgFreeBalance(bundle.org.id),
-    campaignPrizeInfo(c).catch(() => "error" as const),
-    // Otras campañas de la organización a las que se puede pasar presupuesto (A10): aprobadas o en marcha, con presupuesto.
-    createAdminClient().from("campaigns").select("id, name, kind").eq("org_id", bundle.org.id).in("status", ["approved", "active", "paused"]).not("budget_cents", "is", null).neq("id", c.id).order("created_at", { ascending: false }).limit(20),
-  ]);
   const legacyBonus = c.prize_pool_pct == null;
   const admin = createAdminClient();
   const all = apps;
@@ -155,14 +154,13 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   // creador, Ritmya. Incluye a quien ya no está en el equipo (status «removed»): lo decidió la organización igual.
   const deciderIds = [...new Set(all.map((a) => a.decided_by).filter((x): x is string => !!x && !all.some((a) => a.creator_id === x)))];
   // Por lotes de 200 ids (#auditoría I8).
-  const [creators, accounts, earningRows, memberRows, deciderProfiles, pricingParams] = await Promise.all([
+  const [creators, accounts, earningRows, memberRows, deciderProfiles] = await Promise.all([
     inChunks(ids, (x) => admin.from("creators").select("user_id, display_name, avatar_url, niches, audience_country, city, birth_date, suggested_override_cents").in("user_id", x)),
     // Solo las columnas que se enseñan (#257).
     inChunks(ids, (x) => admin.from("creator_accounts").select("id, creator_id, platform, handle, url, verified, median_views_30d, followers, profile_summary, link_status").in("creator_id", x)),
     inChunks(earningIds, (x) => admin.from("earnings").select("id, video_id, kind, creator_id").in("id", x)),
     inChunks(deciderIds, (x) => admin.from("organization_members").select("user_id").eq("org_id", bundle.org.id).in("user_id", x)),
     inChunks(deciderIds, (x) => admin.from("profiles").select("id, full_name").in("id", x)),
-    getPricingParams(),
   ]);
   const cr = (uid: string) => creators.find((x) => x.user_id === uid);
   const teamDeciders = new Map(memberRows.filter((m): m is typeof m & { user_id: string } => !!m.user_id).map((m) => [m.user_id, deciderProfiles.find((p) => p.id === m.user_id)?.full_name ?? null] as const));
@@ -263,7 +261,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   const usedNet = budget.spent_cents + (budget.unpaid_cents ?? 0) + budget.pending_cents + (budget.agreed_reserved_cents ?? 0) + (budget.bonus_reserved_cents ?? 0) + (budget.prize_reserved_cents ?? 0);
   const minBudgetGross = c.kind === "macro" ? 100 : Math.max(100, flow.min_budget_eur * 100);
   const reduceMaxCents = c.budget_cents != null ? Math.max(0, Math.floor(Math.min(gn(c.budget_cents - usedNet), gn(c.budget_cents) - minBudgetGross) / 100) * 100) : 0;
-  const reduceTargets = (siblings ?? []).map((x) => ({ id: x.id, name: x.name, macro: x.kind === "macro" }));
+  const reduceTargets = siblings.map((x) => ({ id: x.id, name: x.name, macro: x.kind === "macro" }));
   // A10c: bajar o mover va dentro de la hoja de «Ampliar presupuesto» (no con una ampliación pendiente ni sin tope).
   const reduceOption = !budgetReq && c.budget_cents != null ? { budgetGrossCents: gn(c.budget_cents), maxCents: reduceMaxCents, targets: reduceTargets } : null;
   const editMode = campaignEditMode(c.status);
@@ -340,7 +338,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
     const x = cr(uid);
     return x?.avatar_url ? (
       // eslint-disable-next-line @next/next/no-img-element
-      <img src={x.avatar_url} alt="" style={{ width: size, height: size }} className="shrink-0 rounded-full object-cover" />
+      <img src={x.avatar_url} alt="" loading="lazy" decoding="async" style={{ width: size, height: size }} className="shrink-0 rounded-full object-cover" />
     ) : (
       <span aria-hidden="true" style={{ width: size, height: size }} className="flex shrink-0 items-center justify-center rounded-full bg-brand/20 text-xs font-bold text-brand">{(x?.display_name ?? "C")[0]}</span>
     );

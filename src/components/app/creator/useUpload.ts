@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { createClient } from "@/lib/supabase/client";
+import type { createClient } from "@/lib/supabase/client";
 import { supabasePublicEnv } from "@/lib/env-public";
 import { extensionError, privateFolder, quotaErrorText, quotaFull, storagePath, uploadErrorText } from "@/lib/upload-rules";
 
@@ -55,6 +55,8 @@ function patchChunk(url: string, headers: Record<string, string>, offset: number
 }
 
 type Supa = ReturnType<typeof createClient>;
+/** El cliente de Supabase se carga al subir, no con la página (revisión de la app, 11/12/2026): pesa y solo hace falta aquí. */
+const loadClient = (): Promise<Supa> => import("@/lib/supabase/client").then((m) => m.createClient());
 
 /** Cabeceras con el token de la sesión; con refresh = true se renueva antes (token caducado en una subida larga). */
 async function authHeaders(supabase: Supa, anonKey: string, refresh = false): Promise<Record<string, string>> {
@@ -67,7 +69,7 @@ async function authHeaders(supabase: Supa, anonKey: string, refresh = false): Pr
 const isAuthError = (status: number) => status === 401 || status === 403;
 
 async function tusUpload(bucket: string, prefix: string, file: File, onProgress: (pct: number) => void, signal: AbortSignal): Promise<string> {
-  const supabase = createClient();
+  const supabase = await loadClient();
   const { url: base, anonKey } = supabasePublicEnv();
   let headers = await authHeaders(supabase, anonKey);
   const key = resumeKey(bucket, prefix, file);
@@ -218,8 +220,9 @@ export function useUpload(bucket: "privado" | "media") {
     setPercent(0);
     const ctrl = new AbortController();
     abortRef.current = ctrl;
-    const supabase = createClient();
+    let supabase: Supa | null = null;
     try {
+      supabase = await loadClient();
       let path: string;
       if (file.size > CHUNK) {
         path = await tusUpload(bucket, prefix, file, setPercent, ctrl.signal);
@@ -245,7 +248,7 @@ export function useUpload(bucket: "privado" | "media") {
       else {
         const status = e instanceof UploadError ? e.status : null;
         const message = e instanceof Error ? e.message : "";
-        const full = status === 403 || /security|policy/i.test(message) ? await isQuotaFull(supabase, bucket, prefix).catch(() => null) : null;
+        const full = supabase && (status === 403 || /security|policy/i.test(message)) ? await isQuotaFull(supabase, bucket, prefix).catch(() => null) : null;
         setError(full ? quotaErrorText(full) : uploadErrorText(status, message));
       }
       return null;

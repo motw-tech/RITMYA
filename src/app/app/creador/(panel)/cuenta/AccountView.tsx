@@ -18,6 +18,7 @@ import { platformLabel } from "@/lib/platforms";
 import { statusText } from "@/components/app/creator/ui";
 import { signOut } from "@/app/(auth)/actions";
 import { stopViewAs } from "@/lib/view-as";
+import { SubmitButton } from "@/components/app/SubmitButton";
 import type { FiscalInput } from "@/lib/creator/validation";
 
 /**
@@ -209,7 +210,7 @@ export async function CreatorAccountView({ searchParams, mode }: { searchParams:
           { href: "/app/legal#privacidad", label: "Política de privacidad" },
         ])}
         <form action={s.viewingAs ? stopViewAs : signOut}>
-          <button className="vz-app-btn-ghost w-full !text-danger">{s.viewingAs ? "Volver al admin" : "Cerrar sesión"}</button>
+          <SubmitButton className="vz-app-btn-ghost w-full !text-danger" pendingText={s.viewingAs ? "Volviendo…" : "Cerrando sesión…"}>{s.viewingAs ? "Volver al admin" : "Cerrar sesión"}</SubmitButton>
         </form>
       </div>
     );

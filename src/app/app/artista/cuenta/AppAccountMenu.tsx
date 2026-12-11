@@ -5,6 +5,7 @@ import { stopViewAs } from "@/lib/view-as";
 import { EVENTS_ENABLED } from "@/lib/events";
 import { MEMBER_ROLE_LABEL, orgTypeLabel } from "@/lib/org-types";
 import { OrgSwitcher } from "../OrgSwitcher";
+import { SubmitButton } from "@/components/app/SubmitButton";
 
 type Row = { href: string; label: string; hint?: string; icon: IconName };
 
@@ -74,7 +75,7 @@ export function AppAccountMenu({ org, role, orgs, viewing, referralPct = null }:
         ]}
       />
       <form action={viewing ? stopViewAs : signOut}>
-        <button className="vz-app-row vz-app-card w-full justify-center text-danger">{viewing ? "Volver al admin" : "Cerrar sesión"}</button>
+        <SubmitButton className="vz-app-row vz-app-card w-full justify-center text-danger" pendingText={viewing ? "Volviendo…" : "Cerrando sesión…"}>{viewing ? "Volver al admin" : "Cerrar sesión"}</SubmitButton>
       </form>
     </div>
   );

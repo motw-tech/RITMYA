@@ -4,9 +4,13 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import androidx.activity.OnBackPressedCallback;
+import com.getcapacitor.Bridge;
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.BridgeWebViewClient;
 
 /**
  * Vista principal de la app de Android: la de Capacitor con el plugin propio (RitmyaNativePlugin).
@@ -15,6 +19,10 @@ import com.getcapacitor.BridgeActivity;
  *   pregunta a la web (window.ritmyaBack, AppShell): «handled» = la web ya ha cerrado la hoja o ha vuelto; «exit» = está
  *   en la pestaña de inicio y se deja salir. Sin respuesta (pantallas sin el panel: acceso, onboarding…), se vuelve con el
  *   historial de la vista web y, si no hay a dónde volver, se sale como siempre.
+ * - Respuestas HTTP de error (404, 500…): Capacitor cargaba la página de «Sin conexión» (errorPath) con cualquiera, y
+ *   desde ahí volvía al inicio y perdía la pantalla. La web ya pinta su propia página de error (no encontrada, error del
+ *   servidor) con sus botones: se deja verla. La página sin conexión sigue saliendo con los fallos de red de verdad
+ *   (onReceivedError), como en iOS.
  * - Canal de notificaciones «Avisos» (L-A1): los push de FCM llegan a él (AndroidManifest y src/lib/push/fcm.ts) en
  *   lugar del «Miscellaneous» que crea Firebase.
  */
@@ -31,6 +39,8 @@ public class MainActivity extends BridgeActivity {
         // Los plugins locales se registran antes de crear el puente.
         registerPlugin(RitmyaNativePlugin.class);
         super.onCreate(savedInstanceState);
+        Bridge bridge = getBridge();
+        if (bridge != null) bridge.setWebViewClient(new RitmyaWebViewClient(bridge));
         createPushChannel();
         getOnBackPressedDispatcher().addCallback(this, backCallback);
     }
@@ -60,6 +70,18 @@ public class MainActivity extends BridgeActivity {
         backCallback.setEnabled(false);
         getOnBackPressedDispatcher().onBackPressed();
         backCallback.setEnabled(true);
+    }
+
+    /** El de Capacitor salvo los errores HTTP, que se dejan a la web (ver arriba). */
+    static class RitmyaWebViewClient extends BridgeWebViewClient {
+        RitmyaWebViewClient(Bridge bridge) {
+            super(bridge);
+        }
+
+        @Override
+        public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse errorResponse) {
+            // Sin super: es lo que cargaba errorPath. Ningún plugin de la app escucha este evento.
+        }
     }
 
     private void createPushChannel() {
