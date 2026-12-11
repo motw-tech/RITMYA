@@ -15,6 +15,19 @@ export function isForwardNav(fromPath: string, to: URL, origin: string, roots: r
   return true;
 }
 
+/**
+ * Enlace a una pantalla de la que cuelga la actual («Volver a la campaña» desde Editar o el informe, «Todos los
+ * eventos» desde un evento): en la app es volver, no una pantalla nueva (revisión de la app, 11/12/2026). Solo dentro
+ * de un panel (/app/<rol>/…), nunca a la raíz del panel.
+ */
+export function isAncestorNav(fromPath: string, to: URL, origin: string): boolean {
+  if (to.origin !== origin) return false;
+  const path = to.pathname.replace(/\/+$/, "") || "/";
+  const from = fromPath.replace(/\/+$/, "") || "/";
+  if (!/^\/app\/[^/]+\/[^/]+/.test(path)) return false;
+  return from.startsWith(path + "/");
+}
+
 export type BackAction = "close" | "home" | "back" | "exit";
 
 /**

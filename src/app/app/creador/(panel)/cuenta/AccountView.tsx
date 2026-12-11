@@ -150,8 +150,8 @@ export async function CreatorAccountView({ searchParams, mode }: { searchParams:
             <section id="legal" className={card} aria-labelledby="legal-titulo">
               <h2 id="legal-titulo" className="mb-2 text-lg font-extrabold">Legal y sesión</h2>
               <ul className="mb-4 text-[15px]">
-                <li><Link href="/legal#terminos" className="flex min-h-11 items-center gap-1.5 font-semibold">Términos y condiciones <Icon name="external" size={14} className="text-muted" /></Link></li>
-                <li><Link href="/legal#privacidad" className="flex min-h-11 items-center gap-1.5 font-semibold">Política de privacidad <Icon name="external" size={14} className="text-muted" /></Link></li>
+                <li><Link href="/app/legal#terminos" className="flex min-h-11 items-center gap-1.5 font-semibold">Términos y condiciones <Icon name="external" size={14} className="text-muted" /></Link></li>
+                <li><Link href="/app/legal#privacidad" className="flex min-h-11 items-center gap-1.5 font-semibold">Política de privacidad <Icon name="external" size={14} className="text-muted" /></Link></li>
               </ul>
               <DangerZone hasPassword={hasPassword} balance={balance > 0 ? { cents: balance, label: formatMoney(balance), available: formatMoney(dm.availableCents), pending: formatMoney(dm.pendingCents) } : null} confirmCents={dm.confirmCents} awaiting={dm.awaitingCents ? formatMoney(dm.awaitingCents) : null} lostBonus={dm.lostBonusCents ? formatMoney(dm.lostBonusCents) : null} viewing={!!s.viewingAs} openPayout={openPayout} />
             </section>
@@ -200,8 +200,8 @@ export async function CreatorAccountView({ searchParams, mode }: { searchParams:
         </Link>
         {list([{ href: "/app/creador/ayuda", label: "Ayuda e incidencias" }])}
         {list([
-          { href: "/legal#terminos", label: "Términos y condiciones" },
-          { href: "/legal#privacidad", label: "Política de privacidad" },
+          { href: "/app/legal#terminos", label: "Términos y condiciones" },
+          { href: "/app/legal#privacidad", label: "Política de privacidad" },
         ])}
         <form action={s.viewingAs ? stopViewAs : signOut}>
           <button className="vz-app-btn-ghost w-full !text-danger">{s.viewingAs ? "Volver al admin" : "Cerrar sesión"}</button>

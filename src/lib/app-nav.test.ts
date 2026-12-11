@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { backAction, isForwardNav } from "@/lib/app-nav";
+import { backAction, isAncestorNav, isForwardNav } from "@/lib/app-nav";
 
 const O = "https://www.ritmya.com";
 const roots = ["/app/creador", "/app/creador/mis-campanas", "/app/creador/campanas", "/app/creador/cuenta"];
@@ -17,6 +17,22 @@ describe("isForwardNav (pantallas que entran deslizándose en la app)", () => {
     expect(isForwardNav("/app/creador/campanas", u("https://www.tiktok.com/@a"), O, roots, "/app/creador/campanas")).toBe(false);
     expect(isForwardNav("/app/creador/campanas", u("/legal"), O, roots, "/app/creador/campanas")).toBe(false);
     expect(isForwardNav("/app/artista/campanas/1", u("/app/artista/campanas/1/export"), O, roots, "/app/artista/campanas")).toBe(false);
+  });
+});
+
+describe("isAncestorNav («Volver a…» dentro de la página)", () => {
+  it("una pantalla de la que cuelga la actual es volver", () => {
+    expect(isAncestorNav("/app/artista/campanas/1/editar", u("/app/artista/campanas/1"), O)).toBe(true);
+    expect(isAncestorNav("/app/artista/campanas/1/informe", u("/app/artista/campanas/1"), O)).toBe(true);
+    expect(isAncestorNav("/app/artista/eventos/nuevo", u("/app/artista/eventos"), O)).toBe(true);
+    expect(isAncestorNav("/app/artista/eventos/9/editar", u("/app/artista/eventos/9/"), O)).toBe(true);
+  });
+  it("hijas, hermanas, la raíz del panel y otras webs no", () => {
+    expect(isAncestorNav("/app/artista/campanas/1", u("/app/artista/campanas/1/editar"), O)).toBe(false);
+    expect(isAncestorNav("/app/artista/campanas/1", u("/app/artista/campanas/12"), O)).toBe(false);
+    expect(isAncestorNav("/app/artista/campanas/1", u("/app/artista"), O)).toBe(false);
+    expect(isAncestorNav("/app/artista/campanas/1", u("https://www.tiktok.com/app/artista/campanas"), O)).toBe(false);
+    expect(isAncestorNav("/app/artista/campanas/1", u("/app/artista/campanas/1"), O)).toBe(false);
   });
 });
 

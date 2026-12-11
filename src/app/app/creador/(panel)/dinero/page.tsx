@@ -168,7 +168,11 @@ function InvoiceDataBlock({ data, fiscal, payoutId }: { data: Awaited<ReturnType
           : "Si no estás dado de alta como autónomo y no sabes si puedes facturar, consúltanos antes desde Ayuda."}
       </p>
       {!data.incomplete && (
-        <Link href={`/app/creador/factura/${payoutId}`} target="_blank" className="btn-secondary mt-3 text-xs">Abrir la plantilla de factura</Link>
+        <>
+          <Link href={`/app/creador/factura/${payoutId}`} target="_blank" className="vz-web-only btn-secondary mt-3 text-xs">Abrir la plantilla de factura</Link>
+          {/* En la app no se puede imprimir ni guardar en PDF (antes el enlace llevaba a Safari sin sesión). */}
+          <p className="vz-app-only mt-3 text-xs text-subtle">La plantilla de factura para imprimir o guardar en PDF está en Mi cartera, en ritmya.com desde el ordenador.</p>
+        </>
       )}
     </div>
   );

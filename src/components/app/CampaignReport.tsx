@@ -126,8 +126,10 @@ export function CampaignReport({ campaign: c, orgName, servicePct, videos, names
       <style>{REPORT_CSS}</style>
       <div className="rpt-noprint mb-4 flex flex-wrap items-center gap-3">
         <Link href={backHref} className="btn-ghost min-h-11 text-xs"><Icon name="arrow" size={14} className="rotate-180" /> Volver a la campaña</Link>
-        <span className="ml-auto text-xs text-muted">En el diálogo de impresión, elige «Guardar como PDF».</span>
-        <PrintReportButton />
+        {/* En la app no hay diálogo de impresión: «Descargar PDF» no hacía nada (revisión de la app, 11/12/2026). */}
+        <span className="vz-web-only ml-auto text-xs text-muted">En el diálogo de impresión, elige «Guardar como PDF».</span>
+        <span className="vz-web-only"><PrintReportButton /></span>
+        <span className="ml-auto hidden text-xs text-muted [.vz-app_&]:inline">Para descargarlo en PDF, ábrelo en ritmya.com desde el ordenador.</span>
       </div>
 
       <article className="rpt mx-auto max-w-[980px] rounded-2xl border border-border p-4 shadow-sm sm:p-10" aria-label={`Informe de la campaña ${c.name}`}>

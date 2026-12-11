@@ -15,6 +15,7 @@ import { PaperAuthShell } from "./PaperAuthShell";
  */
 export async function AuthShell({ children, videos, logo, ageNote, motion = true, paper }: { children: React.ReactNode; videos: HeroVideoItem[]; logo?: LogoImage; ageNote?: string; motion?: boolean; paper?: { headline?: string; highlight?: string } }) {
   const inApp = await isAppRequest();
+  const legal = inApp ? "/app/legal" : "/legal";
   if (paper && !inApp) {
     return (
       <PaperAuthShell logo={logo} ageNote={ageNote} headline={paper.headline} highlight={paper.highlight}>
@@ -45,11 +46,12 @@ export async function AuthShell({ children, videos, logo, ageNote, motion = true
             {ageNote.split(/(mayores de 18 años)/i).map((part, i) => (part.toLowerCase() === "mayores de 18 años" ? <strong key={i} className="text-white">{part}</strong> : <span key={i}>{part}</span>))}
           </p>
         )}
+        {/* En la app, la pantalla legal propia (sin el menú de la web ni el aviso de cookies, y con «Volver»). */}
         <nav className="flex flex-wrap justify-center gap-x-4 gap-y-1" aria-label="Legal">
-          <Link href="/legal" className="hover:text-white">Aviso legal</Link>
-          <Link href="/legal#terminos" className="hover:text-white">Términos y condiciones</Link>
-          <Link href="/legal#privacidad" className="hover:text-white">Política de privacidad</Link>
-          <Link href="/legal#cookies" className="hover:text-white">Política de cookies</Link>
+          <Link href={`${legal}`} className="hover:text-white">Aviso legal</Link>
+          <Link href={`${legal}#terminos`} className="hover:text-white">Términos y condiciones</Link>
+          <Link href={`${legal}#privacidad`} className="hover:text-white">Política de privacidad</Link>
+          <Link href={`${legal}#cookies`} className="hover:text-white">Política de cookies</Link>
         </nav>
       </footer>
     </div>

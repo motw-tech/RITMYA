@@ -1,12 +1,10 @@
 "use client";
-import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Icon } from "@/components/app/icons";
 import { submitPublication } from "./publication-actions";
 
 /** Pegar (o corregir) el enlace del vídeo publicado tras la aprobación del borrador. */
 export function PublicationStep({ videoId, retry }: { videoId: string; retry?: boolean }) {
-  const router = useRouter();
   const [open, setOpen] = useState(!retry);
   const [url, setUrl] = useState("");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -29,10 +27,8 @@ export function PublicationStep({ videoId, retry }: { videoId: string; retry?: b
           start(async () => {
             const r = await submitPublication({ video_id: videoId, url });
             setMsg({ ok: r.ok, text: r.info ?? r.error ?? "" });
-            if (r.ok) {
-              setUrl("");
-              router.refresh();
-            }
+            // La acción ya devuelve la pantalla al día (revalidatePath): sin router.refresh(), que la pedía otra vez (revisión de la app, 11/12/2026).
+            if (r.ok) setUrl("");
           })
         }
       >

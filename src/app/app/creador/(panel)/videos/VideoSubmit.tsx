@@ -1,5 +1,4 @@
 "use client";
-import { useRouter } from "next/navigation";
 import { useId, useState, useTransition } from "react";
 import { FormMessage } from "@/components/app/creator/FormMessage";
 import { platformLabel } from "@/lib/platforms";
@@ -12,7 +11,6 @@ import { submitVideoLink } from "./actions";
  * se le paga al precio pactado. En modo compacto se abre con un botón y, al enviar, se cierra dejando la confirmación a la vista.
  */
 export function VideoSubmit({ campaignId, platform, compact }: { campaignId: string; userId?: string; platform: string; resubmitOf?: string; compact?: boolean }) {
-  const router = useRouter();
   const id = useId();
   const [open, setOpen] = useState(!compact);
   const [url, setUrl] = useState("");
@@ -37,7 +35,7 @@ export function VideoSubmit({ campaignId, platform, compact }: { campaignId: str
         setMsg({ ok: true, text: r.info ?? "Enlace enviado. Lo comprobamos y te avisamos por email." });
         setUrl("");
         if (compact) setOpen(false);
-        router.refresh();
+        // La acción ya devuelve la pantalla al día (revalidatePath): sin router.refresh(), que la pedía otra vez (revisión de la app, 11/12/2026).
       } else setMsg({ ok: false, text: r.error ?? "No se ha podido enviar." });
     });
 

@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { safeNext } from "@/lib/safe-next";
 
 /** Rutas de /app que se ven sin sesión (la de cuenta suspendida se muestra después de cerrarla). */
-const PUBLIC_APP = ["/app/suspendido"];
+const PUBLIC_APP = ["/app/suspendido", "/app/legal"];
 
 /**
  * Rutas sin sesión de usuario (#340): notificaciones de las pasarelas, Vercel Cron, informes de CSP y el push de los

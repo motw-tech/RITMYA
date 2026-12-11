@@ -1,7 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
+import { redirect, RedirectType } from "next/navigation";
 import { after } from "next/server";
 import { announceCampaign } from "@/lib/push/broadcast";
 import { z } from "zod";
@@ -390,7 +390,9 @@ export async function createCampaignOrg(_prev: CampaignFormState, formData: Form
   const { data: org } = await admin.from("organizations").select("name").eq("id", g.orgId).maybeSingle();
   await mailAdmins("campaña propuesta", { name: g.s.profile.full_name ?? g.s.email, email: g.s.email }, `${org?.name ?? "Una organización"} propone la campaña «${row.name}»${row.budget_cents != null ? ` con un presupuesto de ${formatMoney(row.budget_cents)}` : ""}${svc.service_fee_cents ? ` y servicios de Ritmya por ${formatMoney(svc.service_fee_cents)}` : ""}${services.trend ? " (Ritmya tiene que crear el trend)" : ""}. Revísala en la bandeja del admin.\n\n${siteUrl()}/app/admin/campanas/${data.id}`, `/app/admin/campanas/${data.id}`);
   refresh(data.id);
-  redirect(`/app/artista/campanas/${data.id}?creada=1${soundShort ? "&sound=corto" : ""}`);
+  // Sustituye al asistente en el historial: volver desde la campaña creada no lleva a un formulario vacío (y a crearla
+  // dos veces). Revisión de la app, 11/12/2026.
+  redirect(`/app/artista/campanas/${data.id}?creada=1${soundShort ? "&sound=corto" : ""}`, RedirectType.replace);
 }
 
 /**

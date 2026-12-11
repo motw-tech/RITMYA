@@ -1,5 +1,4 @@
 "use client";
-import { useRouter } from "next/navigation";
 import { useId, useState, useTransition } from "react";
 import { FormMessage } from "@/components/app/creator/FormMessage";
 import type { Msg } from "@/lib/creator/result";
@@ -12,7 +11,6 @@ import { submitPublication } from "../videos/publication-actions";
  * (submitVideoLink), también para volver a enviarlo tras un rechazo.
  */
 export function PublishLink({ campaignId, videoId, label = "Enviar vídeo" }: { campaignId: string; videoId?: string; label?: string }) {
-  const router = useRouter();
   const id = useId();
   const [url, setUrl] = useState("");
   const [msg, setMsg] = useState<Msg>(null);
@@ -24,7 +22,7 @@ export function PublishLink({ campaignId, videoId, label = "Enviar vídeo" }: { 
       if (r.ok) {
         setUrl("");
         setMsg({ ok: true, text: r.info ?? "Enviado. Lo comprobamos y te avisamos." });
-        router.refresh();
+        // La acción ya devuelve la pantalla al día (revalidatePath): sin router.refresh(), que la pedía otra vez (revisión de la app, 11/12/2026).
       } else setMsg({ ok: false, text: r.error ?? "No se ha podido enviar." });
     });
   return (

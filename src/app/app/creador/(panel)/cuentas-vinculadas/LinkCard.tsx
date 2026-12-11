@@ -1,5 +1,4 @@
 "use client";
-import { useRouter } from "next/navigation";
 import { useId, useState, useTransition } from "react";
 import { Icon } from "@/components/app/icons";
 import { FormMessage } from "@/components/app/creator/FormMessage";
@@ -17,7 +16,6 @@ import { connectAccount } from "./actions";
  * usuario» conecta otro (no mientras la cuenta esté en uso en una campaña: lo comprueba el servidor).
  */
 export function LinkCard({ platform, account, disabled, nextRefresh = null, every = "cada semana" }: { platform: PlatformInfo; account: CreatorAccount | null; disabled?: boolean; nextRefresh?: string | null; every?: string }) {
-  const router = useRouter();
   const id = useId();
   const connected = !!account && account.link_status !== "unlinked";
   const [editing, setEditing] = useState(!connected);
@@ -33,7 +31,7 @@ export function LinkCard({ platform, account, disabled, nextRefresh = null, ever
         setMsg({ ok: true, text: r.data.message });
         setEditing(false);
         setHandle("");
-        router.refresh();
+        // La acción ya devuelve la pantalla al día (revalidatePath): sin router.refresh(), que la pedía otra vez (revisión de la app, 11/12/2026).
       } else setMsg({ ok: false, text: r.error ?? "No se ha podido leer el perfil." });
     });
 
