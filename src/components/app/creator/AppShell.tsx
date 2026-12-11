@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition, ViewTransition } from "react";
-import { backAction, isForwardNav } from "@/lib/app-nav";
+import { backAction, isAncestorNav, isForwardNav } from "@/lib/app-nav";
 import { haptic } from "@/lib/native";
 import { Logo, type LogoImage } from "@/components/Logo";
 import { Icon, type IconName } from "@/components/app/icons";
@@ -48,8 +48,15 @@ const NAV: Record<AppRole, { home: string; left: Tab; center: Tab; right: Tab; r
     left: { href: "/app/artista/campanas", label: "Mis campañas", icon: "list", match: (p) => /^\/app\/artista\/campanas(\/|$)/.test(p) && !p.startsWith("/app/artista/campanas/nueva") },
     center: { href: "/app/artista/campanas/nueva", label: "Crear", icon: "plus", match: (p) => /^\/app\/artista\/(campanas\/nueva|macroinfluencers|eventos)(\/|$)/.test(p) },
     right: { href: "/app/artista/cuenta", label: "Cuenta", icon: "user", match: (p) => /^\/app\/artista\/(cuenta|dinero|organizacion|referidos|ayuda|avisos)(\/|$)/.test(p) },
-    roots: ["/app/artista", "/app/artista/campanas", "/app/artista/cuenta"],
-    parentOf: (p) => (p.startsWith("/app/artista/campanas/") ? "/app/artista/campanas" : "/app/artista/cuenta"),
+    // «Crear» es una pestaña: sin flecha de volver, y Atrás de Android lleva a inicio (revisión de la app, 11/12/2026).
+    roots: ["/app/artista", "/app/artista/campanas", "/app/artista/campanas/nueva", "/app/artista/cuenta"],
+    parentOf: (p) => {
+      const sub = /^(\/app\/artista\/(?:campanas|eventos)\/[^/]+)\/.+/.exec(p);
+      if (sub) return sub[1];
+      if (p.startsWith("/app/artista/campanas/")) return "/app/artista/campanas";
+      if (p.startsWith("/app/artista/eventos/")) return "/app/artista/eventos";
+      return "/app/artista/cuenta";
+    },
   },
 };
 
@@ -95,6 +102,37 @@ export function AppShell({
   // Navegación a una pantalla interior en curso: barra fina arriba para que el toque se note aunque el servidor tarde
   // (audio de Joan, 10/12/2026: «algunos puntos se quedan parados»).
   const [navPending, startNav] = useTransition();
+  // Pantallas del panel por las que se ha pasado en esta sesión, en orden (revisión de la app, 11/12/2026). Volver usa
+  // el historial solo si la anterior es del panel: antes miraba window.history.length, que cuenta también el acceso, el
+  // alta o el asistente de «Crear», y volver desde la primera pantalla llevaba al login o a un formulario vacío.
+  const visited = useRef<string[]>([]);
+  const replacing = useRef(false);
+  useEffect(() => {
+    const v = visited.current;
+    if (replacing.current && v.length) v[v.length - 1] = pathname;
+    else if (v[v.length - 2] === pathname) v.pop();
+    else if (v[v.length - 1] !== pathname) v.push(pathname);
+    replacing.current = false;
+  }, [pathname]);
+  // Volver con el historial (router.back) no lleva tipo de transición: mientras vuelve, la salida hacia la derecha es la
+  // animación por defecto, y se quita en cuanto cambia la ruta (las acciones del servidor no se animan).
+  const [backing, setBacking] = useState<string | null>(null);
+  if (backing && backing !== pathname) setBacking(null);
+  const previous = () => visited.current[visited.current.length - 2] ?? null;
+  /** Vuelve a `target`: con el historial si es la pantalla anterior; si no, la sustituye (sin dejar un bucle detrás). */
+  const backTo = (target: string) => {
+    if (previous() === target.split(/[?#]/)[0]) {
+      setBacking(pathname);
+      router.back();
+    } else {
+      replacing.current = true;
+      router.replace(target, { transitionTypes: BACK_TRANSITION });
+    }
+  };
+  const backToRef = useRef(backTo);
+  useEffect(() => {
+    backToRef.current = backTo;
+  });
   // Enlaces a otras webs (referencias de TikTok, el sound, el material…): en la vista web de iOS un enlace con
   // target="_blank" puede no hacer nada. Se abren navegando en la propia vista y la app (Capacitor) los manda a Safari
   // o a la app de TikTok/Instagram, sin salir de Ritmya.
@@ -109,6 +147,14 @@ export function AppShell({
       } catch {
         return;
       }
+      // «Volver a la campaña» y otros enlaces a una pantalla de la que cuelga esta: es volver, no una pantalla nueva
+      // (antes entraba deslizándose y la flecha de volver llevaba otra vez aquí, en bucle).
+      if (!a.target && !a.closest("[data-no-slide]") && isAncestorNav(window.location.pathname, url, window.location.origin)) {
+        e.preventDefault();
+        haptic("tap");
+        backToRef.current(url.pathname + url.search + url.hash);
+        return;
+      }
       // Pantalla interior (auditoría de Joan: «al tocar, la pantalla entra deslizándose»): la navegación la hace el
       // router con el tipo «vz-forward» (Link ve el preventDefault y no navega otra vez). Lo demás sigue como estaba.
       if (!a.target && !a.closest("[data-no-slide]") && isForwardNav(window.location.pathname, url, window.location.origin, nav.roots, nav.parentOf(window.location.pathname))) {
@@ -119,24 +165,27 @@ export function AppShell({
       }
       if (a.target !== "_blank") return;
       if (url.protocol !== "https:" && url.protocol !== "http:") return;
-      // Lo propio (Ritmya y los archivos de Supabase) la app lo abre dentro: se deja como está.
-      if (url.origin === window.location.origin || /(^|\.)(ritmya\.com|supabase\.co)$/i.test(url.hostname)) return;
+      // Lo nuestro con sesión (plantilla de factura, archivos de la organización): se abre en la propia vista. Con
+      // target="_blank", iOS lo mandaba a Safari, donde no hay sesión y salía el login (revisión de la app, 11/12/2026).
+      if (url.origin === window.location.origin) {
+        e.preventDefault();
+        window.location.assign(url.toString());
+        return;
+      }
+      // Archivos firmados de Supabase y otras páginas de Ritmya: no piden sesión, se dejan como están.
+      if (/(^|\.)(ritmya\.com|supabase\.co)$/i.test(url.hostname)) return;
       e.preventDefault();
       window.location.assign(url.toString());
     };
     document.addEventListener("click", onClick, true);
     return () => document.removeEventListener("click", onClick, true);
   }, [nav, router]);
-  // Volver con el historial (router.back) no lleva tipo de transición: mientras vuelve, la salida hacia la derecha es la
-  // animación por defecto, y se quita en cuanto cambia la ruta (las acciones del servidor no se animan).
-  const [backing, setBacking] = useState<string | null>(null);
-  if (backing && backing !== pathname) setBacking(null);
   const goBack = (tap = true) => {
     if (tap) haptic("tap");
-    if (window.history.length > 1) {
+    if (previous()) {
       setBacking(pathname);
       router.back();
-    } else router.push(nav.parentOf(pathname), { transitionTypes: BACK_TRANSITION });
+    } else backTo(nav.parentOf(pathname));
   };
   // Botón o gesto Atrás de Android (M9 del code review final): MainActivity pregunta a window.ritmyaBack. Cierra la hoja
   // abierta, vuelve de una pantalla interior, va de otra pestaña a la de inicio y solo en inicio deja salir de la app.

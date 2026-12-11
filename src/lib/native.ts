@@ -9,7 +9,9 @@ import { Capacitor, registerPlugin } from "@capacitor/core";
 interface HapticsPlugin {
   impact(o: { style: "LIGHT" | "MEDIUM" | "HEAVY" }): Promise<void>;
   notification(o: { type: "SUCCESS" | "WARNING" | "ERROR" }): Promise<void>;
+  selectionStart(): Promise<void>;
   selectionChanged(): Promise<void>;
+  selectionEnd(): Promise<void>;
 }
 interface StatusBarPlugin {
   /** DARK = texto claro (fondos oscuros); LIGHT = texto oscuro (fondos claros). */
@@ -61,7 +63,9 @@ export function haptic(kind: HapticKind = "tap"): void {
   if (!has("Haptics")) return;
   try {
     if (kind === "tap") quiet(Haptics.impact({ style: "LIGHT" }));
-    else if (kind === "select") quiet(Haptics.selectionChanged());
+    // selectionChanged solo vibra entre selectionStart y selectionEnd (en iOS el generador no existe hasta entonces):
+    // antes se llamaba suelto y nunca vibraba (revisión de la app, 11/12/2026).
+    else if (kind === "select") quiet(Haptics.selectionStart().then(() => Haptics.selectionChanged()).then(() => Haptics.selectionEnd()));
     else quiet(Haptics.notification({ type: kind === "success" ? "SUCCESS" : kind === "warning" ? "WARNING" : "ERROR" }));
   } catch {
     /* sin vibración */

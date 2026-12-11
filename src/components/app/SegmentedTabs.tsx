@@ -34,13 +34,20 @@ function inHorizontalScroller(target: Element, stop: Element): boolean {
   return false;
 }
 
-/** Tras deslizar, el clic que el navegador pueda mandar al soltar no abre la tarjeta (antes que el de AppShell). */
-function swallowNextClick() {
+/**
+ * Tras deslizar, el clic que el navegador pueda mandar al soltar no abre la tarjeta (antes que el de AppShell). Solo ese:
+ * uno en el mismo sitio y enseguida. Normalmente no llega ninguno, y el siguiente toque de verdad (otra tarjeta, una
+ * pestaña) no se pierde (revisión de la app, 11/12/2026: antes se tragaba el primer clic de los 400 ms siguientes).
+ */
+function swallowClickAt(x: number, y: number) {
+  const until = performance.now() + 350;
   const stop = (e: MouseEvent) => {
+    window.removeEventListener("click", stop, { capture: true });
+    if (performance.now() > until || Math.hypot(e.clientX - x, e.clientY - y) > 30) return;
     e.preventDefault();
     e.stopPropagation();
   };
-  window.addEventListener("click", stop, { capture: true, once: true });
+  window.addEventListener("click", stop, { capture: true });
   window.setTimeout(() => window.removeEventListener("click", stop, { capture: true }), 400);
 }
 
@@ -149,7 +156,8 @@ export function SegmentedTabs({ segments, panels, initial, label }: { segments: 
     const s = touch.current;
     touch.current = null;
     if (!s || s.axis !== "x") return;
-    swallowNextClick();
+    const end = e.changedTouches[0];
+    if (end) swallowClickAt(end.clientX, end.clientY);
     const dir = swipeResult({ dx: s.dx, dt: e.timeStamp - s.t, width: track.current?.clientWidth ?? window.innerWidth, index: active, count: segments.length });
     if (dir) go(active + dir);
     else setOffset(0, true);

@@ -17,8 +17,11 @@ export function CounterActions({ campaignId, cents }: { campaignId: string; cent
     start(async () => {
       setError(null);
       const r = await fn();
-      if (!r.ok) setError(r.error ?? "No se ha podido completar.");
-      router.refresh();
+      // La acción ya devuelve la pantalla al día (revalidatePath): sin router.refresh(), que la pedía otra vez (revisión de la app, 11/12/2026).
+      if (!r.ok) {
+        setError(r.error ?? "No se ha podido completar.");
+        router.refresh();
+      }
     });
   if (confirm)
     return (

@@ -176,7 +176,7 @@ export function StepPrice({
             type="button"
             className="vz-auth-primary au-lg flex items-center justify-center gap-2 !py-4 text-lg"
             disabled={pending || !canSubmit}
-            onClick={() => run(() => savePrice({ price_eur: profilePrice }), () => (onFinished ? onFinished() : router.push("/app/creador")))}
+            onClick={() => run(() => savePrice({ price_eur: profilePrice }), () => (onFinished ? onFinished() : router.replace("/app/creador")))}
           >
             {pending ? "Guardando…" : (<>Aceptar y entrar <Icon name="external" size={18} /></>)}
           </button>

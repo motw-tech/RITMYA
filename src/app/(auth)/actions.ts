@@ -1,5 +1,5 @@
 "use server";
-import { redirect } from "next/navigation";
+import { redirect, RedirectType } from "next/navigation";
 import { draftMode } from "next/headers";
 import { z } from "zod";
 import type { EmailOtpType } from "@supabase/supabase-js";
@@ -155,7 +155,8 @@ export async function signIn(_prev: AuthState, formData: FormData): Promise<Auth
     const { data: profile } = await createAdminClient().from("profiles").select("role").eq("id", data.user.id).maybeSingle();
     home = profile?.role ? homeFor(profile.role) : null;
   }
-  redirect(postLoginPath(next, home));
+  // Sustituye al acceso en el historial: volver desde la primera pantalla no lleva otra vez al login.
+  redirect(postLoginPath(next, home), RedirectType.replace);
 }
 
 /* ---------- Correos: enlace para entrar, recuperar contraseña, reenviar confirmación ---------- */

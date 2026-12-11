@@ -19,7 +19,8 @@ export function RefreshAccount({ platform, handle, compact = false }: { platform
           start(async () => {
             const r = await connectAccount({ platform, handle });
             setMsg(r.ok ? { ok: true, text: r.data?.message ?? "Cifras actualizadas." } : { ok: false, text: r.error ?? "No se ha podido actualizar." });
-            router.refresh();
+            // La acción ya devuelve la pantalla al día (revalidatePath): sin router.refresh(), que la pedía otra vez (revisión de la app, 11/12/2026).
+            if (!r.ok) router.refresh();
           })
         }
       >

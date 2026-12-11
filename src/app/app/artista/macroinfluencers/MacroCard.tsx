@@ -21,7 +21,6 @@ export interface MacroView {
 
 
 export function MacroCard({ orgId, macro, canPropose }: { orgId: string; macro: MacroView; canPropose: boolean }) {
-  const router = useRouter();
   const platforms = macro.accounts.map((a) => a.platform).filter((p, i, all) => all.indexOf(p) === i);
   const [open, setOpen] = useState(false);
   const [videos, setVideos] = useState(1);
@@ -48,10 +47,8 @@ export function MacroCard({ orgId, macro, canPropose }: { orgId: string; macro: 
         end_date: s("end_date"),
       });
       setResult(r);
-      if (r.ok) {
-        setOpen(false);
-        router.refresh();
-      }
+      // La acción ya devuelve la pantalla al día (revalidatePath): sin router.refresh(), que la pedía otra vez (revisión de la app, 11/12/2026).
+      if (r.ok) setOpen(false);
     });
   };
 
@@ -168,8 +165,10 @@ export function WithdrawProposal({ campaignId }: { campaignId: string }) {
         popover
         onConfirm={() => start(async () => {
           const r = await withdrawMacroProposal({ campaign_id: campaignId });
-          if (!r.ok) setError(r.error ?? "No se ha podido retirar.");
-          router.refresh();
+          if (!r.ok) {
+            setError(r.error ?? "No se ha podido retirar.");
+            router.refresh();
+          }
         })}
       />
       {error && <span role="alert" className="text-xs text-danger">{error}</span>}

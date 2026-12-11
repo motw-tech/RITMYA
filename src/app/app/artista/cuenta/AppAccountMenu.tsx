@@ -69,8 +69,8 @@ export function AppAccountMenu({ org, role, orgs, viewing, referralPct = null }:
         quiet
         rows={[
           { href: "/app/artista/ayuda", label: "Ayuda e incidencias", icon: "help" },
-          { href: "/legal#terminos-artistas", label: "Términos y condiciones", icon: "invoice" },
-          { href: "/legal#privacidad", label: "Política de privacidad", icon: "shield" },
+          { href: "/app/legal#terminos-artistas", label: "Términos y condiciones", icon: "invoice" },
+          { href: "/app/legal#privacidad", label: "Política de privacidad", icon: "shield" },
         ]}
       />
       <form action={viewing ? stopViewAs : signOut}>
