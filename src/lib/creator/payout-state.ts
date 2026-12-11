@@ -16,23 +16,32 @@ import type { Payout } from "@/lib/database.types";
  * - Todos cobran a su IBAN (17/11/2026; PayPal, próximamente): sin IBAN no se puede pedir. A Revolut gratis; a otro
  *   banco, la comisión de transferencia en cada cobro.
  */
-export async function getPayoutState<P extends Pick<Payout, "status">>(userId: string, fiscalRaw: unknown, payouts: P[]) {
-  const [panel, com] = await Promise.all([getPanelContent(), getCommissions()]);
+/**
+ * Lo que se puede cobrar ya y lo que aún no (creator_payout_quote) y lo retenido: no depende de los movimientos ni de
+ * los cobros, así que Mi cartera lo empieza a la vez que ellos (revisión de la app, 11/12/2026: antes iba detrás).
+ */
+export async function startPayoutQuote(userId: string) {
+  const com = await getCommissions();
   const { data: q, error: qErr } = await createAdminClient().rpc("creator_payout_quote", { p_creator: userId, p_wait_days: com.payout_wait_days });
   // Sin el desglose no se enseña «0 €» con los botones desactivados: falla la página, como getMyEarnings.
   if (qErr) {
     reportError("creator_payout_quote", qErr, { userId });
     throw new Error("No se ha podido calcular lo que puedes cobrar.");
   }
+  const quote = (q ?? {}) as { matured_cents?: number; young_cents?: number; held_cents?: number; next_matures_at?: string | null };
+  const heldCampaigns = Math.max(0, Number(quote.held_cents ?? 0)) > 0 ? await heldCampaignNames(userId) : [];
+  return { quote, heldCampaigns };
+}
+
+export async function getPayoutState<P extends Pick<Payout, "status">>(userId: string, fiscalRaw: unknown, payouts: P[], quoteP?: ReturnType<typeof startPayoutQuote>) {
+  const [panel, com, { quote: quoteRaw, heldCampaigns }] = await Promise.all([getPanelContent(), getCommissions(), quoteP ?? startPayoutQuote(userId)]);
   const waitDays = com.payout_wait_days;
   const feePct = com.early_payout_pct;
   // matured y young ya vienen sin lo retenido (vídeos borrados, archivados o de otra cuenta: earning_on_hold), como el
   // cobro (M3): el botón y «Recibirás X» no cuentan ese dinero. held_cents es lo retenido, para explicarlo.
-  const quoteRaw = (q ?? {}) as { matured_cents?: number; young_cents?: number; held_cents?: number; next_matures_at?: string | null };
   const matured = Number(quoteRaw.matured_cents ?? 0);
   const young = Number(quoteRaw.young_cents ?? 0);
   const held = Math.max(0, Number(quoteRaw.held_cents ?? 0));
-  const heldCampaigns = held > 0 ? await heldCampaignNames(userId) : [];
   const earlyFee = Math.round((young * feePct) / 100);
   const fiscal = (fiscalRaw ?? null) as Partial<FiscalInput> | null;
   const hasFiscal = !!fiscal?.tax_id && !!fiscal?.iban;

@@ -9,7 +9,7 @@ import { Icon } from "@/components/app/icons";
 import { Notice } from "@/components/app/creator/ui";
 import { getAccountAuth, requireRole } from "@/lib/auth";
 import { getPanelContent, getTheme } from "@/lib/config";
-import { activeOrgId, getMyOrg, orgPendingCounts, pendingInvitations } from "@/lib/orgs";
+import { activeMembership, getMyOrg, orgPendingCounts, pendingInvitations } from "@/lib/orgs";
 import { MEMBER_ROLE_LABEL } from "@/lib/org-types";
 import { activeProvider } from "@/lib/payments";
 import { orgEventPendingCount } from "@/lib/event-flow";
@@ -24,15 +24,19 @@ export default async function ArtistLayout({ children }: { children: React.React
   const s = await requireRole("artist");
   // Los contadores del menú salen con el id de la organización activa (membresías + cookie, la misma elección que
   // getMyOrg), a la vez que se leen la organización y su equipo; sin organización no se enseñan.
-  const countsP = activeOrgId(s.userId).then((orgId) => (orgId ? Promise.all([orgPendingCounts(orgId, s.userId), EVENTS_ENABLED ? orgEventPendingCount(orgId) : 0]) : null));
+  // Con la membresía ya leída (sin volver a pedirla) y la facturación a la vez que lo demás: antes eran 5 viajes a la
+  // base de datos seguidos antes de pintar nada, ahora 3 (revisión de la app, 11/12/2026).
+  const countsP = activeMembership(s.userId).then((m) =>
+    m ? Promise.all([orgPendingCounts(m.org_id, s.userId, m), EVENTS_ENABLED ? orgEventPendingCount(m.org_id) : 0, orgBillingStatus(m.org_id).catch(() => null)] as const) : null,
+  );
   const [bundle, theme, panel, invites, orgCounts, inApp, access] = await Promise.all([getMyOrg(s), getTheme(), getPanelContent(), pendingInvitations(s.userId), countsP, isAppRequest(), s.viewingAs ? null : getAccountAuth(s).catch(() => null)]);
   // Alta desde el admin o invitación al equipo (13/11/2026): entra con el enlace y luego no puede entrar con contraseña
   // porque no tiene. Se le pide crearla.
   const needsPassword = !!access && access.provider === "email" && !access.hasPassword;
-  const [counts, eventsTodo] = bundle && orgCounts ? orgCounts : [{ todo: 0, unread: 0 }, 0];
+  const [counts, eventsTodo, billingAll] = bundle && orgCounts ? orgCounts : [{ todo: 0, unread: 0 }, 0, null];
   // A17 de la auditoría de Joan: 7 días desde el alta para completar los datos fiscales (sin ellos no se publica nada y,
   // pasado el plazo, tampoco se crean campañas).
-  const billing = bundle ? await orgBillingStatus(bundle.org.id).catch(() => null) : null;
+  const billing = bundle ? billingAll : null;
   const notices = (
     <>
       {needsPassword && (

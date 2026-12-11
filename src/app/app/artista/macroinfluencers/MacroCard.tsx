@@ -117,7 +117,7 @@ export function MacroCard({ orgId, macro, canPropose }: { orgId: string; macro: 
           </div>
           <div>
             <label className="label" htmlFor={id("videos")}>Vídeos</label>
-            <input id={id("videos")} name="videos" type="number" min={1} max={20} step={1} className="input" value={videos} onChange={(e) => setVideos(Number(e.target.value))} required />
+            <input id={id("videos")} name="videos" type="number" inputMode="numeric" min={1} max={20} step={1} className="input" value={videos} onChange={(e) => setVideos(Number(e.target.value))} required />
           </div>
           <div>
             <label className="label" htmlFor={id("end_date")}>Fecha límite (opcional)</label>

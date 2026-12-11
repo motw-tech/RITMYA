@@ -8,7 +8,7 @@ import { fillPanelText, PAYOUT_WHEN } from "@/lib/panel-content";
 import { formatMoney } from "@/lib/pricing";
 import { invoiceData } from "@/lib/creator/invoice";
 import { ibanFixable, maskIban } from "@/lib/creator/fiscal";
-import { getPayoutState } from "@/lib/creator/payout-state";
+import { getPayoutState, startPayoutQuote } from "@/lib/creator/payout-state";
 import type { FiscalInput } from "@/lib/creator/validation";
 import { FiscalForm, InvoiceUpload } from "./MoneyForms";
 import { getCampaignFlow } from "@/lib/campaign-settings";
@@ -22,9 +22,12 @@ export const metadata = { title: "Mi cartera" };
 
 export default async function CreatorMoney() {
   const s = await requireRole("creator");
+  // Lo que se puede cobrar se pide a la vez que los movimientos (antes iba detrás: un viaje más a la base de datos).
+  const quoteP = startPayoutQuote(s.userId);
+  quoteP.catch(() => undefined);
   const [bundle, { earnings, payouts, summary }, access, flow, inApp] = await Promise.all([getMyCreator(s.userId), getMyEarnings(s.userId), getAccountAuth(s), getCampaignFlow(), isAppRequest()]);
   // Reglas del cobro (sin comisión a los N días, anticipado, IBAN, Revolut…): las mismas que la hoja de saldo de la app.
-  const state = await getPayoutState(s.userId, bundle?.creator.fiscal, payouts);
+  const state = await getPayoutState(s.userId, bundle?.creator.fiscal, payouts, quoteP);
   const { panel, com, waitDays, feePct, fiscal, hasFiscal, bankFeeCents, noInvoice, openPayout } = state;
   const bankFeeText = formatMoney(bankFeeCents);
   // Particulares: sin factura (07/11/2026). Los cobros que se pidieron por PayPal antes del 17/11 se pagan por PayPal.

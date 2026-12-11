@@ -45,7 +45,7 @@ export function TopUpForm({ orgId, notice, minEur, maxEur, providerLabel }: { or
         <div>
           <label className="label" htmlFor="topup-amount">Importe</label>
           <div className="flex items-center gap-2">
-            <input id="topup-amount" type="number" min={minEur} max={maxEur} step={50} className="input max-w-36" value={amount} onChange={(e) => setAmount(Number(e.target.value))} />
+            <input id="topup-amount" type="number" inputMode="numeric" enterKeyHint="done" min={minEur} max={maxEur} step={50} className="input max-w-36" value={amount} onChange={(e) => setAmount(Number(e.target.value))} />
             <span className="text-muted">€</span>
           </div>
         </div>

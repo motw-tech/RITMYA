@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition, ViewTransition } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useTransition, ViewTransition } from "react";
 import { backAction, isAncestorNav, isForwardNav } from "@/lib/app-nav";
 import { haptic } from "@/lib/native";
 import { Logo, type LogoImage } from "@/components/Logo";
@@ -203,7 +203,10 @@ export function AppShell({
       // Fuera de la llamada de Android (que espera la respuesta), como un toque más.
       setTimeout(() => {
         if (action === "close") document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-        else if (action === "home") router.push(nav.home, { transitionTypes: TAB_TRANSITION });
+        else if (action === "home") {
+          replacing.current = true;
+          router.replace(nav.home, { transitionTypes: TAB_TRANSITION });
+        }
         else goBackRef.current(false);
       }, 0);
       return "handled";
@@ -229,8 +232,33 @@ export function AppShell({
   const [tapped, setTapped] = useState<{ href: string; from: string } | null>(null);
   if (tapped && tapped.from !== pathname) setTapped(null);
   const isActive = (t: Tab) => (tapped ? tapped.href === t.href : t.match(pathname));
-  const onTab = (t: Tab) => () => {
+  // Como en una app (revisión de la app, 11/12/2026): cambiar de pestaña no deja entradas en el historial (volver o
+  // deslizar desde el borde no recorre las pestañas), cada pestaña vuelve a donde se había bajado, y tocar la pestaña
+  // en la que ya se está sube arriba del todo.
+  const tabScroll = useRef<Record<string, number>>({});
+  const pendingScroll = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (pendingScroll.current === null) return;
+    window.scrollTo(0, pendingScroll.current);
+    pendingScroll.current = null;
+  }, [pathname]);
+  const onTab = (t: Tab, e: React.MouseEvent) => {
     haptic("tap");
+    if (pathname === t.href) {
+      e.preventDefault();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+    // Desde una pantalla interior, la pestaña en la que está: volver a la pantalla de la pestaña si es la anterior.
+    if (t.match(pathname) && previous() === t.href) {
+      e.preventDefault();
+      setBacking(pathname);
+      router.back();
+      return;
+    }
+    tabScroll.current[pathname] = window.scrollY;
+    pendingScroll.current = t.match(pathname) ? 0 : (tabScroll.current[t.href] ?? 0);
+    replacing.current = true;
     if (!t.match(pathname)) setTapped({ href: t.href, from: pathname });
   };
 
@@ -238,7 +266,7 @@ export function AppShell({
     const active = isActive(t);
     return (
       <li className="flex-1">
-        <Link href={t.href} prefetch transitionTypes={TAB_TRANSITION} onClick={onTab(t)} aria-current={active ? "page" : undefined} className={`flex h-full flex-col items-center justify-center gap-1 text-[12px] font-semibold ${active ? "text-brand-ink" : "text-muted"}`}>
+        <Link href={t.href} prefetch replace scroll={false} transitionTypes={TAB_TRANSITION} onClick={(e) => onTab(t, e)} aria-current={active ? "page" : undefined} className={`flex h-full flex-col items-center justify-center gap-1 text-[12px] font-semibold ${active ? "text-brand-ink" : "text-muted"}`}>
           <span className="relative">
             <Icon name={t.icon} size={24} strokeWidth={active ? 2.1 : 1.8} />
             {dot && <span className="vz-tabbar-dot" aria-hidden="true" />}
@@ -311,11 +339,11 @@ export function AppShell({
 
       {/* data-no-slide: las pestañas llevan su fundido; sin él, «Crear» del artista (fuera de roots) entraba deslizando
           y vibraba dos veces (auditoría post-Joan). */}
-      <nav data-no-slide aria-label="Navegación principal" className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)]">
+      <nav data-no-slide aria-label="Navegación principal" className="vz-tabbar fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)]">
         <ul className="mx-auto flex h-[4.75rem] max-w-lg items-stretch">
           {sideTab(nav.left, pendingDot)}
           <li className="flex-1">
-            <Link href={nav.center.href} prefetch transitionTypes={TAB_TRANSITION} onClick={onTab(nav.center)} aria-current={centerActive ? "page" : undefined} className={`flex h-full flex-col items-center justify-start gap-1 text-[12px] font-semibold ${centerActive ? "text-brand-ink" : "text-muted"}`}>
+            <Link href={nav.center.href} prefetch replace scroll={false} transitionTypes={TAB_TRANSITION} onClick={(e) => onTab(nav.center, e)} aria-current={centerActive ? "page" : undefined} className={`flex h-full flex-col items-center justify-start gap-1 text-[12px] font-semibold ${centerActive ? "text-brand-ink" : "text-muted"}`}>
               <span className="vz-tabbar-center">
                 <Icon name={nav.center.icon} size={role === "artista" ? 30 : 26} strokeWidth={2.2} />
               </span>

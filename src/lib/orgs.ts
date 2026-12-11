@@ -91,6 +91,11 @@ export async function activeOrgId(userId: string): Promise<string | null> {
   return (await pickMembership(userId, undefined))?.membership.org_id ?? null;
 }
 
+/** Membresía activa (la de la cookie o la primera), ya leída con las demás: sin otra consulta. */
+export async function activeMembership(userId: string): Promise<OrganizationMember | null> {
+  return (await pickMembership(userId, undefined))?.membership ?? null;
+}
+
 /** Memorizada por petición con argumentos primitivos (layout y página la piden a la vez). */
 const myOrg = cache(async (userId: string, orgId: string | undefined): Promise<OrgBundle | null> => {
   const picked = await pickMembership(userId, orgId);
@@ -198,11 +203,11 @@ export const ORG_NOTICES_LIMIT = 100;
  * vídeos por revisar y publicaciones que la verificación automática dejó para revisión manual (#326, mismo
  * criterio que «Te toca» y el filtro «Publicación por revisar»), y avisos sin leer de la persona.
  */
-export async function orgPendingCounts(orgId: string, userId: string): Promise<{ todo: number; unread: number }> {
+export async function orgPendingCounts(orgId: string, userId: string, member?: Pick<OrganizationMember, "role" | "can_review_videos">): Promise<{ todo: number; unread: number }> {
   const admin = createAdminClient();
   // Solo lo que esta persona puede decidir (auditoría 15/11/2026): sin las campañas en las que decide Ritmya y, sin el
-  // permiso de vídeos, sin vídeos ni publicaciones.
-  const { data: me } = await admin.from("organization_members").select("role, can_review_videos").eq("org_id", orgId).eq("user_id", userId).eq("status", "active").maybeSingle();
+  // permiso de vídeos, sin vídeos ni publicaciones. Con la membresía ya leída (el layout), sin volver a pedirla.
+  const me = member ?? (await admin.from("organization_members").select("role, can_review_videos").eq("org_id", orgId).eq("user_id", userId).eq("status", "active").maybeSingle()).data;
   const canVideos = !!me && memberCan(me, "videos");
   const [{ count: approvals }, { count: proposals }, { count: videos }, { count: publications }, { data: recent }] = await Promise.all([
     admin.from("campaigns").select("id", { count: "exact", head: true }).eq("org_id", orgId).eq("status", "pending_approval"),

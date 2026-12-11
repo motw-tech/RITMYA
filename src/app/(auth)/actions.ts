@@ -5,7 +5,7 @@ import { z } from "zod";
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getAuthUser, getSession, homeFor } from "@/lib/auth";
+import { getAuthUser, getSession, homeFor, startFor } from "@/lib/auth";
 import { clearRecovery, hasRecovery, markRecovery } from "@/lib/recovery-cookie";
 import { applyArtistInviteLink, applyReferral } from "@/lib/referrals";
 import { passwordMessage, passwordOk } from "@/lib/password";
@@ -153,7 +153,7 @@ export async function signIn(_prev: AuthState, formData: FormData): Promise<Auth
   let home: string | null = null;
   if (next === "/app" && data.user) {
     const { data: profile } = await createAdminClient().from("profiles").select("role").eq("id", data.user.id).maybeSingle();
-    home = profile?.role ? homeFor(profile.role) : null;
+    home = profile?.role ? startFor(profile.role) : null;
   }
   // Sustituye al acceso en el historial: volver desde la primera pantalla no lleva otra vez al login.
   redirect(postLoginPath(next, home), RedirectType.replace);
