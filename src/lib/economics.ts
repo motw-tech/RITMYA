@@ -203,11 +203,27 @@ export function toOrgGross(netCents: number | null | undefined, servicePct: numb
 export function toOrgGross(netCents: number | null | undefined, servicePct: number | null | undefined): number | null {
   if (netCents == null) return null;
   const pct = Math.min(Math.max(Number(servicePct) || 0, 0), 90);
-  return Math.round((netCents * 100) / (100 - pct));
+  // Redondeo simétrico (DIN-02 de Codex): un cargo y su anulación dan la misma cifra con distinto signo, sin céntimo suelto.
+  return Math.sign(netCents) * Math.round((Math.abs(netCents) * 100) / (100 - pct));
+}
+
+/**
+ * Varias partes netas pasadas a bruto de forma que sumen exactamente el bruto del total (DIN-03 de Codex: los puestos
+ * de una bolsa de 156,25 € daban 78,13 + 46,88 + 31,25 = 156,26 €). El céntimo sobrante va a las partes con mayor resto.
+ */
+export function toOrgGrossParts(netParts: number[], servicePct: number | null | undefined): number[] {
+  const total = toOrgGross(netParts.reduce((a, b) => a + b, 0), servicePct);
+  const pct = Math.min(Math.max(Number(servicePct) || 0, 0), 90);
+  const exact = netParts.map((n) => (n * 100) / (100 - pct));
+  const out = exact.map((x) => Math.floor(x));
+  let rest = total - out.reduce((a, b) => a + b, 0);
+  const order = exact.map((x, i) => [x - Math.floor(x), i] as const).sort((a, b) => b[0] - a[0] || a[1] - b[1]);
+  for (let k = 0; rest > 0 && k < order.length; k++, rest--) out[order[k][1]] += 1;
+  return out;
 }
 export function fromOrgGross(grossCents: number, servicePct: number | null | undefined): number {
   const pct = Math.min(Math.max(Number(servicePct) || 0, 0), 90);
-  return Math.round((grossCents * (100 - pct)) / 100);
+  return Math.sign(grossCents) * Math.round((Math.abs(grossCents) * (100 - pct)) / 100);
 }
 
 /**
@@ -368,6 +384,21 @@ export function orgTxShownCents(t: { kind: string; amount_cents: number; reversa
  *    a bruto lo que no es de ninguna campaña (ajustes sin campaña, saldo libre y reservado, crédito).
  * `pctOf(campaignId)`: el % de cada campaña (campaign_service).
  */
+/**
+ * Saldo libre como lo ve el artista (DIN-01 de Codex): su saldo (orgBalanceShown) menos lo reservado por cada campaña,
+ * cada reserva pasada a bruto con el % de SU campaña. Sin % de una campaña, con el del saldo ingresado.
+ */
+export function orgFreeShown(
+  balanceShown: number,
+  reserved: { campaign_id: string; reserved_cents: number }[],
+  pctOf: (campaignId: string) => number | null | undefined,
+  paidInPct: number,
+): number {
+  let reservedShown = 0;
+  for (const r of reserved) if (r.reserved_cents > 0) reservedShown += toOrgGross(r.reserved_cents, pctOf(r.campaign_id) ?? paidInPct);
+  return balanceShown - reservedShown;
+}
+
 export function orgBalanceShown(
   txs: { id: string; kind: string; amount_cents: number; reversal_of?: string | null; campaign_id?: string | null }[],
   pctOf: (campaignId: string) => number | null | undefined,

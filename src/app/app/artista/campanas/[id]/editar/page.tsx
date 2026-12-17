@@ -5,7 +5,7 @@ import { Banner, Notice, Panel } from "@/components/app/creator/ui";
 import { Icon } from "@/components/app/icons";
 import { requireRole } from "@/lib/auth";
 import { getOrgForCampaign } from "@/lib/orgs";
-import { orgFreeBalance } from "@/lib/campaign-flow";
+import { orgFreeShownCents } from "@/lib/campaign-flow";
 import { campaignEditMode } from "@/lib/campaign-rules";
 import { FIELD_LABEL, type ChangeField } from "@/lib/campaign-form";
 import { CAMPAIGN_STATUS } from "@/lib/org-types";
@@ -31,7 +31,8 @@ export default async function EditOrgCampaign({ params }: { params: Promise<{ id
   const [cRes, pendingRes, free] = await Promise.all([
     supabase.from("campaigns").select("*").eq("id", id).eq("org_id", bundle.org.id).neq("status", "draft").maybeSingle(),
     supabase.from("campaign_change_requests").select("id, changes, created_at").eq("campaign_id", id).eq("status", "pending").maybeSingle(),
-    orgFreeBalance(bundle.org.id),
+    // Saldo libre con el % de cada campaña (DIN-01/DIN-2): la misma cifra que «Libre para campañas nuevas».
+    orgFreeShownCents(bundle.org.id),
   ]);
   const c = must(cRes, "campaña");
   const pending = must(pendingRes, "cambios pendientes");
@@ -54,7 +55,7 @@ export default async function EditOrgCampaign({ params }: { params: Promise<{ id
             </div>
           )}
           <Panel>
-            <OrgCampaignForm mode={mode} orgId={bundle.org.id} campaign={artistCampaignView(c, await campaignServicePct(c.id, bundle.org.service_pct))} balanceGrossCents={toOrgGross(free + bundle.org.credit_limit_cents, bundle.org.service_pct)} hasCredit={bundle.org.credit_limit_cents > 0} paused={bundle.org.status !== "active"} canBudget={bundle.membership.role === "owner"} servicePrices={await getServicePrices().catch(() => undefined)} />
+            <OrgCampaignForm mode={mode} orgId={bundle.org.id} campaign={artistCampaignView(c, await campaignServicePct(c.id, bundle.org.service_pct))} balanceGrossCents={free.free + toOrgGross(bundle.org.credit_limit_cents, free.paidInPct)} hasCredit={bundle.org.credit_limit_cents > 0} paused={bundle.org.status !== "active"} canBudget={bundle.membership.role === "owner"} servicePrices={await getServicePrices().catch(() => undefined)} />
           </Panel>
         </>
       )}

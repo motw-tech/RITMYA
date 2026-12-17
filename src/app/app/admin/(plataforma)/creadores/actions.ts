@@ -572,7 +572,10 @@ export async function saveCreatorFiscalAdmin(creatorId: string, input: import("@
     if (bank.some((x) => x.batch_id || x.transfer_provider_ref || x.transfer_claimed_at)) return { ok: false, error: "Su cobro en curso ya está en una remesa o en una transferencia de Adyen al IBAN anterior: anula la remesa (o espera a que se resuelva) antes de cambiar el IBAN.", field: "iban" };
     openIds = bank.map((x) => x.id);
   }
-  const fiscal = { ...p.data, kind, is_company: kind === "empresa", vat_registered: kind === "autonomo", iban: p.data.iban, paypal_email: undefined };
+  // Con el IBAN cambiado (o puesto por primera vez) por el admin, 72 h sin pagar a ese IBAN (SEC-2).
+  const prevHold = (row.fiscal as { iban_changed_by_admin_at?: string } | null)?.iban_changed_by_admin_at;
+  const ibanSetByAdmin = destBefore !== p.data.iban;
+  const fiscal = { ...p.data, kind, is_company: kind === "empresa", vat_registered: kind === "autonomo", iban: p.data.iban, paypal_email: undefined, iban_changed_by_admin_at: ibanSetByAdmin ? new Date().toISOString() : prevHold };
   const { error } = await admin.from("creators").update({ fiscal: JSON.parse(JSON.stringify(fiscal)) }).eq("user_id", creatorId);
   if (error) return { ok: false, error: dbErrorMessage(error) };
   if (openIds.length) {
@@ -581,7 +584,7 @@ export async function saveCreatorFiscalAdmin(creatorId: string, input: import("@
   }
   await audit(s.userId, "creator.fiscal_by_admin", "creator", creatorId, { kind, ...(ibanChanged ? { from: destBefore.includes("@") ? "PayPal" : maskIban(destBefore), to: maskIban(p.data.iban), open_payouts_moved: openIds.length } : {}) });
   const { email, name } = await userContact(creatorId);
-  if (email) await sendEmail(simpleMail(email, "Ritmya ha actualizado tus datos de cobro", `Hola ${name}, desde Ritmya hemos actualizado tus datos de cobro en tu nombre. Si no lo esperabas, respóndenos a este correo.`, undefined, "creator.fiscal_by_admin"), { creator_id: creatorId });
+  if (email) await sendEmail(simpleMail(email, "Ritmya ha actualizado tus datos de cobro", `Hola ${name}, desde Ritmya hemos actualizado tus datos de cobro en tu nombre.${ibanSetByAdmin ? " Por seguridad, durante 72 horas no te pagaremos a la cuenta nueva." : ""} Si no lo esperabas, respóndenos a este correo.`, undefined, "creator.fiscal_by_admin"), { creator_id: creatorId });
   revalidatePath(`/app/admin/creadores/${creatorId}`);
   revalidatePath("/app/creador/dinero");
   return { ok: true };

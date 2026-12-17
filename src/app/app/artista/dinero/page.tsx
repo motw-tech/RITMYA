@@ -8,7 +8,7 @@ import { orgTxLabel, orgTxShownCents, toOrgGross } from "@/lib/economics";
 import { campaignServicePcts } from "@/lib/campaign-service";
 import { earningKinds } from "@/lib/campaign-flow";
 import { formatMoney } from "@/lib/pricing";
-import { orgBalanceView, orgFreeBalance, orgMoneySummary } from "@/lib/campaign-flow";
+import { orgBalanceView, orgFreeBalance, orgFreeShownCents, orgMoneySummary } from "@/lib/campaign-flow";
 import { formatDateEs, formatDateTimeEs } from "@/lib/dates";
 import { fetchAll } from "@/lib/paginate";
 import { must, mustCount } from "@/lib/must";
@@ -73,7 +73,8 @@ export default async function ArtistMoney({ searchParams }: { searchParams: Prom
   // AD10: lo que no es de ninguna campaña (crédito, reservado, ajustes sin campaña), con el % con que se ingresó el saldo.
   const gross = (cents: number) => toOrgGross(cents, view.paidInPct);
   const balance = view.balance;
-  const freeGross = balance - gross(money.balance_cents - free);
+  // Cada reserva con el % de su campaña (DIN-01 de Codex), no todas con el del saldo.
+  const freeGross = (await orgFreeShownCents(bundle.org.id, { view, balanceNet: money.balance_cents, freeNet: free })).free;
   const pendingInv = (invoices ?? []).filter((i) => i.status === "pending").reduce((a, i) => a + i.amount_cents, 0);
   const cname = (id: string | null) => campaigns?.find((c) => c.id === id)?.name;
   // Tipo del movimiento del creador ligado a cada cargo (bonus o vídeo) para etiquetarlo bien (#352).

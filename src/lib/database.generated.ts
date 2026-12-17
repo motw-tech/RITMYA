@@ -4491,6 +4491,10 @@ export type Database = {
       }
       org_free_balance: { Args: { p_org: string }; Returns: number }
       org_free_cents: { Args: { p_org: string }; Returns: number }
+      org_reserved_by_campaign: {
+        Args: { p_org: string }
+        Returns: { campaign_id: string; reserved_cents: number }[]
+      }
       org_gross_cents: {
         Args: { p_net: number; p_org: string }
         Returns: number

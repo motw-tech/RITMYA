@@ -291,3 +291,19 @@ describe("parseAnyVideoUrl (cualquier enlace del vídeo, 20/11/2026)", () => {
     expect(parseAnyVideoUrl("https://www.instagram.com/laura/", "tiktok")).toMatchObject({ ok: false, error: "El enlace tiene que ser de un vídeo de TikTok." });
   });
 });
+
+describe("espera tras cambiar el IBAN desde el admin y NIF oculto (auditoría 17/12/2026)", () => {
+  it("72 h sin pagar desde que el admin cambia el IBAN", async () => {
+    const { adminIbanHoldUntil } = await import("@/lib/creator/fiscal");
+    const now = Date.parse("2026-12-17T12:00:00Z");
+    expect(adminIbanHoldUntil({ iban_changed_by_admin_at: "2026-12-16T12:00:00Z" }, now)?.toISOString()).toBe("2026-12-19T12:00:00.000Z");
+    expect(adminIbanHoldUntil({ iban_changed_by_admin_at: "2026-12-14T11:00:00Z" }, now)).toBeNull();
+    expect(adminIbanHoldUntil({ iban: "ES12" }, now)).toBeNull();
+    expect(adminIbanHoldUntil(null, now)).toBeNull();
+  });
+  it("el NIF se ve solo por el final", async () => {
+    const { maskTaxId } = await import("@/lib/creator/fiscal");
+    expect(maskTaxId("12345678Z")).toBe("···78Z");
+    expect(maskTaxId("")).toBe("—");
+  });
+});

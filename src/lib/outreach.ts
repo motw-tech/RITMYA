@@ -336,8 +336,10 @@ export async function seedFromSignups(): Promise<number> {
   return n;
 }
 
+/** ¿Se ha dado de baja? Si la lista no se puede leer, lanza: ante la duda no se escribe a nadie (LEG-07 de Codex). */
 async function isSuppressed(email: string): Promise<boolean> {
-  const { data } = await db().from("outreach_suppressions").select("email").eq("email", email.toLowerCase()).maybeSingle();
+  const { data, error } = await db().from("outreach_suppressions").select("email").eq("email", email.toLowerCase()).maybeSingle();
+  if (error) throw new Error(`No se pudo leer la lista de exclusión: ${error.message}`);
   return !!data;
 }
 
@@ -401,7 +403,14 @@ export const outreachSentKey = (leadId: string, step: 1 | 2) => `outreach:${lead
 export async function sendStep(lead: OutreachLead, step: 1 | 2, cfg: OutreachConfig): Promise<{ ok: boolean; error?: string; config?: boolean }> {
   const admin = db();
   if (!lead.email) return { ok: false, error: "Sin email" };
-  if (await isSuppressed(lead.email)) {
+  let suppressed: boolean;
+  try {
+    suppressed = await isSuppressed(lead.email);
+  } catch (e) {
+    // Se para la pasada entera (como un error de configuración): sin la lista no se sabe a quién no escribir.
+    return { ok: false, error: e instanceof Error ? e.message : "No se pudo leer la lista de exclusión", config: true };
+  }
+  if (suppressed) {
     await admin.from("outreach_leads").update({ status: "excluded", note: "Email en la lista de exclusión" }).eq("id", lead.id);
     return { ok: false, error: "Email excluido" };
   }

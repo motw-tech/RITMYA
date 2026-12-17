@@ -2,6 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
+import { ibanHold } from "@/lib/creator/iban-hold";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { formatMoney } from "@/lib/pricing";
 import { dbErrorMessage, reportError } from "@/lib/db";
@@ -10,7 +11,7 @@ import { permissionError } from "@/lib/admin-permissions";
 import { execAdyenPayout, execCancelPayoutBatch, execConfirmPayoutBatch, pendingPayoutApproval } from "@/lib/money-ops";
 import type { ActionState } from "@/lib/action-state";
 import { buildPain001, isValidIban, normalizeIban, sepaDebtorFromEnv } from "@/lib/payments/sepa";
-import { isSepaIban } from "@/lib/creator/fiscal";
+import { adminIbanHoldText, adminIbanHoldUntil, isSepaIban } from "@/lib/creator/fiscal";
 import { inChunks } from "@/lib/paginate";
 
 /**
@@ -57,6 +58,9 @@ export async function generatePayoutBatch(input: { payout_ids: string[]; executi
   if (payouts.some((x) => x.transfer_provider_ref)) return { ok: false, error: "Algún cobro ya tiene una transferencia de Adyen iniciada: no se puede remesar. Recarga la página." };
   if (payouts.some((x) => x.batch_id)) return { ok: false, error: "Algún cobro ya está en otra remesa. Recarga la página." };
   const fiscal = (id: string) => ((creators.find((c) => c.user_id === id)?.fiscal ?? {}) as Fiscal);
+  // IBAN cambiado por el admin hace menos de 72 h (SEC-2): no entra en la remesa.
+  const held = payouts.find((x) => adminIbanHoldUntil(fiscal(x.creator_id)));
+  if (held) return { ok: false, error: `${creators.find((c) => c.user_id === held.creator_id)?.display_name ?? "Un creador"}: ${adminIbanHoldText(adminIbanHoldUntil(fiscal(held.creator_id))!)}` };
   const bad = payouts.filter((x) => !isValidIban(fiscal(x.creator_id).iban));
   if (bad.length) return { ok: false, error: `IBAN no válido en: ${bad.map((x) => creators.find((c) => c.user_id === x.creator_id)?.display_name ?? x.creator_id.slice(0, 8)).join(", ")}. Pídeles que lo corrijan en Mi cartera.` };
   // Una remesa SEPA solo admite IBAN de la zona SEPA: los demás se rechazarían en el banco.
@@ -164,6 +168,8 @@ export async function payoutWithAdyen(payoutId: string): Promise<Result> {
   if (!p || p.status !== "invoice_received") return { ok: false, error: "Solo se pagan cobros con la factura recibida." };
   if (p.batch_id) return { ok: false, error: "Este cobro está en una remesa SEPA: no se puede pagar también con Adyen." };
   if (p.transfer_provider_ref && !p.transfer_provider_ref.startsWith("pending:")) return { ok: false, error: "Este cobro ya tiene una transferencia iniciada." };
+  const hold = await ibanHold(p.creator_id);
+  if (hold) return { ok: false, error: hold };
   // Con un pago pendiente de aprobación no se pide otro (E1).
   const waiting = await pendingPayoutApproval(p.id);
   if (waiting && "error" in waiting) return { ok: false, error: waiting.error };

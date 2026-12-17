@@ -77,6 +77,28 @@ export const maskIban = (raw: string | null | undefined) => {
   return iban ? `${iban.slice(0, 4)} ···· ${iban.slice(-4)}` : "—";
 };
 
+/**
+ * Espera tras cambiar el IBAN desde el admin (SEC-2 de la auditoría de Claude, 17/12/2026): durante 72 h no se paga a ese
+ * IBAN, para que el creador (avisado por correo) pueda reaccionar si no lo esperaba. Se guarda en sus datos fiscales
+ * (iban_changed_by_admin_at) y desaparece cuando el creador vuelve a guardarlos él mismo.
+ */
+export const ADMIN_IBAN_HOLD_HOURS = 72;
+export function adminIbanHoldUntil(fiscal: unknown, now = Date.now()): Date | null {
+  const at = (fiscal as { iban_changed_by_admin_at?: string } | null)?.iban_changed_by_admin_at;
+  const t = at ? Date.parse(at) : NaN;
+  if (!Number.isFinite(t)) return null;
+  const until = t + ADMIN_IBAN_HOLD_HOURS * 3_600_000;
+  return until > now ? new Date(until) : null;
+}
+export const adminIbanHoldText = (until: Date) =>
+  `El IBAN lo cambió alguien de Ritmya: por seguridad no se paga hasta el ${until.toLocaleString("es-ES", { timeZone: "Europe/Madrid", day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })} (72 h), salvo que el creador lo confirme guardando sus datos.`;
+
+/** NIF/CIF con solo los 3 últimos caracteres: para quien no gestiona cobros (SEC-04 de la auditoría de Codex). */
+export const maskTaxId = (raw: string | null | undefined) => {
+  const v = (raw ?? "").replace(/\s+/g, "").toUpperCase();
+  return v ? `···${v.slice(-3)}` : "—";
+};
+
 const NIF_LETTERS = "TRWAGMYFPDXBNJZSQVHLCKE";
 
 /** NIF (DNI + letra), NIE (X/Y/Z + 7 dígitos + letra) o CIF (letra + 7 dígitos + control). null si es válido. */
