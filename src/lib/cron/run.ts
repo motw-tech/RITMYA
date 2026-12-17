@@ -18,6 +18,20 @@ export function cronAuthorized(authorization: string | null): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
+/**
+ * Cierra la ejecución en cron_runs y comprueba que se ha guardado (LOG-07 de Codex): un cierre que no se guarda deja la
+ * fila abierta y bloquea la tarea hasta la limpieza de 10 minutos, así que se reintenta una vez y, si sigue fallando,
+ * la ejecución se da por fallida.
+ */
+async function closeRun(admin: ReturnType<typeof createAdminClient>, job: string, id: string, row: { ok: boolean; summary?: ReturnType<typeof toJson>; error: string | null }): Promise<boolean> {
+  for (let i = 0; i < 2; i++) {
+    const { error } = await admin.from("cron_runs").update({ finished_at: new Date().toISOString(), ...row }).eq("id", id);
+    if (!error) return true;
+    reportError(`cron ${job}: no se ha podido cerrar la ejecución`, error);
+  }
+  return false;
+}
+
 /** Ejecuta una tarea y la registra en cron_runs. */
 export async function runJob(job: string, fn: () => Promise<Record<string, unknown>>): Promise<{ ok: boolean; summary?: Record<string, unknown>; error?: string }> {
   const admin = createAdminClient();
@@ -47,13 +61,14 @@ export async function runJob(job: string, fn: () => Promise<Record<string, unkno
     const summary = await fn();
     // Errores por elemento (#313): la tarea termina, pero queda anotado y se avisa al equipo.
     const errors = itemErrors(summary);
-    if (run) await admin.from("cron_runs").update({ finished_at: new Date().toISOString(), ok: true, summary: toJson(summary), error: errors ? `${errors} elemento(s) con error` : null }).eq("id", run.id);
-    if (errors) await notifyProblems(job);
+    const closed = await closeRun(admin, job, run.id, { ok: true, summary: toJson(summary), error: errors ? `${errors} elemento(s) con error` : null });
+    if (errors || !closed) await notifyProblems(job);
+    if (!closed) return { ok: false, summary, error: "La tarea terminó, pero no se ha podido registrar el cierre." };
     return { ok: true, summary };
   } catch (e) {
     const error = e instanceof Error ? e.message : String(e);
     reportError(`cron ${job}`, e);
-    if (run) await admin.from("cron_runs").update({ finished_at: new Date().toISOString(), ok: false, error: error.slice(0, 2000) }).eq("id", run.id);
+    await closeRun(admin, job, run.id, { ok: false, error: error.slice(0, 2000) });
     await notifyProblems(job);
     return { ok: false, error };
   }

@@ -10,8 +10,12 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ job: string }> }) {
-  if (!cronAuthorized(req.headers.get("authorization"))) return NextResponse.json({ error: "No autorizado" }, { status: 401 });
   const { job } = await params;
+  if (!cronAuthorized(req.headers.get("authorization"))) {
+    // Queda en el registro de errores (LOG-1): un secreto mal copiado en pg_cron o en Vercel se ve el mismo día.
+    console.warn(`[cron] 401 en /api/cron/${job.slice(0, 40)}${req.headers.get("authorization") ? " (secreto incorrecto)" : " (sin cabecera)"}`);
+    return NextResponse.json({ error: "No autorizado" }, { status: 401 });
+  }
   const fn = Object.hasOwn(CRON_JOBS, job) ? CRON_JOBS[job] : undefined;
   if (!fn) return NextResponse.json({ error: "Tarea desconocida" }, { status: 404 });
   const r = await runJob(job, fn);

@@ -11,7 +11,7 @@ vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({ rpc, from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { name: "Verano" } }) }) }) }) }),
 }));
 vi.mock("@/lib/cron/run", () => ({ sendOnce: (k: string, s: () => Promise<boolean>) => sendOnce(k, s) }));
-vi.mock("@/lib/email", () => ({ sendEmail: (m: unknown) => sendEmail(m), mailDone: () => true, simpleMail: (to: string, subject: string, text: string) => ({ to, subject, text }) }));
+vi.mock("@/lib/email", () => ({ sendEmail: (m: unknown) => sendEmail(m), mailDone: () => true, simpleMail: (to: string, subject: string, text: string) => ({ to, subject, text, push: { title: subject } }) }));
 vi.mock("@/lib/notify", () => ({ userContact: async () => ({ email: "c@x.es", name: "C" }) }));
 vi.mock("@/lib/creator-notices", () => ({ addCreatorNotice: (...a: unknown[]) => addCreatorNotice(...(a as [])), pushCreatorNotice: (...a: unknown[]) => pushCreatorNotice(...(a as [])) }));
 
@@ -46,14 +46,23 @@ describe("aviso de contraoferta por caducar (L-P2)", () => {
   it("pide counters_expiring con las horas de Parámetros y avisa una vez por contraoferta y caducidad", async () => {
     rpc.mockResolvedValue({ data: [{ id: "a1", campaign_id: "c1", creator_id: "u1", expires_at: "2026-12-07T09:30:00+00:00" }], error: null });
     const r = await warnExpiringCounters({ deadline: Date.now() + 60_000, hours: 2 });
-    expect(rpc).toHaveBeenCalledWith("counters_expiring", { p_within_hours: 2 });
-    expect(r).toEqual({ counter_warnings: 1, deferred: 0 });
+    expect(rpc).toHaveBeenCalledWith("counters_expiring", { p_within_hours: 3 });
+    expect(r).toEqual({ counter_warnings: 1, counter_deferred: 0 });
     expect(sendOnce.mock.calls.map((c) => c[0])).toEqual(["counter-expiring:a1:2026-12-07T09:30:00+00:00:push", "counter-expiring:a1:2026-12-07T09:30:00+00:00:creator"]);
     expect(sendEmail).toHaveBeenCalledTimes(1);
   });
 
+  it("un solo push: el correo sale sin el suyo (LOG-04) y la ventana tiene una hora de margen (LOG-03)", async () => {
+    pushCreatorNotice.mockClear();
+    rpc.mockResolvedValue({ data: [{ id: "a2", campaign_id: "c1", creator_id: "u1", expires_at: "2026-12-07T09:30:00+00:00" }], error: null });
+    await warnExpiringCounters({ deadline: Date.now() + 60_000, hours: 1 });
+    expect(rpc).toHaveBeenCalledWith("counters_expiring", { p_within_hours: 2 });
+    expect(pushCreatorNotice).toHaveBeenCalledTimes(1);
+    expect((sendEmail.mock.calls[0][0] as { push?: unknown }).push).toBeUndefined();
+  });
+
   it("con counter_warn_hours = 0 no hay aviso", async () => {
-    expect(await warnExpiringCounters({ deadline: Date.now() + 60_000, hours: 0 })).toEqual({ counter_warnings: 0, deferred: 0 });
+    expect(await warnExpiringCounters({ deadline: Date.now() + 60_000, hours: 0 })).toEqual({ counter_warnings: 0, counter_deferred: 0 });
     expect(rpc).not.toHaveBeenCalled();
   });
 });

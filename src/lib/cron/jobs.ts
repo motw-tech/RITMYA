@@ -317,6 +317,9 @@ export const CRON_JOBS: Record<string, () => Promise<Record<string, unknown>>> =
       ["aprobación automática", async () => ({ ...(await autoApproveDueVideos({ deadline })) })],
       ["cola de avisos", async () => ({ ...(await drainCronNotices({ deadline })) })],
       ["avisos de plazos", async () => ({ ...(await deadlineNotices({ deadline })) })],
+      // Cada hora y no solo en la conciliación diaria (LOG-1): una tarea parada se avisa en horas, no al día siguiente.
+      // alertCronProblems manda como mucho un correo al día por tarea y estado.
+      ["tareas programadas", async () => ({ cron: await alertCronProblems({ exclude: "plazos" }) })],
     ]);
   },
   /**

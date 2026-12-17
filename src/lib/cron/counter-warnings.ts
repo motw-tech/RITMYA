@@ -36,6 +36,7 @@ export function counterWarningMail(o: { campaign: string; campaignId: string; ex
 
 /** Correo + aviso del panel y push al creador, cada uno una sola vez (mismas claves que el aviso anterior). */
 async function tellCreatorOnce(creatorId: string, key: string, m: ReturnType<typeof counterWarningMail>): Promise<boolean> {
+  // El correo va sin su push: el push ya sale arriba (LOG-04 de Codex: el creador recibía dos notificaciones).
   await sendOnce(`${key}:push`, async () => {
     await pushCreatorNotice(creatorId, { title: m.subject, body: m.text, href: m.cta.href });
     return true;
@@ -48,7 +49,7 @@ async function tellCreatorOnce(creatorId: string, key: string, m: ReturnType<typ
       await notice();
       return true;
     }
-    const done = mailDone(await sendEmail(simpleMail(c.email, m.subject, m.text, m.cta)));
+    const done = mailDone(await sendEmail({ ...simpleMail(c.email, m.subject, m.text, m.cta), push: undefined }));
     if (done) await notice();
     return done;
   });
@@ -60,10 +61,12 @@ async function tellCreatorOnce(creatorId: string, key: string, m: ReturnType<typ
  * un aviso que no entró en la ventana de una pasada sale en la siguiente, con el texto de plazo terminado. Una vez por
  * contraoferta y hora de caducidad (`counter-expiring:<id>:<expires_at>`).
  */
-export async function warnExpiringCounters(opts: { deadline: number; hours: number }): Promise<{ counter_warnings: number; deferred: number }> {
-  if (!(opts.hours > 0)) return { counter_warnings: 0, deferred: 0 };
+export async function warnExpiringCounters(opts: { deadline: number; hours: number }): Promise<{ counter_warnings: number; counter_deferred: number }> {
+  if (!(opts.hours > 0)) return { counter_warnings: 0, counter_deferred: 0 };
   const admin = createAdminClient();
-  const { data, error } = await admin.rpc("counters_expiring", { p_within_hours: opts.hours });
+  // Una hora más de ventana (LOG-03 de Codex): la tarea pasa cada hora, así que con la ventana justa el aviso de «1 h»
+  // podía salir a un minuto del final. Con el margen sale entre `hours` y `hours` + 1 antes, con la hora exacta.
+  const { data, error } = await admin.rpc("counters_expiring", { p_within_hours: opts.hours + 1 });
   if (error) throw new Error(error.message);
   let warned = 0;
   let deferred = 0;
@@ -80,5 +83,5 @@ export async function warnExpiringCounters(opts: { deadline: number; hours: numb
     const m = counterWarningMail({ campaign: names.get(a.campaign_id) ?? "la campaña", campaignId: a.campaign_id, expiresAt: a.expires_at });
     if (await tellCreatorOnce(a.creator_id, `counter-expiring:${a.id}:${a.expires_at}`, m)) warned++;
   }
-  return { counter_warnings: warned, deferred };
+  return { counter_warnings: warned, counter_deferred: deferred };
 }
