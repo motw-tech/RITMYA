@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { artistPriceCents, campaignBar, campaignLeftNet, fromOrgGross, orgCpmToNet, orgInputToNet, orgTxShownCents, toOrgGross, toOrgGrossCpm, creatorFacingBudget, creatorShareCents, deliveryLabel, prizeReservedCents, toCreatorView, serviceFee, split, videoPrice, videosInBudget, withdrawFee } from "@/lib/economics";
+import { artistPriceCents, campaignBar, campaignLeftNet, fromOrgGross, orgCpmToNet, orgInputToNet, orgTxShownCents, toOrgGross, toOrgGrossCpm, toOrgGrossParts, creatorFacingBudget, creatorShareCents, deliveryLabel, prizeReservedCents, toCreatorView, serviceFee, split, videoPrice, videosInBudget, withdrawFee } from "@/lib/economics";
 
 describe("split", () => {
   it("modelo actual: el creador cobra el precio y la bolsa paga exactamente eso", () => {
@@ -192,5 +192,20 @@ describe("campaignLeftNet: «Quedan» de los avisos igual que la barra (auditor�
     expect(toOrgGross(campaignLeftNet(b), 20)).toBe(campaignBar(80000, 5000, 20000, 20, 10000)?.left);
     expect(campaignLeftNet({ budget_cents: null, spent_cents: 0 })).toBeNull();
     expect(campaignLeftNet({ budget_cents: 1000, spent_cents: 5000 })).toBe(0);
+  });
+});
+
+describe("redondeo simétrico y reparto al céntimo (auditoría Codex DIN-02/03)", () => {
+  it("un cargo y su anulación suman cero", () => {
+    expect(toOrgGross(1250, 20)).toBe(1563);
+    expect(toOrgGross(-1250, 20)).toBe(-1563);
+    expect(orgTxShownCents({ kind: "charge", amount_cents: -1250 }, null, 20)! + orgTxShownCents({ kind: "charge", amount_cents: 1250, reversal_of: "x" }, "charge", 20)!).toBe(0);
+    expect(fromOrgGross(-1563, 20)).toBe(-fromOrgGross(1563, 20));
+  });
+  it("los puestos de premios suman la bolsa en bruto", () => {
+    const parts = toOrgGrossParts([6250, 3750, 2500], 20);
+    expect(parts.reduce((a, b) => a + b, 0)).toBe(toOrgGross(12500, 20));
+    expect(parts).toEqual([7813, 4687, 3125]);
+    expect(toOrgGrossParts([5000, 3000, 2000], 0)).toEqual([5000, 3000, 2000]);
   });
 });

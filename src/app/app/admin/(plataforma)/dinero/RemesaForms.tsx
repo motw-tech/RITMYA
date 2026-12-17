@@ -38,6 +38,8 @@ export function RemesaForm({ rows, defaultDate, sepaReady, adyen, canPay = true 
   const [sel, setSel] = useState<Set<string>>(new Set(canPay ? rows.filter((r) => r.ibanOk && !r.adyenRef && !r.approvalPending).map((r) => r.id) : []));
   const [failing, setFailing] = useState<string | null>(null);
   const [failNote, setFailNote] = useState("");
+  // UI-8 de la auditoría: la transferencia de Adyen sale con dinero real; se confirma importe e IBAN antes.
+  const [paying, setPaying] = useState<string | null>(null);
   const [date, setDate] = useState(defaultDate);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, start] = useTransition();
@@ -89,7 +91,15 @@ export function RemesaForm({ rows, defaultDate, sepaReady, adyen, canPay = true 
                         </span>
                       )
                     ) : adyen ? (
-                      <button className="btn-ghost text-xs" disabled={pending || !r.ibanOk || !!r.approvalPending} onClick={() => start(async () => { const x = await payoutWithAdyen(r.id); setMsg({ ok: x.ok, text: x.info ?? x.error ?? "" }); if (x.ok) router.refresh(); })}>Pagar con Adyen</button>
+                      paying === r.id ? (
+                        <span className="flex flex-wrap items-center justify-end gap-1">
+                          <span className="text-xs">¿Enviar <strong>{r.net}</strong> a {r.holder} (<span className="font-mono">{r.iban}</span>)? No se puede deshacer.</span>
+                          <button className="btn-primary text-xs" disabled={pending} onClick={() => start(async () => { const x = await payoutWithAdyen(r.id); setMsg({ ok: x.ok, text: x.info ?? x.error ?? "" }); setPaying(null); if (x.ok) router.refresh(); })}>Sí, pagar</button>
+                          <button className="btn-ghost text-xs" disabled={pending} onClick={() => setPaying(null)}>No</button>
+                        </span>
+                      ) : (
+                        <button className="btn-ghost text-xs" disabled={pending || !r.ibanOk || !!r.approvalPending} onClick={() => setPaying(r.id)}>Pagar con Adyen</button>
+                      )
                     ) : null}
                   </td>
                 )}

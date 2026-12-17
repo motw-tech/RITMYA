@@ -4,7 +4,7 @@ import Link from "next/link";
 import { BlocksCard } from "../../BlocksCard";
 import { FiscalForm } from "@/app/app/creador/(panel)/dinero/FiscalForm";
 import { saveCreatorFiscalAdmin } from "../actions";
-import { isRevolutIban } from "@/lib/creator/fiscal";
+import { isRevolutIban, maskIban, maskTaxId } from "@/lib/creator/fiscal";
 import { ageFromBirthDate, genderLabel } from "@/lib/creator/demographics";
 import { notFound } from "next/navigation";
 import { Card, PageTitle } from "@/components/app/ui";
@@ -259,10 +259,10 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
             {fiscal?.tax_id ? (
               <dl className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-2">
                 <div><dt className="text-xs text-muted">{fiscal.is_company ? "Razón social" : "Nombre"}</dt><dd>{fiscal.fiscal_name}</dd></div>
-                <div><dt className="text-xs text-muted">{fiscal.is_company ? "CIF" : "NIF"}</dt><dd>{fiscal.tax_id}</dd></div>
-                <div className="sm:col-span-2"><dt className="text-xs text-muted">Dirección</dt><dd>{fiscal.address}, {fiscal.postal_code} {fiscal.city} ({fiscal.country})</dd></div>
-                <div><dt className="text-xs text-muted">IBAN</dt><dd className="break-all font-mono">{fiscal.iban || "— (falta: sin IBAN no puede pedir el cobro)"}{fiscal.iban ? <span className="ml-2 font-sans text-xs text-muted">{isRevolutIban(fiscal.iban) ? "Revolut · cobro gratis" : "Otro banco · con comisión de transferencia"}</span> : null}</dd></div>
-                {fiscal.paypal_email && !fiscal.iban ? <div><dt className="text-xs text-muted">PayPal (sistema anterior)</dt><dd className="break-all">{fiscal.paypal_email}</dd></div> : null}
+                <div><dt className="text-xs text-muted">{fiscal.is_company ? "CIF" : "NIF"}</dt><dd>{canPay ? fiscal.tax_id : maskTaxId(fiscal.tax_id)}</dd></div>
+                <div className="sm:col-span-2"><dt className="text-xs text-muted">Dirección</dt><dd>{canPay ? <>{fiscal.address}, {fiscal.postal_code} </> : null}{fiscal.city} ({fiscal.country})</dd></div>
+                <div><dt className="text-xs text-muted">IBAN</dt><dd className="break-all font-mono">{fiscal.iban ? (canPay ? fiscal.iban : maskIban(fiscal.iban)) : "— (falta: sin IBAN no puede pedir el cobro)"}{fiscal.iban ? <span className="ml-2 font-sans text-xs text-muted">{isRevolutIban(fiscal.iban) ? "Revolut · cobro gratis" : "Otro banco · con comisión de transferencia"}</span> : null}</dd></div>
+                {fiscal.paypal_email && !fiscal.iban ? <div><dt className="text-xs text-muted">PayPal (sistema anterior)</dt><dd className="break-all">{canPay ? fiscal.paypal_email : "(oculto)"}</dd></div> : null}
                 <div><dt className="text-xs text-muted">IVA</dt><dd>{fiscal.vat_registered ? "Sus facturas llevan IVA" : "Sin IVA"}</dd></div>
               </dl>
             ) : (

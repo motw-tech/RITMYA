@@ -4505,6 +4505,13 @@ export type Database = {
           id: string
         }[]
       }
+      org_reserved_by_campaign: {
+        Args: { p_org: string }
+        Returns: {
+          campaign_id: string
+          reserved_cents: number
+        }[]
+      }
       org_reverse_video: {
         Args: {
           p_actor: string

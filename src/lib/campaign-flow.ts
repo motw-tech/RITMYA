@@ -2,7 +2,7 @@ import "server-only";
 import { after } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { adminRecipients, contactNotificationMail, mailDone, sendEmail, simpleMail, type Mail } from "@/lib/email";
-import { campaignLeftNet, orgBalanceShown, creatorNetCents, creatorShareCents, deliveryLabel, toOrgGross, toOrgPrice } from "@/lib/economics";
+import { campaignLeftNet, orgBalanceShown, orgFreeShown, creatorNetCents, creatorShareCents, deliveryLabel, toOrgGross, toOrgPrice } from "@/lib/economics";
 import { formatMoney } from "@/lib/pricing";
 import { siteUrl } from "@/lib/env";
 import { dbErrorMessage, logActivity, reportError } from "@/lib/db";
@@ -102,6 +102,29 @@ export async function orgBalanceView(orgId: string): Promise<{ balance: number; 
   const pct = await orgServicePct(orgId);
   const pcts = await campaignServicePcts(campaignIds, () => pct);
   return orgBalanceShown(txs, (id) => pcts.get(id), pct);
+}
+
+/**
+ * Saldo libre de la organización como lo ve el artista, con cada reserva pasada a bruto con el % de su campaña
+ * (DIN-01 de Codex). Es lo que enseñan «Libre para campañas nuevas» (Saldo y facturas) y «Saldo libre» (crear y editar
+ * campaña), así que las dos pantallas dan la misma cifra. Si el desglose por campaña no se puede leer (p. ej., la
+ * migración aún no está en producción), como antes: todo lo reservado con el % del saldo ingresado.
+ */
+export async function orgFreeShownCents(orgId: string, known?: { view?: { balance: number; paidInPct: number }; balanceNet?: number; freeNet?: number }): Promise<{ free: number; balance: number; paidInPct: number }> {
+  const admin = createAdminClient();
+  const [view, reservedRes] = await Promise.all([known?.view ?? orgBalanceView(orgId), admin.rpc("org_reserved_by_campaign", { p_org: orgId })]);
+  if (!reservedRes.error && reservedRes.data) {
+    const rows = reservedRes.data.map((r) => ({ campaign_id: r.campaign_id, reserved_cents: Number(r.reserved_cents) }));
+    const pct = await orgServicePct(orgId);
+    const pcts = await campaignServicePcts(rows.filter((r) => r.reserved_cents > 0).map((r) => ({ id: r.campaign_id })), () => pct);
+    return { free: orgFreeShown(view.balance, rows, (id) => pcts.get(id), view.paidInPct), balance: view.balance, paidInPct: view.paidInPct };
+  }
+  reportError("org_reserved_by_campaign", reservedRes.error, { orgId });
+  const [balanceNet, freeNet] = await Promise.all([
+    known?.balanceNet ?? orgMoneySummary(orgId).then((m) => m.balance_cents),
+    known?.freeNet ?? orgFreeBalance(orgId),
+  ]);
+  return { free: view.balance - toOrgGross(balanceNet - freeNet, view.paidInPct), balance: view.balance, paidInPct: view.paidInPct };
 }
 
 /**

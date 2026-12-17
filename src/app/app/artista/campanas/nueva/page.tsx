@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Banner, Notice, PageTitle } from "@/components/app/creator/ui";
 import { requireRole } from "@/lib/auth";
 import { getMyOrg } from "@/lib/orgs";
-import { orgFreeBalance } from "@/lib/campaign-flow";
+import { orgFreeShownCents } from "@/lib/campaign-flow";
 import { OrgCampaignForm } from "../CampaignForm";
 import { toOrgGross } from "@/lib/economics";
 import { getServicePrices } from "@/lib/config";
@@ -58,7 +58,7 @@ export default async function NewOrgCampaign({ searchParams }: { searchParams: P
   }
   // Parámetros de precio para el ejemplo del CPM (redondeo, mínimo y máximo): sin ellos, los de por defecto.
   // Sin los parámetros de precios (CPM, rangos del creador): el artista no los ve, ni en el payload (auditoría 14/11/2026).
-  const [free, servicePrices] = await Promise.all([orgFreeBalance(bundle.org.id), getServicePrices().catch(() => undefined)]);
+  const [free, servicePrices] = await Promise.all([orgFreeShownCents(bundle.org.id), getServicePrices().catch(() => undefined)]);
   // En pausa no se pueden crear campañas (orgGuard): se avisa desde el principio y el formulario sale desactivado.
   // Cuenta sin aceptar (en revisión o rechazada): tampoco (createCampaignOrg lo rechaza).
   const notApproved = bundle.org.review_status !== "approved";
@@ -71,7 +71,7 @@ export default async function NewOrgCampaign({ searchParams }: { searchParams: P
       {/* Web de escritorio: pasos | formulario | resumen (CampaignForm), alineado a la izquierda. */}
       <div className="md:max-w-[1060px]">
         {notApproved ? <p className="vz-app-card mb-4 px-4 py-3 text-sm">Estamos revisando tu cuenta: puedes preparar la campaña, pero no enviarla hasta que la aceptemos.</p> : paused && <p className="vz-app-card mb-4 px-4 py-3 text-sm">{bundle.org.name} está en pausa: no se pueden enviar campañas nuevas hasta que Ritmya la reactive.</p>}
-        <OrgCampaignForm mode="new" app orgId={bundle.org.id} balanceGrossCents={toOrgGross(free + bundle.org.credit_limit_cents, bundle.org.service_pct)} hasCredit={bundle.org.credit_limit_cents > 0} paused={paused} canBudget={bundle.membership.role === "owner"} servicePrices={servicePrices} budgetRequired={bundle.membership.role === "owner"} />
+        <OrgCampaignForm mode="new" app orgId={bundle.org.id} balanceGrossCents={free.free + toOrgGross(bundle.org.credit_limit_cents, free.paidInPct)} hasCredit={bundle.org.credit_limit_cents > 0} paused={paused} canBudget={bundle.membership.role === "owner"} servicePrices={servicePrices} budgetRequired={bundle.membership.role === "owner"} />
       </div>
     </>
   );

@@ -3,7 +3,7 @@ import { placeLabel, prizeCloseText, prizeRuleText, prizeUnmeasured, prizeWaitTe
 import { formatMoney, formatNumber } from "@/lib/pricing";
 import { formatPct } from "@/lib/format";
 import { formatDateEs } from "@/lib/dates";
-import { toOrgGross } from "@/lib/economics";
+import { toOrgGross, toOrgGrossParts } from "@/lib/economics";
 
 /**
  * Bolsa de premios de una campaña (top 3 por views a los N días del cierre —prize_settle_days— frente a la media de cada
@@ -23,7 +23,9 @@ export function PrizeBoard({ info, light = false, meId, limit = 10, audience, se
   const strong = "font-semibold";
   const row = "border-border";
   const settled = !!info.settledAt;
-  const places = info.split.map((pct, i) => ({ rank: i + 1, pct, cents: info.amounts[i] ?? null }));
+  // El artista ve cada puesto en bruto, repartido para que los puestos sumen la bolsa al céntimo (DIN-03).
+  const grossPlaces = audience === "org" && info.amounts.length && info.amounts.every((x) => x != null) ? toOrgGrossParts(info.amounts as number[], servicePct) : null;
+  const places = info.split.map((pct, i) => ({ rank: i + 1, pct, cents: info.amounts[i] ?? null, shown: grossPlaces?.[i] ?? null }));
   const mine = meId ? info.standings.find((s) => s.creator_id === meId) : undefined;
   const myPrize = meId ? info.winners.find((w) => w.creator_id === meId) : undefined;
   const shown = info.standings.slice(0, limit);
@@ -47,7 +49,7 @@ export function PrizeBoard({ info, light = false, meId, limit = 10, audience, se
           {places.map((p) => (
             <li key={p.rank} className={`rounded-xl border px-3 py-2 ${row}`}>
               <p className={`text-xs font-medium ${muted}`}>{placeLabel(p.rank)} puesto</p>
-              <p className={`text-xl font-semibold ${light ? "" : "text-brand"}`}>{p.cents != null ? formatMoney(m(p.cents)) : audience === "admin" ? formatPct(p.pct) : "—"}</p>
+              <p className={`text-xl font-semibold ${light ? "" : "text-brand"}`}>{p.cents != null ? formatMoney(p.shown ?? m(p.cents)) : audience === "admin" ? formatPct(p.pct) : "—"}</p>
               {p.cents != null && audience === "admin" && <p className={`text-[11px] ${muted}`}>{formatPct(p.pct)} del presupuesto</p>}
             </li>
           ))}

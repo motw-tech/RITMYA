@@ -1,5 +1,6 @@
 "use server";
 import { recomputeCreatorPrice } from "@/lib/metrics";
+import { ibanHold } from "@/lib/creator/iban-hold";
 import { revalidatePath } from "next/cache";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -111,6 +112,10 @@ export async function setPayoutStatus(_prev: ActionState, formData: FormData): P
     const { data: payout, error } = await admin.from("payouts").select("creator_id, amount_cents, net_cents, status, invoice_path, batch_id, transfer_provider_ref, method").eq("id", p.data.id).maybeSingle();
     if (error) return { error: dbErrorMessage(error) };
     if (!payout) return { error: "Cobro no encontrado." };
+    if (payout.method !== "paypal") {
+      const hold = await ibanHold(payout.creator_id);
+      if (hold) return { error: hold };
+    }
     // En una remesa abierta o con la transferencia de Adyen iniciándose no se pide otro pago (E1).
     if (payout.batch_id) {
       const { data: b } = await admin.from("payout_batches").select("reference, status").eq("id", payout.batch_id).maybeSingle();
