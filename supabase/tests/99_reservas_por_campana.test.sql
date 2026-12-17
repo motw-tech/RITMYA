@@ -15,8 +15,8 @@ insert into public.campaigns (id, org_id, name, status, budget_cents, kind) valu
 select is((select reserved_cents from public.org_reserved_by_campaign('99aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa') where campaign_id = '99cccccc-cccc-cccc-cccc-cccccccccc01'), 200000::bigint, 'una campaña activa reserva su presupuesto');
 select is((select reserved_cents from public.org_reserved_by_campaign('99aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa') where campaign_id = '99cccccc-cccc-cccc-cccc-cccccccccc03'), 0::bigint, 'un borrador no reserva nada');
 select is(
-  (select sum(amount_cents) from public.org_transactions where org_id = '99aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa')
-    - (select sum(reserved_cents) from public.org_reserved_by_campaign('99aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa')),
+  ((select sum(amount_cents) from public.org_transactions where org_id = '99aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa')
+    - (select sum(reserved_cents) from public.org_reserved_by_campaign('99aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa')))::bigint,
   public.org_free_cents('99aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'),
   'saldo − reservas por campaña = saldo libre');
 select ok(not has_function_privilege('authenticated', 'public.org_reserved_by_campaign(uuid)', 'execute'), 'solo la service role la ejecuta');
