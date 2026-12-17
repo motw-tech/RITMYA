@@ -66,7 +66,7 @@ export async function connectAccount(input: { platform: string; handle: string }
     const { account, summary } = await measureAndStoreAccount(s.userId, p.data.platform, handle);
     const { error: readError } = await admin.from("creator_accounts").update({ manual_read_at: new Date().toISOString() }).eq("id", account.id);
     if (readError) reportError("connectAccount: lectura a mano", readError, { account: account.id });
-    await logActivity(s.userId, "account.linked", "creator_account", account.id, { platform: p.data.platform, handle: account.handle, auto: true });
+    await logActivity(s.userId, account.link_status === "linked" ? "account.linked" : "account.review_requested", "creator_account", account.id, { platform: p.data.platform, handle: account.handle, auto: true });
     refresh();
     if (account.link_status === "pending") return ok({ message: `@${account.handle} guardada. Como ya tienes el perfil aprobado, la revisamos antes de que cuente para tu precio: te avisamos por email.` });
     return ok({ message: summary.verified ? `Listo: @${account.handle} conectada con sus cifras de los últimos 30 días.` : `@${account.handle} conectada. Tiene pocos vídeos públicos: lo revisamos al aprobar tu perfil.` });

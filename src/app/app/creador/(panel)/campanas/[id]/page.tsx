@@ -162,7 +162,10 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
             {c.kind === "macro" && (
               <p className="vz-app-card px-4 py-3 text-sm text-foreground/80">Propuesta directa del artista a tu precio fijo de macroinfluencer{c.max_videos_per_creator ? `: ${c.max_videos_per_creator} vídeo${c.max_videos_per_creator === 1 ? "" : "s"}` : ""}. Acéptala o recházala; no se negocia.</p>
             )}
-            {missingLink && !v.isIn && v.availability === "abierta" && (
+            {missingLink && !v.isIn && v.availability === "abierta" && v.platforms.some((p) => p.reviewing) && (
+              <Notice tone="warn" title={`Estamos revisando tu cuenta de ${v.platforms.filter((p) => p.reviewing).map((p) => platformLabel(p.value)).join(" y ")}`}>Has cambiado de cuenta y la revisamos antes de que puedas proponer tu precio. Te avisamos por email en cuanto esté.</Notice>
+            )}
+            {missingLink && !v.isIn && v.availability === "abierta" && !v.platforms.some((p) => p.reviewing) && (
               <Notice tone="warn" title={`Para participar conecta tu cuenta de ${v.platforms.map((p) => platformLabel(p.value)).join(" o ")}`} action={<Link href="/app/creador/cuentas-vinculadas" className="btn-secondary text-xs">Conectar cuenta</Link>}>Leemos tus cifras para calcular lo que puedes cobrar.</Notice>
             )}
             {proposal}

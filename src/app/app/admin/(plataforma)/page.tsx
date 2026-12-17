@@ -82,7 +82,7 @@ export default async function AdminInbox({ searchParams }: { searchParams: Promi
   const [counts, [bonusUnmeasuredRes, unpaidRes], [{ data: approvedCreator }, { data: latestCreator }, { data: sampleMember }], lists] = await Promise.all([countsP, extrasP, samplesP, Promise.all([
     systemHealth(),
     admin.from("creators").select("*").eq("review_status", "pending").order("updated_at", { ascending: true }).limit(LIMIT),
-    admin.from("creator_accounts").select("*").eq("link_status", "pending").not("link_code", "is", null).order("link_requested_at", { ascending: true }).limit(LIMIT),
+    admin.from("creator_accounts").select("*").eq("link_status", "pending").or("link_code.not.is.null,link_requested_at.not.is.null").order("link_requested_at", { ascending: true }).limit(LIMIT),
     admin.from("stats_uploads").select("id, creator_id, created_at, video_path").eq("status", "pending").order("created_at").limit(LIMIT),
     admin.from("payouts").select("*").in("status", ["requested", "invoice_received"]).order("requested_at").limit(LIMIT),
     admin.from("campaign_applications").select("id, campaign_id, creator_id, created_at").eq("status", "requested").order("created_at").limit(LIMIT),
@@ -296,7 +296,7 @@ export default async function AdminInbox({ searchParams }: { searchParams: Promi
                 <li key={a.id} className="flex flex-wrap items-center gap-2 py-2.5 text-sm">
                   <div className="min-w-0 flex-1">
                     <Link href={`/app/admin/creadores/${a.creator_id}`} className="font-medium hover:underline">{name(a.creator_id)}</Link>
-                    <p className="text-xs text-muted">{a.platform} @{a.handle} · código <code className="font-mono">{a.link_code}</code> · {waitingFor(a.link_requested_at)}{a.url && <> · <a href={a.url} target="_blank" rel="noreferrer" className="text-brand hover:underline">comprobar bio</a></>}</p>
+                    <p className="text-xs text-muted">{a.platform} @{a.handle} · {a.link_code ? <>código <code className="font-mono">{a.link_code}</code></> : "cambio de cuenta de un creador aprobado"} · {waitingFor(a.link_requested_at)}{a.url && <> · <a href={a.url} target="_blank" rel="noreferrer" className="text-brand hover:underline">{a.link_code ? "comprobar bio" : "abrir perfil"}</a></>}</p>
                   </div>
                   {canManage && <LinkStatusButtons accountId={a.id} status={a.link_status} handle={a.handle} />}
                 </li>

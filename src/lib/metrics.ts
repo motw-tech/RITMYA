@@ -37,8 +37,11 @@ async function saveAccount(creatorId: string, platform: Platform, handle: string
     if (sameId?.length) throw new AccountError("Esa cuenta ya está vinculada a otro creador. Si es tuya, escríbenos desde Ayuda.");
   }
 
-  const { data: existing } = await admin.from("creator_accounts").select("id, handle, link_status").eq("creator_id", creatorId).eq("platform", platform).maybeSingle();
-  const sameHandle = existing?.handle.toLowerCase() === handle.toLowerCase();
+  const { data: existing } = await admin.from("creator_accounts").select("id, handle, link_status, external_user_id").eq("creator_id", creatorId).eq("platform", platform).maybeSingle();
+  // Mismo id de la red con otro @ (el creador se ha cambiado el nombre de usuario): es la misma cuenta, no otra
+  // (17/12/2026: @sergiiopm21 → @sergiopm.__ quedó en revisión sin que nadie lo viera).
+  const renamed = !!existing && !!fields.external_user_id && existing.external_user_id === fields.external_user_id;
+  const sameHandle = existing?.handle.toLowerCase() === handle.toLowerCase() || (renamed && (existing?.link_status === "linked" || existing?.link_status === "pending"));
   // La decisión del admin manda (auditoría 15/11/2026): una cuenta rechazada no se vuelve a vincular sola, y una que está
   // en revisión sigue en revisión.
   if (existing && sameHandle && existing.link_status === "rejected") throw new AccountError("Revisamos esta cuenta y no la pudimos aceptar. Si crees que es un error, escríbenos desde Ayuda.");
