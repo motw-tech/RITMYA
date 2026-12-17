@@ -66,22 +66,34 @@ export async function warnExpiringCounters(opts: { deadline: number; hours: numb
   const admin = createAdminClient();
   // Una hora más de ventana (LOG-03 de Codex): la tarea pasa cada hora, así que con la ventana justa el aviso de «1 h»
   // podía salir a un minuto del final. Con el margen sale entre `hours` y `hours` + 1 antes, con la hora exacta.
-  const { data, error } = await admin.rpc("counters_expiring", { p_within_hours: opts.hours + 1 });
-  if (error) throw new Error(error.message);
+  // Por páginas (PERF-02 de Codex): la API devuelve como mucho 1.000 filas por llamada.
+  const data: { id: string; campaign_id: string; creator_id: string; expires_at: string }[] = [];
+  for (let from = 0; ; from += COUNTERS_PAGE) {
+    const { data: page, error } = await admin.rpc("counters_expiring", { p_within_hours: opts.hours + 1 }).range(from, from + COUNTERS_PAGE - 1);
+    if (error) throw new Error(error.message);
+    data.push(...(page ?? []));
+    if (!page || page.length < COUNTERS_PAGE) break;
+  }
   let warned = 0;
   let deferred = 0;
+  // Los nombres de las campañas de una vez, no uno por contraoferta (PERF-02).
   const names = new Map<string, string>();
-  for (const a of data ?? []) {
+  const ids = [...new Set(data.map((r) => r.campaign_id))];
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data: cs, error: nameError } = await admin.from("campaigns").select("id, name").in("id", ids.slice(i, i + 200));
+    if (nameError) throw new Error(nameError.message);
+    for (const c of cs ?? []) names.set(c.id, c.name);
+  }
+  for (const a of data) {
     if (Date.now() > opts.deadline - 15_000) {
       deferred++;
       continue;
-    }
-    if (!names.has(a.campaign_id)) {
-      const { data: c } = await admin.from("campaigns").select("name").eq("id", a.campaign_id).maybeSingle();
-      names.set(a.campaign_id, c?.name ?? "la campaña");
     }
     const m = counterWarningMail({ campaign: names.get(a.campaign_id) ?? "la campaña", campaignId: a.campaign_id, expiresAt: a.expires_at });
     if (await tellCreatorOnce(a.creator_id, `counter-expiring:${a.id}:${a.expires_at}`, m)) warned++;
   }
   return { counter_warnings: warned, counter_deferred: deferred };
 }
+
+/** Filas por página al leer counters_expiring (el máximo de la API es 1.000). */
+const COUNTERS_PAGE = 1000;

@@ -1184,6 +1184,7 @@ export type Database = {
           platform: Database["public"]["Enums"]["platform"]
           profile_summary: Json | null
           raw: Json | null
+          stats_tried_at: string | null
           url: string | null
           verified: boolean
           videos_30d: number | null
@@ -1207,6 +1208,7 @@ export type Database = {
           platform: Database["public"]["Enums"]["platform"]
           profile_summary?: Json | null
           raw?: Json | null
+          stats_tried_at?: string | null
           url?: string | null
           verified?: boolean
           videos_30d?: number | null
@@ -1230,6 +1232,7 @@ export type Database = {
           platform?: Database["public"]["Enums"]["platform"]
           profile_summary?: Json | null
           raw?: Json | null
+          stats_tried_at?: string | null
           url?: string | null
           verified?: boolean
           videos_30d?: number | null

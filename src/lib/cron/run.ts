@@ -1,8 +1,9 @@
 import "server-only";
-import { timingSafeEqual } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { reportError, toJson } from "@/lib/db";
 import { itemErrors } from "@/lib/cron/state";
+import { mailDone, sendEmail, type Mail } from "@/lib/email";
 
 /**
  * Tareas programadas (#222): Vercel Cron llama a /api/cron/<tarea> con la cabecera
@@ -147,3 +148,19 @@ export async function sendOnce(key: string, send: () => Promise<boolean>, detail
 
 /** Minutos tras los que una reserva de aviso sin terminar se da por cortada (las funciones duran como mucho 5). */
 const STALE_NOTICE_MIN = 15;
+
+/**
+ * Un correo a cada destinatario de una lista, cada uno una sola vez (LOG-09 de Codex): antes la lista entera se daba
+ * por hecha en cuanto salía uno, y los que fallaban no se reintentaban. Ahora cada destinatario tiene su reserva
+ * (`<key>:to:<hash del email>`, sin el email en claro): los que ya lo recibieron no lo vuelven a recibir y los que
+ * fallaron se reintentan en la siguiente pasada. Hecho cuando han salido todos.
+ */
+export async function sendEachOnce(key: string, mails: Mail[]): Promise<boolean> {
+  let all = true;
+  for (const m of mails) {
+    const to = (Array.isArray(m.to) ? m.to.join(",") : m.to).toLowerCase();
+    const hash = createHash("sha256").update(to).digest("hex").slice(0, 16);
+    if (!(await sendOnce(`${key}:to:${hash}`, async () => mailDone(await sendEmail(m))))) all = false;
+  }
+  return all;
+}
