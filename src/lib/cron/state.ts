@@ -13,6 +13,7 @@ export const CRON_TASKS: { job: string; label: string; maxGapH?: number }[] = [
   { job: "conciliacion", label: "Conciliación y pedidos caducados" },
   // Cada hora: caduca contraofertas, saca a quien no entrega y aprueba solos los vídeos. Si se para, se nota en 3 h y no
   // en 26 (L-P6 de la auditoría post-Joan).
+  // La lanza pg_cron desde Supabase a y 35 (20261216100000_plazos_cada_hora.sql); vercel.json, una vez al día de respaldo.
   { job: "plazos", label: "Plazos y aprobación automática", maxGapH: 3 },
   { job: "captacion", label: "Captación de creadores" },
 ];
