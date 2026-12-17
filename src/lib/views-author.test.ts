@@ -58,7 +58,10 @@ vi.mock("@/lib/email", () => ({
 vi.mock("@/lib/campaign-flow", () => ({ notifyPublicationCharge: async () => undefined }));
 vi.mock("@/lib/campaign-settings", () => ({ getCampaignFlow: async () => ({ auto_verify: true, publish_grace_hours: 24, bonus_day: 30 }) }));
 const onceKeys: string[] = [];
-vi.mock("@/lib/cron/run", () => ({ sendOnce: async (key: string, fn: () => Promise<boolean>) => (onceKeys.push(key), fn()) }));
+vi.mock("@/lib/cron/run", () => ({
+  sendOnce: async (key: string, fn: () => Promise<boolean>) => (onceKeys.push(key), fn()),
+  sendEachOnce: async (_key: string, ms: { title: string }[]) => (mails.push(...ms.map((m) => m.title)), true),
+}));
 vi.mock("@/lib/notify", () => ({ userEmail: async () => null, deliverableEmail: () => null }));
 vi.mock("@/lib/db", () => ({ reportError: vi.fn(), toJson: (v: unknown) => v }));
 

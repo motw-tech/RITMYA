@@ -1,10 +1,10 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { adminRecipients, mailDone, sendEmail, sendEmails, simpleMail } from "@/lib/email";
+import { adminRecipients, mailDone, sendEmail, simpleMail } from "@/lib/email";
 import { siteUrl } from "@/lib/env";
 import { formatMoney, formatNumber } from "@/lib/pricing";
 import { reportError, toJson } from "@/lib/db";
-import { sendOnce } from "@/lib/cron/run";
+import { sendEachOnce, sendOnce } from "@/lib/cron/run";
 import { notifyOrg, userEmail } from "@/lib/notify";
 import { fetchAll } from "@/lib/paginate";
 import { placeLabel } from "@/lib/prizes";
@@ -17,7 +17,6 @@ import { campaignMoney, orgMoney } from "@/lib/campaign-flow";
  */
 
 const db = () => createAdminClient();
-const listDone = (r: { sent: number; total: number; skipped: number }) => !r.total || r.sent > 0 || r.skipped === r.total;
 
 type Winner = { rank: number; creator_id: string; name: string; cents: number; views: number };
 type SettleResult = {
@@ -151,7 +150,7 @@ async function notifySettled(campaignId: string, r: SettleResult): Promise<boole
 async function notifyNoBalance(campaignId: string, r: SettleResult): Promise<boolean> {
   const name = r.name ?? "la campaña";
   const text = `Los premios de la campaña «${name}» suman ${formatMoney(r.cents ?? 0)}, pero el saldo de la organización (${formatMoney(r.balance_cents ?? 0)}) no llega. Se reparten en cuanto haya saldo.`;
-  const admins = await sendOnce(`prizes-no-balance:${campaignId}:admins`, async () => listDone(await sendEmails((await adminRecipients()).map((to) => simpleMail(to, `Premios sin saldo · ${name}`, text, { label: "Ver la campaña", href: `${siteUrl()}/app/admin/campanas/${campaignId}` })))));
+  const admins = await sendOnce(`prizes-no-balance:${campaignId}:admins`, async () => await sendEachOnce(`prizes-no-balance:${campaignId}:admins:mail`, (await adminRecipients()).map((to) => simpleMail(to, `Premios sin saldo · ${name}`, text, { label: "Ver la campaña", href: `${siteUrl()}/app/admin/campanas/${campaignId}` }))));
   const org = !r.org_id || (await sendOnce(`prizes-no-balance:${campaignId}:org`, async () => {
     // A la organización, su saldo como lo ve en el panel (con su % de servicio dentro) y los premios con el % de la
     // campaña, como en el resto de su panel (auditoría post-Joan).
@@ -169,5 +168,5 @@ async function notifyUnmeasured(campaignId: string, videoId: string): Promise<bo
   const { data: c, error } = await db().from("campaigns").select("id, name").eq("id", campaignId).maybeSingle();
   if (error) throw new Error(error.message);
   if (!c) return true;
-  return listDone(await sendEmails((await adminRecipients()).map((to) => simpleMail(to, `Vídeo sin medir para la bolsa de premios · ${c.name}`, `La campaña «${c.name}» ha terminado y no hemos podido medir las views de un vídeo después del cierre. Si no las anotas a mano en la campaña, puntúa en la bolsa de premios con su última medida. Vídeo ${videoId}.`, { label: "Anotar views", href: `${siteUrl()}/app/admin/campanas/${c.id}` }))));
+  return await sendEachOnce(`prize-unmeasured:${videoId}:mail`, (await adminRecipients()).map((to) => simpleMail(to, `Vídeo sin medir para la bolsa de premios · ${c.name}`, `La campaña «${c.name}» ha terminado y no hemos podido medir las views de un vídeo después del cierre. Si no las anotas a mano en la campaña, puntúa en la bolsa de premios con su última medida. Vídeo ${videoId}.`, { label: "Anotar views", href: `${siteUrl()}/app/admin/campanas/${c.id}` })));
 }

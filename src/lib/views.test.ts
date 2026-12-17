@@ -47,6 +47,11 @@ vi.mock("@/lib/email", () => ({
   simpleMail: (to: string, title: string) => ({ to, title }),
 }));
 vi.mock("@/lib/cron/run", () => ({
+  // Un correo por destinatario (LOG-09): como sendEmails, los apunta y salen todos.
+  sendEachOnce: async (_key: string, ms: { to: string; title: string }[]) => {
+    sent.push(...ms);
+    return true;
+  },
   claimNotice: async (key: string) => {
     if (claimed.has(key)) return false;
     claimed.add(key);

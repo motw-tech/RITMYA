@@ -8,7 +8,7 @@ const sendEmail = vi.fn(async (m: unknown) => ({ ok: !!m }));
 const addCreatorNotice = vi.fn(async () => {});
 const pushCreatorNotice = vi.fn(async () => {});
 vi.mock("@/lib/supabase/admin", () => ({
-  createAdminClient: () => ({ rpc, from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { name: "Verano" } }) }) }) }) }),
+  createAdminClient: () => ({ rpc: (...a: unknown[]) => ({ range: () => rpc(...a) }), from: () => ({ select: () => ({ in: async () => ({ data: [{ id: "c1", name: "Verano" }], error: null }) }) }) }),
 }));
 vi.mock("@/lib/cron/run", () => ({ sendOnce: (k: string, s: () => Promise<boolean>) => sendOnce(k, s) }));
 vi.mock("@/lib/email", () => ({ sendEmail: (m: unknown) => sendEmail(m), mailDone: () => true, simpleMail: (to: string, subject: string, text: string) => ({ to, subject, text, push: { title: subject } }) }));

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { must } from "@/lib/must";
-import { CREATOR_NOTICES_LIMIT } from "@/lib/creator-notices";
+import { CREATOR_NOTICES_LIMIT, unreadCreatorNotices } from "@/lib/creator-notices";
 import { MarkRead } from "./MarkRead";
 import { AppNotices } from "./AppNotices";
 import { Notice } from "@/components/app/creator/ui";
@@ -25,6 +25,8 @@ export default async function CreatorNotifications() {
   // Una lectura que falla lanza (must): no puede pasar por «sin avisos».
   const items = must(await createAdminClient().from("creator_notifications").select("*").eq("creator_id", s.userId).order("created_at", { ascending: false }).limit(CREATOR_NOTICES_LIMIT), "avisos");
   const fresh = (items ?? []).filter((n) => !n.read_at).map((n) => n.id);
+  // Sin leer fuera de los 100 de la pantalla (LOG-08): también se marcan al abrir.
+  const unread = fresh.length > 0 || s.viewingAs || !items?.length ? fresh.length : await unreadCreatorNotices(s.userId);
   // Web y app (diseño del 19/11/2026; web desde el 26/11/2026): Pendientes y Recientes. Como no hay
   // Inicio, aquí van también los avisos de cuenta (penalizaciones, datos que faltan).
   const supabase = await createClient();
@@ -33,7 +35,7 @@ export default async function CreatorNotifications() {
   const creator = bundle?.creator;
   return (
     <>
-      {!s.viewingAs && fresh.length > 0 && <MarkRead ids={fresh} />}
+      {!s.viewingAs && unread > 0 && items?.length ? <MarkRead until={items[0].created_at} /> : null}
       <AppNotices
         userId={s.userId}
         items={items ?? []}
