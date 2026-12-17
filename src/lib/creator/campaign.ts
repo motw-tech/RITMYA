@@ -75,7 +75,8 @@ export interface CreatorCampaignView {
   /** Puede proponer o aceptar una contraoferta; si no, el motivo. */
   canPropose: boolean;
   reason?: string;
-  platforms: { value: string; linked: boolean }[];
+  /** reviewing: la cuenta de esa red está en revisión de Ritmya (cambio de cuenta de un creador ya aprobado). */
+  platforms: { value: string; linked: boolean; reviewing: boolean }[];
   ranges: Record<string, { minCents: number; maxCents: number; startCents: number; confirmed: boolean }>;
   /** Participa (dentro o con vídeos): ve el ranking de la campaña (#102). */
   participant: boolean;
@@ -129,7 +130,7 @@ export async function creatorCampaignView<T = undefined>(
   const creator = b?.creator ?? null;
   const accounts = b?.accounts ?? [];
   const mine = videos ?? [];
-  const platforms = (c.platforms ?? ["tiktok"]).filter(isProductPlatform).map((p) => ({ value: p, linked: accounts.some((a) => a.platform === p && a.link_status === "linked") }));
+  const platforms = (c.platforms ?? ["tiktok"]).filter(isProductPlatform).map((p) => ({ value: p, linked: accounts.some((a) => a.platform === p && a.link_status === "linked"), reviewing: accounts.some((a) => a.platform === p && a.link_status === "pending" && !!a.link_requested_at) }));
   // Sin CPM de campaña (19/11/2026): las de CPM único usan el rango por formato, con el de pricingFormat (el de la
   // campaña si es uno solo; si no, baile). Las anteriores sin ningún CPM, su rango de siempre (ranges).
   const formatList: Format[] = campaignBandFormats(c);
