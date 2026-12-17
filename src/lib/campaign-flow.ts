@@ -904,11 +904,11 @@ export async function expireDeadlines(): Promise<{ counters_expired: number; dea
  * ej. no queda presupuesto), se avisa una vez a la organización y se reintenta en la siguiente pasada. Solo se avisa por
  * presupuesto, saldo o máximo de vídeos; si ya no tocaba (revisado, en pausa, cerrada: autoApproveSkipped) no se cuenta (L-P3).
  */
-export async function autoApproveDueVideos(opts: { deadline: number }): Promise<{ auto_approved: number; auto_blocked: number; deferred: number }> {
+export async function autoApproveDueVideos(opts: { deadline: number }): Promise<{ auto_approved: number; auto_blocked: number; review_deferred: number }> {
   const admin = createAdminClient();
   const { data, error } = await admin.rpc("review_due_videos", { p_limit: 200 });
   if (error) throw new Error(error.message);
-  if (!data?.length) return { auto_approved: 0, auto_blocked: 0, deferred: 0 };
+  if (!data?.length) return { auto_approved: 0, auto_blocked: 0, review_deferred: 0 };
   const flow = await getCampaignFlow();
   let approved = 0;
   let blocked = 0;
@@ -935,6 +935,9 @@ export async function autoApproveDueVideos(opts: { deadline: number }): Promise<
       continue;
     } else {
       blocked++;
+      // Al final de la cola (LOG-3): un vídeo que no se puede aprobar no tapa a los siguientes en cada pasada.
+      const { error: triedError } = await admin.from("campaign_videos").update({ auto_tried_at: new Date().toISOString() }).eq("id", v.id);
+      if (triedError) reportError("aprobación automática: auto_tried_at", triedError, { videoId: v.id });
       if (c && autoApproveWarns(r.hint)) {
         await sendOnce(`auto-approve-blocked:${v.id}`, async () => {
           await notifyOrg(c.org_id, `Vídeo sin revisar · ${c.name}`, `Un vídeo de «${c.name}» lleva más de ${flow.review_hours} h sin revisar y no se ha podido aprobar solo (${r.error ?? "error"}). Revísalo cuanto antes.`, `/app/artista/campanas/${v.campaign_id}?t=videos`, { kind: "video" });
@@ -943,7 +946,7 @@ export async function autoApproveDueVideos(opts: { deadline: number }): Promise<
       }
     }
   }
-  return { auto_approved: approved, auto_blocked: blocked, deferred };
+  return { auto_approved: approved, auto_blocked: blocked, review_deferred: deferred };
 }
 
 /** Intentos por aviso de la cola: pasados, se da por cerrado (queda en el registro de errores). */

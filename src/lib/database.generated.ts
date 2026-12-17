@@ -574,6 +574,7 @@ export type Database = {
         Row: {
           application_id: string | null
           author_mismatch_at: string | null
+          auto_tried_at: string | null
           bonus_cents: number | null
           bonus_earning_id: string | null
           bonus_evaluated_at: string | null
@@ -632,6 +633,7 @@ export type Database = {
         Insert: {
           application_id?: string | null
           author_mismatch_at?: string | null
+          auto_tried_at?: string | null
           bonus_cents?: number | null
           bonus_earning_id?: string | null
           bonus_evaluated_at?: string | null
@@ -690,6 +692,7 @@ export type Database = {
         Update: {
           application_id?: string | null
           author_mismatch_at?: string | null
+          auto_tried_at?: string | null
           bonus_cents?: number | null
           bonus_earning_id?: string | null
           bonus_evaluated_at?: string | null
