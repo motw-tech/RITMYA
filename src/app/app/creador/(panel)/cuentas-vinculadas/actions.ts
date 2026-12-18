@@ -9,9 +9,9 @@ import { logActivity, reportError } from "@/lib/db";
 import { fetchBio, normalizeHandle, profileUrl, scrapingEnabled } from "@/lib/scraping/apify";
 import { expandShortVideoUrl } from "@/lib/scraping/short-links";
 import { platformLabel, platformSchema } from "@/lib/platforms";
-import { measureAndStoreAccount, recomputeCreatorPrice, scrapeErrorMessage } from "@/lib/metrics";
+import { measureAndStoreAccount, recomputeCreatorPrice, scrapeErrorMessage, scrapeFailedOnOurSide } from "@/lib/metrics";
 import type { TablesInsert } from "@/lib/database.types";
-import { allowed, creatorCannot, notifyLater, toUserError } from "@/lib/creator/server";
+import { allowed, countMeasure, creatorCannot, measureRoom, notifyLater, toUserError } from "@/lib/creator/server";
 import { fail, ok, type ActionResult } from "@/lib/creator/result";
 import { getCampaignFlow } from "@/lib/campaign-settings";
 import { manualReadBase, nextStatsRefresh, statsEveryText } from "@/lib/creator-stats";
@@ -61,9 +61,10 @@ export async function connectAccount(input: { platform: string; handle: string }
   const days = (await getCampaignFlow()).stats_refresh_days;
   const next = nextStatsRefresh(manualReadBase(existing, !!existing && existing.handle.toLowerCase() === handle.toLowerCase()), days);
   if (next) return fail(`Tus cifras se actualizan solas ${statsEveryText(days)}. Podrás volver a leerlas a mano a partir del ${formatDateEs(next)}.`);
-  if (!(await allowed("measureDay", s.userId))) return fail("Has leído muchos perfiles hoy. Vuelve a intentarlo mañana.");
+  if (!(await measureRoom(s.userId))) return fail("Has leído muchos perfiles hoy. Vuelve a intentarlo mañana.");
   try {
     const { account, summary } = await measureAndStoreAccount(s.userId, p.data.platform, handle);
+    await countMeasure(s.userId);
     const { error: readError } = await admin.from("creator_accounts").update({ manual_read_at: new Date().toISOString() }).eq("id", account.id);
     if (readError) reportError("connectAccount: lectura a mano", readError, { account: account.id });
     await logActivity(s.userId, account.link_status === "linked" ? "account.linked" : "account.review_requested", "creator_account", account.id, { platform: p.data.platform, handle: account.handle, auto: true });
@@ -71,6 +72,7 @@ export async function connectAccount(input: { platform: string; handle: string }
     if (account.link_status === "pending") return ok({ message: `@${account.handle} guardada. Como ya tienes el perfil aprobado, la revisamos antes de que cuente para tu precio: te avisamos por email.` });
     return ok({ message: summary.verified ? `Listo: @${account.handle} conectada con sus cifras de los últimos 30 días.` : `@${account.handle} conectada. Tiene pocos vídeos públicos: lo revisamos al aprobar tu perfil.` });
   } catch (e) {
+    if (!scrapeFailedOnOurSide(e)) await countMeasure(s.userId);
     return fail(scrapeErrorMessage(e));
   }
 }

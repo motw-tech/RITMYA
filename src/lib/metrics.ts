@@ -159,6 +159,13 @@ export async function recomputeCreatorPrice(creatorId: string) {
   return effective;
 }
 
+/** El fallo es nuestro (medidor sin configurar, sin créditos, caído o aún dando de alta la cuenta), no del perfil. */
+export function scrapeFailedOnOurSide(e: unknown): boolean {
+  if (e instanceof AccountError || e instanceof HandleError) return false;
+  if (e instanceof ScrapeError) return e.code === "no_token" || e.code === "actor_failed" || e.code === "pending";
+  return true;
+}
+
 export function scrapeErrorMessage(e: unknown): string {
   if (e instanceof AccountError || e instanceof HandleError) return e.message;
   if (e instanceof ScrapeError) {
