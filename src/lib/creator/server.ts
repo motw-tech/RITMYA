@@ -2,7 +2,7 @@ import "server-only";
 import { after } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { dbErrorMessage, reportError } from "@/lib/db";
-import { hitLimit, type Limit } from "@/lib/rate-limit";
+import { hitLimit, underLimit, type Limit } from "@/lib/rate-limit";
 import type { ReviewStatus } from "@/lib/database.types";
 
 /**
@@ -152,6 +152,14 @@ export const CREATOR_LIMITS = {
 
 /** Suma un uso y dice si está permitido. */
 export const allowed = (scope: keyof typeof CREATOR_LIMITS, id: string) => hitLimit(`creator:${scope}:${id}`, CREATOR_LIMITS[scope]);
+
+/**
+ * Lecturas de perfil: se mira antes si queda margen y el intento se suma después, salvo que la lectura falle por
+ * nuestra parte (el medidor sin créditos o caído). Así un corte del medidor no deja sin lecturas a los creadores que
+ * reintentan (17/12/2026: los 402 de Chartex gastaron las 5 lecturas del día de varios creadores).
+ */
+export const measureRoom = (id: string) => underLimit(`creator:measureDay:${id}`, CREATOR_LIMITS.measureDay);
+export const countMeasure = (id: string) => hitLimit(`creator:measureDay:${id}`, CREATOR_LIMITS.measureDay);
 
 /* ---------- Avisos en segundo plano (#101) ---------- */
 

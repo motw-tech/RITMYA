@@ -5,12 +5,12 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logActivity, reportError } from "@/lib/db";
-import { measureAndStoreAccount, recomputeCreatorPrice, scrapeErrorMessage, storeManualAccount } from "@/lib/metrics";
+import { measureAndStoreAccount, recomputeCreatorPrice, scrapeErrorMessage, scrapeFailedOnOurSide, storeManualAccount } from "@/lib/metrics";
 import { platformSchema } from "@/lib/platforms";
 import type { CreatorAccount } from "@/lib/database.types";
 import { basicsSchema, firstIssue, nicheSchema } from "@/lib/creator/validation";
 import { saveProfileAndPrice } from "@/lib/creator/profile";
-import { allowed, toUserError } from "@/lib/creator/server";
+import { countMeasure, measureRoom, toUserError } from "@/lib/creator/server";
 import { fail, ok, type ActionResult } from "@/lib/creator/result";
 import { getTermsVersion } from "@/lib/terms";
 import { requireOnboardingCreator } from "./gate";
@@ -83,14 +83,16 @@ export async function measureAccount(input: { platform: string; handle: string }
   if (!p.success) return fail(p.error.issues[0]?.message ?? "Indica la red y tu usuario.", "handle");
   const st = await onboardingState(s.userId);
   if ("error" in st) return fail(st.error);
-  if (!(await allowed("measureDay", s.userId))) return fail("Has leído muchos perfiles hoy. Vuelve a intentarlo mañana.");
+  if (!(await measureRoom(s.userId))) return fail("Has leído muchos perfiles hoy. Vuelve a intentarlo mañana.");
   try {
     const { account } = await measureAndStoreAccount(s.userId, p.data.platform, p.data.handle);
+    await countMeasure(s.userId);
     // La lectura a mano cuenta para el límite de relecturas aunque luego se desvincule (revisión final, C4).
     const { error: readError } = await createAdminClient().from("creator_accounts").update({ manual_read_at: new Date().toISOString() }).eq("id", account.id);
     if (readError) reportError("measureAccount: lectura a mano", readError, { account: account.id });
     return ok({ account });
   } catch (e) {
+    if (!scrapeFailedOnOurSide(e)) await countMeasure(s.userId);
     return fail(scrapeErrorMessage(e), "handle");
   }
 }
