@@ -15,6 +15,8 @@ import type { CapacitorConfig } from "@capacitor/cli";
  * Desde la build 5 (fase 9, 06/12/2026): StatusBar, SplashScreen y Haptics (src/lib/native.ts, NativeChrome) y la app
  * de Android, con push por FCM (google-services.json, fuera de git: docs/app-movil.md → Android). La pantalla de
  * arranque se quita sola al pintar la web (NativeChrome); launchShowDuration es solo el tope si la web no llega a cargar.
+ * Build 6 (18/12/2026, iOS 1.0.4 build 7 y Android 1.0.6 código 6): permisos de micrófono y de guardar en fotos en iOS
+ * (grabar un vídeo al subir estadísticas cerraba la app) y el número de build alineado con el del binario (APP-01).
  */
 const config: CapacitorConfig = {
   appId: "com.majotek.ritmya",
@@ -27,7 +29,7 @@ const config: CapacitorConfig = {
     errorPath: "index.html",
   },
   ios: {
-    appendUserAgent: "RitmyaApp/5",
+    appendUserAgent: "RitmyaApp/6",
     contentInset: "automatic",
     backgroundColor: "#0c0c0e",
     limitsNavigationsToAppBoundDomains: false,
@@ -38,7 +40,7 @@ const config: CapacitorConfig = {
   android: {
     // Mismo número de build que iOS: la web decide qué ofrecer por él (src/lib/app-client.ts). Sin google-services.json
     // la build no tiene push (RitmyaNativePlugin.pushAvailable): registrar cerraría la app.
-    appendUserAgent: "RitmyaApp/5",
+    appendUserAgent: "RitmyaApp/6",
     backgroundColor: "#0c0c0e",
     // Solo https: nada de contenido mixto.
     allowMixedContent: false,

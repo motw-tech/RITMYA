@@ -1,15 +1,15 @@
-Ritmya conecta a artistas y sellos musicales con creadores de contenido. Los creadores se apuntan a campañas para promocionar canciones, proponen su precio por vídeo, publican el vídeo en su propia cuenta de TikTok o Instagram y pegan el enlace en la app; cuando verificamos la publicación, el importe se suma a su saldo y lo cobran por transferencia bancaria o PayPal.
+Ritmya conecta a artistas y sellos musicales con creadores de contenido. Los creadores se apuntan a campañas para promocionar canciones, proponen su precio por vídeo, publican el vídeo en su propia cuenta de TikTok y pegan el enlace en la app. Cuando el artista aprueba el vídeo, el importe se suma al saldo del creador, que lo cobra por transferencia bancaria (desde la pantalla Dinero). PayPal aparece como «Muy pronto»: todavía no está disponible.
 
 CUENTAS DE PRUEBA
-- Creador (indicada en Información de inicio de sesión): revision-creador@ritmya.com. Perfil aprobado, con TikTok conectado; puede proponer su precio en las campañas abiertas.
-- Artista: revision-artista@ritmya.com / contraseña: [PEGAR AQUÍ]. Responsable de la organización «Ritmya Demo (revisión de Apple)», aprobada y activa; puede crear campañas, ver a los creadores y aceptar o contraofertar propuestas.
-- El panel de administración es interno de Ritmya (revisa cuentas, campañas y denuncias) y no está disponible para los usuarios.
+- Creador: la indicada en Información de inicio de sesión (revision-creador@ritmya.com). Perfil aprobado, con TikTok conectado; puede proponer su precio en las campañas abiertas.
+- Artista: revision-artista@ritmya.com, con la contraseña escrita en estas notas al enviar (no se guarda aquí). Responsable de la organización «Ritmya Demo (revisión de Apple)», aprobada y activa; puede crear campañas, ver a los creadores y aceptar o contraofertar propuestas.
+- El panel de administración es interno de Ritmya (revisa cuentas, campañas y reportes) y no está disponible para los usuarios.
 
 CUMPLIMIENTO
 - Borrar la cuenta: Cuenta > Borrar mi cuenta, tanto para creadores como para artistas. Si la cuenta se creó con Iniciar sesión con Apple, revocamos también sus tokens en Apple.
-- Iniciar sesión con Apple se ofrece siempre junto a Google y Discord.
-- Denuncias: los creadores pueden denunciar una campaña y los artistas a un creador con el botón «Denunciar»; las revisa nuestro equipo y todas las cuentas y campañas pasan una revisión previa.
-- Pagos: la app no vende bienes ni contenido digital. Los artistas pagan por un servicio de promoción que prestan personas fuera de la app (vídeos en sus redes) y los creadores cobran por transferencia o PayPal, por lo que no usamos compras dentro de la app.
+- Inicio de sesión: además de correo y contraseña, la app ofrece Iniciar sesión con Apple, Google y Discord.
+- Contenido de usuarios: los creadores pueden reportar una campaña (en la ficha de la campaña) y los artistas a un creador (en la ficha de la campaña, junto a cada creador) con el enlace «Reportar». Los reportes llegan a nuestro equipo, que los revisa y puede retirar la campaña o suspender la cuenta. Todas las cuentas y campañas pasan una revisión previa antes de ser visibles.
+- Pagos: la app no vende bienes ni contenido digital. Los artistas pagan por un servicio de promoción que prestan personas fuera de la app (vídeos en sus redes) y los creadores cobran por transferencia bancaria, por lo que no usamos compras dentro de la app.
 - Solo para mayores de 18 años; se confirma al registrarse.
 
 Contacto: hola@ritmya.com
