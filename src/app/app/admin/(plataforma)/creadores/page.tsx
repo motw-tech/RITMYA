@@ -17,6 +17,8 @@ import { MINIMUM_SHORT } from "@/lib/creator/minimum";
 import { reportError } from "@/lib/db";
 import { ViewAsButton } from "@/components/app/ViewAsButton";
 import { AGE_RANGES, GENDERS, ageFromBirthDate, genderLabel } from "@/lib/creator/demographics";
+import { FORMATS, FORMAT_INFO, rangeText } from "@/lib/campaign-formats";
+import { tierRangesFor } from "@/lib/cpm-tiers";
 
 const FILTERS: [string, string][] = [
   ["all", "Todos"],
@@ -150,8 +152,9 @@ export default async function AdminCreators({ searchParams }: { searchParams: Pr
                 <th className="px-4 py-2">Creador</th>
                 <th className="px-4 py-2">Cuenta principal</th>
                 <th className="px-4 py-2 text-right">Media views</th>
+                <th className="px-4 py-2" title="Lo que puede pedir en cualquier campaña según su media de views (tabla de tramos). Cada campaña lo acota con su máximo por vídeo y lo que le queda libre.">Rango por vídeo</th>
                 <th className="px-4 py-2">Mínimo TikTok</th>
-                <th className="px-4 py-2 text-right">Sugerido</th>
+                <th className="px-4 py-2 text-right" title="Precio sugerido general del perfil: no es lo que puede pedir en una campaña (eso es el rango).">Sugerido</th>
                 <th className="px-4 py-2 text-right">Precio</th>
                 <th className="px-4 py-2">Audiencia</th>
                 <th className="px-4 py-2">Estado</th>
@@ -184,6 +187,14 @@ export default async function AdminCreators({ searchParams }: { searchParams: Pr
                       {main && <div className="text-xs text-muted">{main.verified ? "verificado" : "sin verificar"}</div>}
                     </td>
                     <td className="px-4 py-2 text-right">{formatNumber(main?.median_views_30d)}</td>
+                    <td className="whitespace-nowrap px-4 py-2 text-xs text-muted">
+                      {(() => {
+                        // El mismo rango que ve el creador al proponer (cpm-tiers.ts), por formato, antes de los topes de cada campaña.
+                        const r = tierRangesFor(main?.median_views_30d);
+                        if (!r) return "—";
+                        return FORMATS.map((fm) => <div key={fm}>{FORMAT_INFO[fm].label}: <span className="text-foreground">{rangeText(r[fm].minCents, r[fm].maxCents)}</span></div>);
+                      })()}
+                    </td>
                     <td className="px-4 py-2 text-xs">
                       {(() => {
                         if (!minimums) return <span className="text-muted">No se pudo comprobar</span>;
