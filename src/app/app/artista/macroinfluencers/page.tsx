@@ -27,8 +27,10 @@ const DEAL_STATUS: Record<string, { label: string; tone: string }> = {
  * las campañas normales: el artista les propone N vídeos a ese precio (lo ve con su servicio dentro, un solo importe) y
  * el creador acepta o rechaza. Cada propuesta es una campaña especial (kind 'macro') con su propia ficha.
  */
-export default async function ArtistMacros() {
+export default async function ArtistMacros({ searchParams }: { searchParams: Promise<{ tipo?: string }> }) {
   const s = await requireRole("artist");
+  // Bloque 6b: la misma pantalla para los creadores de contenido de música (?tipo=musica), con su precio fijo de Ritmya.
+  const music = (await searchParams).tipo === "musica";
   const bundle = await getMyOrg(s);
   if (!bundle) {
     return <EmptyState icon="user" title="Primero crea tu organización" text="Las propuestas a macroinfluencers se pagan con el saldo de tu organización." />;
@@ -37,16 +39,17 @@ export default async function ArtistMacros() {
   const [creators, deals] = await Promise.all([
     admin
       .from("creators")
-      .select("user_id, display_name, avatar_url, niches, macro_price_cents, creator_accounts(platform, handle, followers, median_views_30d, link_status)")
-      .eq("macro", true)
+      .select("user_id, display_name, avatar_url, niches, macro_price_cents, fixed_price_cents, creator_accounts(platform, handle, followers, median_views_30d, link_status)")
+      .eq(music ? "content_creator" : "macro", true)
       .eq("review_status", "approved")
       .order("display_name")
       .then((r) => must(r, "macroinfluencers") ?? []),
     admin
       .from("campaigns")
-      .select("id, name, status, budget_cents, max_videos_per_creator, platforms, end_date, created_at, macro_creator_id, campaign_applications(status, counter_cents, agreed_cents), campaign_videos(status)")
+      .select("id, name, status, budget_cents, max_videos_per_creator, platforms, end_date, created_at, macro_creator_id, collab_type, campaign_applications(status, counter_cents, agreed_cents), campaign_videos(status)")
       .eq("org_id", bundle.org.id)
       .eq("kind", "macro")
+      .or(music ? "collab_type.eq.music" : "collab_type.is.null,collab_type.eq.macro")
       .order("created_at", { ascending: false })
       .limit(100)
       .then((r) => must(r, "propuestas a macroinfluencers") ?? []),
@@ -61,15 +64,16 @@ export default async function ArtistMacros() {
     const { data } = await admin.from("creators").select("user_id, display_name").in("user_id", missing);
     for (const c of data ?? []) names.set(c.user_id, c.display_name || "Creador");
   }
+  const priceOf = (c: (typeof creators)[number]) => (music ? c.fixed_price_cents : c.macro_price_cents);
   const views: MacroView[] = creators
-    .filter((c) => c.macro_price_cents != null)
+    .filter((c) => priceOf(c) != null)
     .map((c) => ({
       id: c.user_id,
       name: c.display_name || "Creador",
       avatar: c.avatar_url,
       niches: c.niches ?? [],
-      priceCents: toOrgPrice(c.macro_price_cents!, pct),
-      reserveCents: toOrgGross(c.macro_price_cents!, pct),
+      priceCents: toOrgPrice(priceOf(c)!, pct),
+      reserveCents: toOrgGross(priceOf(c)!, pct),
       accounts: (c.creator_accounts ?? []).flatMap((a) => (a.link_status === "linked" && isProductPlatform(a.platform) ? [{ platform: a.platform, handle: a.handle, followers: a.followers, median: a.median_views_30d }] : [])),
     }));
 
@@ -83,7 +87,15 @@ export default async function ArtistMacros() {
 
   return (
     <>
-      <Banner icon="sparkles" title="Macro" highlight="influencers" subtitle="Creadores muy grandes con un precio fijo por vídeo. Van aparte de tus campañas: les propones los vídeos que quieras a ese precio y ellos aceptan o rechazan. Se paga con tu saldo." />
+      {music ? (
+        <Banner icon="music" title="Creadores de" highlight="contenido" subtitle="Cuentas que hablan de música y recomiendan canciones, con un precio fijo por vídeo. Les propones los vídeos y, si aceptan, te mandan el guion, después el borrador y después publican: tú apruebas cada paso. Tienen 24 h para cada uno. Se paga con tu saldo." />
+      ) : (
+        <Banner icon="sparkles" title="Macro" highlight="influencers" subtitle="Creadores muy grandes con un precio fijo por vídeo. Les propones los vídeos que quieras a ese precio y, si aceptan, te mandan el borrador: lo apruebas y lo publican (24 h para cada paso). Se paga con tu saldo." />
+      )}
+      <nav className="mb-6 flex gap-2" aria-label="Tipo de creador">
+        <Link href="/app/artista/macroinfluencers" className={`rounded-full border px-4 py-1.5 text-sm font-semibold ${music ? "border-border text-muted" : "border-brand bg-brand/10"}`} aria-current={music ? undefined : "page"}>Macroinfluencers</Link>
+        <Link href="/app/artista/macroinfluencers?tipo=musica" className={`rounded-full border px-4 py-1.5 text-sm font-semibold ${music ? "border-brand bg-brand/10" : "border-border text-muted"}`} aria-current={music ? "page" : undefined}>Creadores de contenido</Link>
+      </nav>
 
       {deals.length > 0 && (
         <Panel className="mb-6">
@@ -115,7 +127,7 @@ export default async function ArtistMacros() {
       )}
 
       {views.length === 0 ? (
-        <EmptyState icon="user" title="Aún no hay macroinfluencers" text="Cuando Ritmya cierre acuerdos con creadores grandes, aparecerán aquí con su precio." />
+        <EmptyState icon="user" title={music ? "Aún no hay creadores de contenido" : "Aún no hay macroinfluencers"} text={music ? "Cuando Ritmya dé de alta creadores que hablan de música, aparecerán aquí con su precio." : "Cuando Ritmya cierre acuerdos con creadores grandes, aparecerán aquí con su precio."} />
       ) : (
         <>
           {!canPropose && (
@@ -126,7 +138,7 @@ export default async function ArtistMacros() {
           )}
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {views.map((m) => (
-              <MacroCard key={m.id} orgId={bundle.org.id} macro={m} canPropose={canPropose} />
+              <MacroCard key={m.id} orgId={bundle.org.id} macro={m} canPropose={canPropose} type={music ? "music" : "macro"} />
             ))}
           </div>
         </>

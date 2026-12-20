@@ -260,6 +260,7 @@ export type Database = {
           bonus_pct: number | null
           bonus_target_views: number | null
           campaign_id: string
+          collab_stage: string | null
           counter_cents: number | null
           counter_note: string | null
           created_at: string
@@ -275,6 +276,10 @@ export type Database = {
           message: string | null
           platform: Database["public"]["Enums"]["platform"]
           proposed_cents: number | null
+          stage_due_at: string | null
+          stage_expired_at: string | null
+          stage_extended: boolean
+          stage_warned_at: string | null
           status: string
           updated_at: string
         }
@@ -289,6 +294,7 @@ export type Database = {
           bonus_pct?: number | null
           bonus_target_views?: number | null
           campaign_id: string
+          collab_stage?: string | null
           counter_cents?: number | null
           counter_note?: string | null
           created_at?: string
@@ -304,6 +310,10 @@ export type Database = {
           message?: string | null
           platform?: Database["public"]["Enums"]["platform"]
           proposed_cents?: number | null
+          stage_due_at?: string | null
+          stage_expired_at?: string | null
+          stage_extended?: boolean
+          stage_warned_at?: string | null
           status?: string
           updated_at?: string
         }
@@ -318,6 +328,7 @@ export type Database = {
           bonus_pct?: number | null
           bonus_target_views?: number | null
           campaign_id?: string
+          collab_stage?: string | null
           counter_cents?: number | null
           counter_note?: string | null
           created_at?: string
@@ -333,6 +344,10 @@ export type Database = {
           message?: string | null
           platform?: Database["public"]["Enums"]["platform"]
           proposed_cents?: number | null
+          stage_due_at?: string | null
+          stage_expired_at?: string | null
+          stage_extended?: boolean
+          stage_warned_at?: string | null
           status?: string
           updated_at?: string
         }
@@ -820,6 +835,7 @@ export type Database = {
           brief: string | null
           budget_cents: number | null
           closed_reason: string | null
+          collab_type: string | null
           content_type: string
           cover_url: string | null
           cover_video_url: string | null
@@ -881,6 +897,7 @@ export type Database = {
           brief?: string | null
           budget_cents?: number | null
           closed_reason?: string | null
+          collab_type?: string | null
           content_type?: string
           cover_url?: string | null
           cover_video_url?: string | null
@@ -942,6 +959,7 @@ export type Database = {
           brief?: string | null
           budget_cents?: number | null
           closed_reason?: string | null
+          collab_type?: string | null
           content_type?: string
           cover_url?: string | null
           cover_video_url?: string | null
@@ -1025,6 +1043,80 @@ export type Database = {
             columns: ["org_id"]
             isOneToOne: false
             referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      collab_steps: {
+        Row: {
+          application_id: string
+          body: string | null
+          campaign_id: string
+          created_at: string
+          creator_id: string
+          decided_at: string | null
+          decided_by: string | null
+          file_path: string | null
+          id: string
+          kind: string
+          org_comment: string | null
+          status: string
+        }
+        Insert: {
+          application_id: string
+          body?: string | null
+          campaign_id: string
+          created_at?: string
+          creator_id: string
+          decided_at?: string | null
+          decided_by?: string | null
+          file_path?: string | null
+          id?: string
+          kind: string
+          org_comment?: string | null
+          status?: string
+        }
+        Update: {
+          application_id?: string
+          body?: string | null
+          campaign_id?: string
+          created_at?: string
+          creator_id?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          file_path?: string | null
+          id?: string
+          kind?: string
+          org_comment?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "collab_steps_application_id_fkey"
+            columns: ["application_id"]
+            isOneToOne: false
+            referencedRelation: "campaign_applications"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "collab_steps_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "campaigns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "collab_steps_creator_id_fkey"
+            columns: ["creator_id"]
+            isOneToOne: false
+            referencedRelation: "creators"
+            referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "collab_steps_decided_by_fkey"
+            columns: ["decided_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -3998,6 +4090,18 @@ export type Database = {
         }
         Returns: Json
       }
+      collab_deadlines_tick: {
+        Args: never
+        Returns: {
+          action: string
+          application_id: string
+          campaign_id: string
+          creator_id: string
+          due_at: string
+          org_id: string
+          stage: string
+        }[]
+      }
       commission_pct: {
         Args: { p_default: number; p_key: string }
         Returns: number
@@ -4062,6 +4166,7 @@ export type Database = {
           brief: string | null
           budget_cents: number | null
           closed_reason: string | null
+          collab_type: string | null
           content_type: string
           cover_url: string | null
           cover_video_url: string | null
@@ -4132,6 +4237,7 @@ export type Database = {
           brief: string | null
           budget_cents: number | null
           closed_reason: string | null
+          collab_type: string | null
           content_type: string
           cover_url: string | null
           cover_video_url: string | null
@@ -4300,6 +4406,15 @@ export type Database = {
         Returns: number
       }
       creator_video_totals: { Args: { p_creator: string }; Returns: Json }
+      decide_collab_step: {
+        Args: {
+          p_actor: string
+          p_approve: boolean
+          p_comment: string
+          p_step: string
+        }
+        Returns: Json
+      }
       decide_video: {
         Args: {
           p_actor: string
@@ -4358,6 +4473,10 @@ export type Database = {
           p_request_id?: string
         }
         Returns: Json
+      }
+      extend_collab_stage: {
+        Args: { p_actor: string; p_application: string }
+        Returns: string
       }
       find_user_by_email: {
         Args: { p_email: string }
@@ -4605,6 +4724,7 @@ export type Database = {
           p_platform: Database["public"]["Enums"]["platform"]
           p_song_title?: string
           p_sound_url?: string
+          p_type?: string
           p_videos: number
         }
         Returns: string
@@ -4794,6 +4914,16 @@ export type Database = {
           reason: string
           video_id: string
         }[]
+      }
+      submit_collab_step: {
+        Args: {
+          p_body: string
+          p_campaign: string
+          p_creator: string
+          p_file_path: string
+          p_kind: string
+        }
+        Returns: string
       }
       submit_publication: {
         Args: {

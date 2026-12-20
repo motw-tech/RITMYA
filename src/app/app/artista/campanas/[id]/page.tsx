@@ -50,6 +50,8 @@ import { SOUND_NOT_RESOLVED } from "@/lib/campaign-publish-rules";
 import { isShortTikTok } from "@/lib/scraping/short-links";
 import { profileSummaryText, summarizeTikTokProfile, type ProfileSummary } from "@/lib/profile-summary";
 import { deciderName, deciderOf } from "@/lib/decided-by";
+import { isCollabStage, isCollabType, stageClock } from "@/lib/collab";
+import { CollabReview, type CollabReviewStep } from "./CollabReview";
 
 type Tab = "propuestas" | "creadores" | "videos" | "dinero";
 /** % del bonus por vídeo de las campañas del sistema anterior (el de siempre: ya no está en Parámetros). */
@@ -221,6 +223,13 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   const pendingProps = all.filter((a) => a.status === "requested");
   const countered = all.filter((a) => a.status === "countered");
   const accepted = all.filter((a) => a.status === "accepted");
+  // Bloque 6b: colaboración directa con pasos (guion → borrador → publicar), con su creador dentro.
+  const collabApp = c.kind === "macro" && isCollabType(c.collab_type) ? (accepted.find((a) => isCollabStage(a.collab_stage)) ?? null) : null;
+  const collabSteps: CollabReviewStep[] = collabApp
+    ? ((await createAdminClient().from("collab_steps").select("id, kind, body, status, org_comment, created_at, file_path").eq("application_id", collabApp.id).order("created_at", { ascending: false })).data ?? []).map((x) => ({
+        id: x.id, kind: x.kind as CollabReviewStep["kind"], body: x.body, status: x.status as CollabReviewStep["status"], org_comment: x.org_comment, created_at: x.created_at, hasFile: !!x.file_path,
+      }))
+    : [];
   // A3a: las que caducaron por no responder a la contraoferta salen de la campaña y no se listan en Propuestas.
   const closedApps = all.filter((a) => ["rejected", "withdrawn", "removed"].includes(a.status) && !counterExpired(a));
   const pendingCount = lite.filter((v) => v.status === "submitted").length;
@@ -392,6 +401,9 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   // web, arriba de la columna derecha.
   const notices = (
     <>
+      {collabApp && isCollabType(c.collab_type) && isCollabStage(collabApp.collab_stage) && ["approved", "active", "paused"].includes(c.status) && (
+        <CollabReview campaignId={c.id} applicationId={collabApp.id} creatorName={cr(collabApp.creator_id)?.display_name || "el creador"} type={c.collab_type} stage={collabApp.collab_stage} clock={stageClock(collabApp)} steps={collabSteps} canDecide={canVideos && !s.viewingAs} canCancel={isOwner && !s.viewingAs} />
+      )}
       {!extendNo && !isOwner && budgetReq && <p className="text-xs text-warn">Ampliación de {money(budgetReq.amount_cents)} pendiente de ingreso.</p>}
       {c.status === "pending_review" ? (
         c.review_note ? (

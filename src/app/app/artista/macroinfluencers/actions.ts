@@ -33,6 +33,8 @@ const schema = z.object({
   platform: platformSchema,
   videos: z.number().int("Número de vídeos entero.").min(1, "Mínimo 1 vídeo.").max(MAX_VIDEOS, `Máximo ${MAX_VIDEOS} vídeos.`),
   end_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha no válida.").optional().or(z.literal("")),
+  // Bloque 6b: macroinfluencer (borrador → publicar) o creador de contenido de música (guion → borrador → publicar).
+  type: z.enum(["macro", "music"]).default("macro"),
 });
 export type MacroProposalInput = z.input<typeof schema>;
 
@@ -53,12 +55,16 @@ export async function proposeToMacro(input: MacroProposalInput): Promise<MacroRe
   const admin = createAdminClient();
   const [{ data: org }, { data: cr }, { data: acc }] = await Promise.all([
     admin.from("organizations").select("id, name, review_status, service_pct").eq("id", d.org_id).maybeSingle(),
-    admin.from("creators").select("user_id, display_name, macro, macro_price_cents, macro_fee_pct, review_status").eq("user_id", d.creator_id).maybeSingle(),
+    admin.from("creators").select("user_id, display_name, macro, macro_price_cents, macro_fee_pct, content_creator, fixed_price_cents, review_status").eq("user_id", d.creator_id).maybeSingle(),
     admin.from("creator_accounts").select("handle").eq("creator_id", d.creator_id).eq("platform", d.platform).eq("link_status", "linked").limit(1),
   ]);
   if (!org) return fail("Organización no encontrada.");
   if (org.review_status !== "approved") return fail("Estamos revisando tu cuenta: podrás proponer en cuanto la aceptemos.");
-  if (!cr?.macro || cr.macro_price_cents == null || cr.review_status !== "approved") return fail("Este creador ya no está disponible como macroinfluencer.");
+  const music = d.type === "music";
+  if (!cr) return fail("Creador no encontrado.");
+  if (music ? !cr.content_creator || cr.fixed_price_cents == null || cr.review_status !== "approved" : !cr.macro || cr.macro_price_cents == null || cr.review_status !== "approved") {
+    return fail(music ? "Este creador ya no está disponible como creador de contenido." : "Este creador ya no está disponible como macroinfluencer.");
+  }
   if (!acc?.length) return fail(`Este creador no tiene vinculada su cuenta de ${platformLabel(d.platform)}.`);
   // La propuesta publica la campaña al momento: como en las demás puertas de publicación (A17), datos fiscales y factura
   // pagada o contrato. billingPublishProblem también bloquea si no se puede leer (M10; la base de datos lo vuelve a comprobar).
@@ -68,7 +74,7 @@ export async function proposeToMacro(input: MacroProposalInput): Promise<MacroRe
   const soundUrl = d.sound_url ? ((await resolveSoundUrl(d.sound_url)) || d.sound_url) : "";
   const soundShort = !!soundUrl && isShortTikTok(soundUrl);
 
-  const unit = cr.macro_price_cents;
+  const unit = (music ? cr.fixed_price_cents : cr.macro_price_cents) as number;
   const total = unit * d.videos;
   const pct = Number(org.service_pct) || 0;
   let free: number;
@@ -96,6 +102,7 @@ export async function proposeToMacro(input: MacroProposalInput): Promise<MacroRe
     p_sound_url: soundUrl || undefined,
     p_end_date: d.end_date || undefined,
     p_note: note,
+    p_type: d.type,
   });
   if (pe || !newId) {
     if (pe?.hint === "insufficient_balance") {
