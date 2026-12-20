@@ -533,7 +533,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
             </div>
           </header>
           {/* Reunión del 09/11/2026: primero el rendimiento (views, creadores); el dinero, después, en azul noche. */}
-          <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <div className="vz-app-card px-5 py-4">
               <p className="flex items-center gap-1.5 text-[13px] font-medium text-muted"><Icon name="stats" size={13} /> Views</p>
               <p className="mt-1 text-[28px] font-extrabold leading-tight tabular-nums">{formatNumber(totalViews)}</p>
@@ -545,7 +545,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
               <p className="text-xs text-muted">{c.max_creators ? `Máximo ${c.max_creators}` : pendingProps.length ? `${pendingProps.length} propuesta${pendingProps.length > 1 ? "s" : ""} por decidir` : "Sin máximo"}</p>
             </div>
             {/* Presupuesto como barra que se llena a medida que avanza la campaña (10/11/2026). */}
-            <section className="vz-app-dark px-5 py-4 sm:col-span-2 md:col-span-1" aria-label="Presupuesto de la campaña">
+            <section className="vz-app-dark px-5 py-4 sm:col-span-2 lg:col-span-1" aria-label="Presupuesto de la campaña">
               {bar && closed ? (
                 <>
                   <p className="text-[13px] opacity-80">Presupuesto</p>
