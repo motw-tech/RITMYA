@@ -12,7 +12,7 @@ export type OrgEditable = Pick<Organization, "id" | "name" | "spotify_url" | "in
 
 const LIMITS = { name: 120, url: 300, contact_email: 200, contact_phone: 40, fiscal_name: 200, fiscal_id: 40, fiscal_address: 300 };
 
-/** Datos de la organización: solo los cambia el responsable (#148); los demás los ven. */
+/** Datos de la organización: solo los cambia el responsable (#148). Los demás ven los públicos; el contacto y la facturación, solo el responsable (SEC-03). */
 export function OrgDataForm({ org, canEdit }: { org: OrgEditable; canEdit: boolean }) {
   const { readOnly, flash } = usePanel();
   const [v, setV] = useState({
@@ -54,20 +54,24 @@ export function OrgDataForm({ org, canEdit }: { org: OrgEditable; canEdit: boole
     >
       <fieldset disabled={disabled} className="contents">
         <div className="sm:col-span-2">{field("name", "Nombre", LIMITS.name)}</div>
-        {field("contact_email", "Email de contacto", LIMITS.contact_email, "email")}
-        {field("contact_phone", "Teléfono", LIMITS.contact_phone, "tel", "+34 600 000 000")}
+        {canEdit && field("contact_email", "Email de contacto", LIMITS.contact_email, "email")}
+        {canEdit && field("contact_phone", "Teléfono", LIMITS.contact_phone, "tel", "+34 600 000 000")}
         {field("website", "Web", LIMITS.url, "text", "tuweb.com")}
         {field("spotify_url", "Spotify", LIMITS.url, "text", "open.spotify.com/…")}
         {field("instagram_url", "Instagram", LIMITS.url, "text", "instagram.com/…")}
         {field("tiktok_url", "TikTok", LIMITS.url, "text", "tiktok.com/@…")}
-        <div className="mt-2 border-t border-border pt-3 sm:col-span-2"><p className="text-xs font-medium text-muted">Facturación</p></div>
-        {field("fiscal_name", "Razón social", LIMITS.fiscal_name)}
-        {field("fiscal_id", "CIF / NIF", LIMITS.fiscal_id, "text", "B12345678", "Sale en las facturas de Ritmya. Si no es español, con el código del país delante (p. ej. FR12345678901).")}
-        <div className="sm:col-span-2">{field("fiscal_address", "Dirección", LIMITS.fiscal_address)}</div>
+        {canEdit && (
+          <>
+            <div className="mt-2 border-t border-border pt-3 sm:col-span-2"><p className="text-xs font-medium text-muted">Facturación</p></div>
+            {field("fiscal_name", "Razón social", LIMITS.fiscal_name)}
+            {field("fiscal_id", "CIF / NIF", LIMITS.fiscal_id, "text", "B12345678", "Sale en las facturas de Ritmya. Si no es español, con el código del país delante (p. ej. FR12345678901).")}
+            <div className="sm:col-span-2">{field("fiscal_address", "Dirección", LIMITS.fiscal_address)}</div>
+          </>
+        )}
       </fieldset>
       <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
         {canEdit && !readOnly && <button className="btn-primary min-h-11" disabled={disabled} aria-busy={pending}>{pending ? "Guardando…" : "Guardar"}</button>}
-        {!canEdit && <p className="text-xs text-muted">Solo el responsable de la organización cambia estos datos.</p>}
+        {!canEdit && <p className="text-xs text-muted">Solo el responsable de la organización cambia estos datos y ve los de contacto y facturación.</p>}
         {readOnly && <p className="text-xs text-muted">{READ_ONLY_HINT}.</p>}
         <ResultMsg msg={msg} />
       </div>

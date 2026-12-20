@@ -312,12 +312,16 @@ export async function signOutEverywhere() {
   const s = await getSession();
   if (!s) redirect("/entrar");
   if (s.viewingAs) redirect(`${homeFor(s.profile.role)}/cuenta?solo-lectura=1`);
-  await logActivity(s.userId, "auth.signed_out_everywhere", "profile", s.userId);
   await forgetPushDevices(s.userId, { everywhere: true });
   const supabase = await createClient();
   const { error } = await supabase.auth.signOut({ scope: "global" });
-  // Si Auth no responde, al menos se cierra la de este navegador.
-  if (error) await supabase.auth.signOut({ scope: "local" });
+  // SEC-02: se registra lo que pasó de verdad. Si Auth no responde, al menos se cierra la de este navegador y se dice
+  // que los demás no se han podido confirmar (antes se registraba el cierre global aunque fallara).
+  if (error) {
+    reportError("signOutEverywhere", error, { userId: s.userId });
+    await logActivity(s.userId, "auth.signed_out_everywhere_failed", "profile", s.userId, { error: error.message });
+    await supabase.auth.signOut({ scope: "local" });
+  } else await logActivity(s.userId, "auth.signed_out_everywhere", "profile", s.userId);
   (await draftMode()).disable();
-  redirect(SIGNED_OUT_PATH);
+  redirect(error ? "/entrar?salida=parcial" : SIGNED_OUT_PATH);
 }

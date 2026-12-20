@@ -57,7 +57,11 @@ async function upsertUser(email, fullName, role) {
   const existing = await findUser(email);
   const attrs = { password: pass, email_confirm: true, user_metadata: { full_name: fullName, has_password: true }, app_metadata: role === "artist" ? { role: "artist" } : {} };
   const user = existing ? must(await db.auth.admin.updateUserById(existing.id, attrs), `actualizar ${email}`).user : must(await db.auth.admin.createUser({ email, ...attrs }), `crear ${email}`).user;
-  must(await db.from("profiles").update({ full_name: fullName, status: "active", terms_accepted_at: new Date().toISOString(), terms_version: legalVersion }).eq("id", user.id), `perfil ${email}`);
+  // LOG-02: el rol se fija también en el perfil. El alta solo lo lee al crear el usuario: si un intento anterior lo dejó
+  // como creador, el artista entraba en el alta de creador. Pasar a artista borra la ficha de creador vacía (trigger).
+  must(await db.from("profiles").update({ role, full_name: fullName, status: "active", terms_accepted_at: new Date().toISOString(), terms_version: legalVersion }).eq("id", user.id), `perfil ${email}`);
+  const saved = must(await db.from("profiles").select("role").eq("id", user.id).single(), `comprobar perfil ${email}`);
+  if (saved.role !== role) throw new Error(`${email} ha quedado como ${saved.role}, no como ${role}`);
   return { id: user.id, email, password: pass };
 }
 
@@ -65,11 +69,15 @@ const creator = await upsertUser("demo.creador@viralizamos.es", "Creador Demo", 
 const artist = await upsertUser("demo.artista@viralizamos.es", "Artista Demo", "artist");
 
 // Creador aceptado, con el alta completa, una cuenta de TikTok vinculada y datos de cobro ficticios.
+// Su ficha existe aunque el usuario viniera de otro rol (el alta solo la crea al registrarse como creador).
+must(await db.from("creators").upsert({ user_id: creator.id, display_name: "Creador Demo" }, { onConflict: "user_id", ignoreDuplicates: true }), "ficha de creador");
 must(
   await db
     .from("creators")
     .update({
       display_name: "Creador Demo",
+      // LOG-01: sin fecha de nacimiento (adulta) la base de datos no deja aprobarlo; el control de edad se mantiene.
+      birth_date: "1995-06-15",
       review_status: "approved",
       onboarding_step: 5,
       price_cents: 6000,

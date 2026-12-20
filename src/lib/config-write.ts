@@ -23,6 +23,8 @@ export interface SaveConfigOptions {
    * una versión nueva de los textos legales y se vuelve a pedir la aceptación a creadores y artistas.
    */
   legalFields?: string[];
+  /** Valores con los que se mostraban los términos antes del primer guardado (LEG-04): el primer guardado se compara con ellos. */
+  legalDefaults?: Record<string, unknown>;
 }
 
 /** Versión (updated_at) de una clave para el bloqueo optimista de los formularios (null = no existe todavía). */
@@ -57,9 +59,11 @@ export async function saveConfig(key: string, value: unknown, actorId: string, o
   const next = value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : { value };
   await audit(actorId, "config.update", "config", key, { before: prev, after: next, version_from: before?.updated_at ?? null, version_to: now });
   for (const [path, type] of opts.revalidate ?? []) revalidatePath(path, type);
-  const legalChanged = (opts.legalFields ?? []).filter((f) => JSON.stringify(prev[f] ?? null) !== JSON.stringify(next[f] ?? null));
-  // Sin valor anterior (primer guardado) no hay condiciones que cambien: los términos ya mostraban los valores por defecto.
-  const termsBumped = !!before && legalChanged.length > 0 && (await bumpLegalVersion(actorId, key, legalChanged));
+  // LEG-04: en el primer guardado los términos mostraban los valores por defecto: se compara con ellos (antes no se
+  // publicaba versión nueva aunque cambiaran las cifras).
+  const base = before ? prev : (opts.legalDefaults ?? null);
+  const legalChanged = base ? (opts.legalFields ?? []).filter((f) => JSON.stringify(base[f] ?? null) !== JSON.stringify(next[f] ?? null)) : [];
+  const termsBumped = legalChanged.length > 0 && (await bumpLegalVersion(actorId, key, legalChanged));
   return { ok: true, updatedAt: now, termsBumped };
 }
 

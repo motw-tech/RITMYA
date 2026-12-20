@@ -62,3 +62,24 @@ describe("extensionError: la extensión que exige Storage", () => {
     expect(extensionError(`${u}/facturas`, "factura")).toMatch(/no tiene extensión.*\.pdf, \.jpg o \.png/);
   });
 });
+
+describe("SEC-06: formato real por los primeros bytes", () => {
+  const bytes = (...xs: (number | string)[]) => new Uint8Array(xs.flatMap((x) => (typeof x === "string" ? [...x].map((c) => c.charCodeAt(0)) : [x])));
+  it("reconoce cada formato admitido", async () => {
+    const { sniffFormat } = await import("@/lib/upload-rules");
+    expect(sniffFormat(bytes("%PDF-1.7"))).toBe("pdf");
+    expect(sniffFormat(bytes(0xff, 0xd8, 0xff, 0xe0))).toBe("jpeg");
+    expect(sniffFormat(bytes(0x89, "PNG", 0x0d, 0x0a, 0x1a, 0x0a))).toBe("png");
+    expect(sniffFormat(bytes("GIF89a"))).toBe("gif");
+    expect(sniffFormat(bytes("RIFF", 0, 0, 0, 0, "WEBP"))).toBe("webp");
+    expect(sniffFormat(bytes(0x1a, 0x45, 0xdf, 0xa3))).toBe("webm");
+    expect(sniffFormat(bytes(0, 0, 0, 0x20, "ftypisom"))).toBe("mp4");
+    expect(sniffFormat(bytes(0, 0, 0, 0x14, "ftypqt  "))).toBe("mp4");
+  });
+  it("rechaza lo que no es (un ejecutable o un HTML con extensión .pdf)", async () => {
+    const { sniffFormat, UPLOAD_FORMATS } = await import("@/lib/upload-rules");
+    expect(sniffFormat(bytes("MZ", 0x90, 0))).toBeNull();
+    expect(sniffFormat(bytes("<html><script>"))).toBeNull();
+    expect(UPLOAD_FORMATS.invoice).not.toContain("mp4");
+  });
+});

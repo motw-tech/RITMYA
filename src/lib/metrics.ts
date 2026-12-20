@@ -53,7 +53,9 @@ async function saveAccount(creatorId: string, platform: Platform, handle: string
   // aprobado que cambia de cuenta la deja en revisión: no cuenta para su precio hasta que Ritmya la vea.
   if (!existing || !sameHandle || (existing.link_status !== "linked" && existing.link_status !== "pending")) {
     const { data: cr } = await admin.from("creators").select("review_status").eq("user_id", creatorId).maybeSingle();
-    const review = cr?.review_status === "approved" && !!existing && existing.link_status !== "unlinked" && !sameHandle;
+    // SEC-6: también si antes la desvinculó o es una red nueva (desvincular y volver a conectar otro @ se saltaba la
+    // revisión). Volver a vincular el mismo @ no pasa por revisión.
+    const review = cr?.review_status === "approved" && !(existing && sameHandle);
     Object.assign(patch, review
       ? { link_status: "pending", link_code: null, link_note: null, link_requested_at: new Date().toISOString(), linked_at: null }
       : { link_status: "linked", link_code: null, link_note: null, link_requested_at: null, linked_at: new Date().toISOString() });

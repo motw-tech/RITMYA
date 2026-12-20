@@ -38,6 +38,7 @@ const LABELS: [RegExp, string][] = [
   [/^auth\.email_change_requested$/, "Cambio de email pedido"],
   [/^auth\.terms_accepted$/, "Términos aceptados"],
   [/^auth\.signed_out_everywhere$/, "Sesión cerrada en todos los dispositivos"],
+  [/^auth\.signed_out_everywhere_failed$/, "No se pudo cerrar la sesión en los demás dispositivos (solo en este)"],
   [/^auth\.mfa_enrolled$/, "Verificación en dos pasos activada"],
   [/^auth\.mfa_verified$/, "Verificación en dos pasos comprobada"],
   [/^auth\.mfa_removed$/, "Verificación en dos pasos quitada"],

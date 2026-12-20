@@ -21,7 +21,8 @@ export async function AccessScreen({ tab, params }: { tab: AccessTab; params: Ac
   const { next: rawNext, error, salida, adios, ref, tipo } = params;
   const next = safeNext(rawNext);
   const goodbye = adios === "1";
-  const signedOut = salida === "1" || goodbye;
+  const partialSignOut = salida === "parcial";
+  const signedOut = salida === "1" || partialSignOut || goodbye;
   // Con sesión válida, directamente al destino pedido. Salvo un admin en la vista previa de borradores (Admin → Registro
   // y acceso → «Vista previa del borrador»): ve la pantalla de acceso con los borradores en vez de volver a su panel.
   // Tras «Cerrar sesión» (?salida=1) tampoco: esta página puede pintarse en la misma petición que la acción, con el
@@ -47,7 +48,7 @@ export async function AccessScreen({ tab, params }: { tab: AccessTab; params: Ac
       // En la app, el Inicio (AppWelcome) sale también con ?next= (al abrirla sin sesión se llega con /entrar?next=…).
       openCard={tab === "signup" || (!!rawNext && !inApp) || !!error || signedOut}
       errorHint={errorHint}
-      notice={goodbye ? "Tu cuenta se ha borrado. Gracias por haber estado en Ritmya." : signedOut ? "Has cerrado sesión." : undefined}
+      notice={goodbye ? "Tu cuenta se ha borrado. Gracias por haber estado en Ritmya." : partialSignOut ? "Hemos cerrado la sesión en este dispositivo, pero no hemos podido confirmar el cierre en los demás. Entra y vuelve a intentarlo desde Mi cuenta." : signedOut ? "Has cerrado sesión." : undefined}
       signup={{
         refCode: refInfo ? candidate : undefined,
         invitedBy: refInfo?.kind === "team" || byOrg ? refInfo.label : undefined,

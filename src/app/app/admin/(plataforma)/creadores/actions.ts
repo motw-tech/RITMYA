@@ -63,6 +63,16 @@ async function deletedCreatorError(creatorId: string): Promise<string | null> {
   return data ? "Este creador dio de baja su cuenta: su ficha queda en solo lectura." : null;
 }
 
+/**
+ * SEC-4: las acciones de la ficha de creador no tocan cuentas que ya no son de creador (un admin que fue creador
+ * conserva su fila en creators; cambiarle el email daría acceso a su cuenta de admin).
+ */
+async function notCreatorError(id: string): Promise<string | null> {
+  const { data, error } = await createAdminClient().from("profiles").select("role").eq("id", id).maybeSingle();
+  if (error) return dbErrorMessage(error);
+  return data && data.role !== "creator" ? "Esta cuenta ya no es de un creador: se gestiona desde su propia ficha." : null;
+}
+
 /** Campañas aceptadas y cobros abiertos del creador (para avisar al admin antes de ocultarlo o bloquearlo) (#265). */
 async function openCommitments(creatorId: string): Promise<string | null> {
   const admin = createAdminClient();
@@ -98,6 +108,8 @@ export async function setReviewStatus(_prev: ActionState, formData: FormData): P
   const parsed = reviewSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return invalid(parsed.error, LABELS);
   const { id, status, note, force, min_note } = parsed.data;
+  const notCreator = await notCreatorError(id);
+  if (notCreator) return { error: notCreator };
   if (status === "changes" && (note ?? "").length < 3) return { error: "Para pedir cambios escribe qué debe cambiar: es lo que recibirá el creador por correo.", fieldErrors: { note: "Obligatoria para pedir cambios." } };
   const admin = createAdminClient();
   const { data: before, error: readError } = await admin.from("creators").select("review_status, rejected_final, review_note").eq("user_id", id).maybeSingle();
@@ -278,7 +290,7 @@ export async function updateCreatorProfile(_prev: ActionState, formData: FormDat
   const parsed = profileSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return invalid(parsed.error, LABELS);
   const d = parsed.data;
-  const gone = await deletedCreatorError(d.id);
+  const gone = (await deletedCreatorError(d.id)) ?? (await notCreatorError(d.id));
   if (gone) return { error: gone };
   const admin = createAdminClient();
   const [{ data: before, error: e1 }, { data: profileBefore, error: e2 }] = await Promise.all([
@@ -512,6 +524,8 @@ export async function requestPayoutForDeleted(_prev: ActionState, formData: Form
   if (denied) return { error: denied };
   const parsed = z.object({ id: uuid(), early: z.string().optional() }).safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: "Identificador no válido." };
+  const notCreator = await notCreatorError(parsed.data.id);
+  if (notCreator) return { error: notCreator };
   const { getCommissions, getPanelContent } = await import("@/lib/config");
   const admin = createAdminClient();
   const [com, panel, { data: prof, error: profError }] = await Promise.all([getCommissions(), getPanelContent(), admin.from("profiles").select("status").eq("id", parsed.data.id).maybeSingle()]);
@@ -550,6 +564,8 @@ export async function saveCreatorFiscalAdmin(creatorId: string, input: import("@
   const denied = permissionError(s.profile, "money.pay");
   if (denied) return { ok: false, error: denied };
   if (!uuid().safeParse(creatorId).success) return { ok: false, error: "Creador no válido." };
+  const notCreator = await notCreatorError(creatorId);
+  if (notCreator) return { ok: false, error: notCreator };
   const { allIssues, fiscalSchema, fiscalKindOf } = await import("@/lib/creator/validation");
   const p = fiscalSchema.safeParse(input);
   if (!p.success) return { ok: false, ...allIssues(p.error) };
@@ -613,7 +629,7 @@ export async function setCreatorMacro(_prev: ActionState, formData: FormData): P
   const d = parsed.data;
   const on = d.macro === "on";
   if (on && d.macro_price_eur == null) return { error: "Indica el precio fijo por vídeo.", fieldErrors: { macro_price_eur: "Obligatorio para un macroinfluencer." } };
-  const gone = await deletedCreatorError(d.id);
+  const gone = (await deletedCreatorError(d.id)) ?? (await notCreatorError(d.id));
   if (gone) return { error: gone };
   const admin = createAdminClient();
   const { data: before, error: e1 } = await admin.from("creators").select("macro, macro_price_cents, macro_fee_pct, content_creator").eq("user_id", d.id).maybeSingle();
@@ -624,6 +640,11 @@ export async function setCreatorMacro(_prev: ActionState, formData: FormData): P
   const patch: TablesUpdate<"creators"> = on
     ? { macro: true, macro_price_cents: Math.round(d.macro_price_eur! * 100), macro_fee_pct: d.macro_fee_pct ?? null, content_creator: content }
     : { macro: false, macro_price_cents: null, macro_fee_pct: null, content_creator: content };
+  // SEC-5: el precio fijo y la comisión de macro son dinero: cambiarlos pide «Ajustar dinero».
+  if (patch.macro_price_cents !== before.macro_price_cents || patch.macro_fee_pct !== before.macro_fee_pct) {
+    const deniedMoney = permissionError(s.profile, "money.adjust");
+    if (deniedMoney) return { error: `Cambiar el precio fijo o la comisión de un macroinfluencer: ${deniedMoney.charAt(0).toLowerCase()}${deniedMoney.slice(1)}` };
+  }
   const { error } = await admin.from("creators").update(patch).eq("user_id", d.id);
   if (error) return { error: dbErrorMessage(error) };
   await audit(s.userId, on ? (before.macro ? "creator.macro_updated" : "creator.macro_on") : "creator.macro_off", "creator", d.id, { before, after: patch });

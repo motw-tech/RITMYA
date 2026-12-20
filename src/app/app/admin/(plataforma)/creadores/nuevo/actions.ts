@@ -57,6 +57,11 @@ export async function createCreator(_prev: ActionState, formData: FormData): Pro
   const raw = { ...Object.fromEntries(formData), niches: formData.getAll("niches").map(String) };
   const parsed = schema.safeParse(raw);
   if (!parsed.success) return invalid(parsed.error, LABELS);
+  // SEC-5: el precio fijo y la comisión de un macroinfluencer son dinero: piden «Ajustar dinero».
+  if (parsed.data.macro === "on") {
+    const deniedMoney = permissionError(s.profile, "money.adjust");
+    if (deniedMoney) return { error: `Dar de alta un macroinfluencer con precio fijo: ${deniedMoney.charAt(0).toLowerCase()}${deniedMoney.slice(1)}` };
+  }
   if (parsed.data.macro === "on" && parsed.data.macro_price_eur == null) {
     return { error: "Indica el precio fijo por vídeo del macroinfluencer.", fieldErrors: { macro_price_eur: "Obligatorio para un macroinfluencer." } };
   }
