@@ -18,7 +18,7 @@ insert into public.campaigns (id, org_id, name, kind, macro_creator_id, collab_t
   ('b7cccccc-cccc-cccc-cccc-cccccccccc01', 'b7aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Colaboración macro', 'macro', 'b7111111-1111-1111-1111-111111111111', 'macro', 'approved', 50000, 1, 1, '{tiktok}', (now() + interval '20 days')::date);
 insert into public.campaign_applications (id, campaign_id, creator_id, status, proposed_cents, counter_cents, markup_pct, creator_fee_pct, platform, decided_at) values
   ('b7dddddd-dddd-dddd-dddd-dddddddddd01', 'b7cccccc-cccc-cccc-cccc-cccccccccc01', 'b7111111-1111-1111-1111-111111111111', 'countered', 50000, 50000, 0, 10, 'tiktok', now());
-update public.campaign_applications set status = 'accepted' where id = 'b7dddddd-dddd-dddd-dddd-dddddddddd01';
+update public.campaign_applications set status = 'accepted', agreed_cents = 50000 where id = 'b7dddddd-dddd-dddd-dddd-dddddddddd01';
 
 -- ---------- 3. «24 h más» en cuanto vence, sin esperar a la tarea horaria ----------
 update public.campaign_applications set stage_due_at = now() - interval '5 minutes' where id = 'b7dddddd-dddd-dddd-dddd-dddddddddd01';
