@@ -54,10 +54,10 @@ export function PricingForm({ initial, version }: { initial: PricingParams; vers
   return (
     <div>
       <p className="mb-4 rounded-lg border border-border px-3 py-2 text-sm">
-        <strong>Desde el 19/11</strong>, lo que puede pedir un creador en una campaña <strong>no sale de aquí</strong>: sale de su media de views (30 días) y del formato, con la tabla de tramos (lip sync, un 10 % más barato que baile; fotos, un 20 %). El artista negocia dentro de ese rango y del presupuesto se descuenta lo acordado. Estos valores solo dan el <strong>sugerido de referencia</strong>: el que se ve en la ficha de cada creador y en su perfil, el de las campañas antiguas sin CPM y el de la calculadora de la web.
+        <strong>Desde el 19/11</strong>, lo que puede pedir un creador en una campaña <strong>no sale de aquí</strong>: sale de su mediana de views (30 días) y del formato, con la tabla de tramos (lip sync, un 10 % más barato que baile; fotos, un 20 %). El artista negocia dentro de ese rango y del presupuesto se descuenta lo acordado. Estos valores solo dan el <strong>sugerido de referencia</strong>: el que se ve en la ficha de cada creador y en su perfil, el de las campañas antiguas sin CPM y el de la calculadora de la web.
       </p>
       <div className="grid gap-4 sm:grid-cols-2">
-        <NumberField v={v} k="cpm_eur" label="CPM del sugerido de referencia (€ por 1.000 views)" help="Media de views / 1.000 × este valor = sugerido de referencia. No mueve los rangos de las campañas." step="0.5" set={set} error={e.cpm_eur} />
+        <NumberField v={v} k="cpm_eur" label="CPM del sugerido de referencia (€ por 1.000 views)" help="Mediana de views / 1.000 × este valor = sugerido de referencia. No mueve los rangos de las campañas." step="0.5" set={set} error={e.cpm_eur} />
         <NumberField v={v} k="round_to_eur" label="Redondear el sugerido a (€)" help="Por ejemplo 5: 123 € → 125 €." set={set} error={e.round_to_eur} />
         <NumberField v={v} k="min_eur" label="Sugerido mínimo por vídeo (€)" help="El sugerido de referencia nunca baja de aquí." set={set} error={e.min_eur} />
         <NumberField v={v} k="max_eur" label="Sugerido máximo por vídeo (€)" help="El sugerido de referencia nunca pasa de aquí." set={set} error={e.max_eur} />

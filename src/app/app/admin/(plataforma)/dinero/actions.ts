@@ -320,7 +320,7 @@ export async function reviewStats(_prev: ActionState, formData: FormData): Promi
   }
 
   // Antes de guardar nada: «Aplicar views a la cuenta» marcada sin cifra: se dice en lugar de ignorarla en silencio.
-  if (d.apply_to_account && d.account_median == null) return { error: "Para aplicar las views a la cuenta, escribe las views medias por vídeo.", fieldErrors: { account_median: "Obligatorio si marcas «Aplicar a la cuenta»." } };
+  if (d.apply_to_account && d.account_median == null) return { error: "Para aplicar las views a la cuenta, escribe las mediana de views por vídeo.", fieldErrors: { account_median: "Obligatorio si marcas «Aplicar a la cuenta»." } };
   const countries = parseCountryShares(d.countries ?? "");
   if (!countries.ok) return { error: `Países: ${countries.errors.join(" ")}`, fieldErrors: { countries: countries.errors.join(" ") } };
   const total = Object.values(countries.shares).reduce((a, b) => a + b, 0);

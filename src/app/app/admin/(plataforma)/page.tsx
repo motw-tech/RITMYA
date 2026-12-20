@@ -279,7 +279,7 @@ export default async function AdminInbox({ searchParams }: { searchParams: Promi
                       <Link href={`/app/admin/creadores/${c.user_id}`} className="font-medium hover:underline">{c.display_name || "(sin nombre)"}</Link>
                       <span className="text-xs text-muted"> · {waitingFor(c.updated_at)}</span>
                       <p className="text-xs text-muted">
-                        {main ? <a href={main.url ?? "#"} target="_blank" rel="noreferrer" className="hover:underline">{main.platform} @{main.handle}</a> : "sin cuenta"} · {formatNumber(main?.median_views_30d)} views medias · {formatEur(c.price_cents)}/vídeo · {c.niches.join(", ") || "sin nicho"} · audiencia {c.audience_country}
+                        {main ? <a href={main.url ?? "#"} target="_blank" rel="noreferrer" className="hover:underline">{main.platform} @{main.handle}</a> : "sin cuenta"} · {formatNumber(main?.median_views_30d)} views por vídeo (mediana) · {formatEur(c.price_cents)}/vídeo · {c.niches.join(", ") || "sin nicho"} · audiencia {c.audience_country}
                       </p>
                     </div>
                     {canManage && <QuickReview creatorId={c.user_id} name={c.display_name || "el creador"} />}

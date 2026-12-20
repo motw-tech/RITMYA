@@ -7,6 +7,7 @@ import { clampEur, PriceSlider } from "@/components/app/creator/PriceSlider";
 import { FormMessage } from "@/components/app/creator/FormMessage";
 import { formatEur, formatMoney, formatNumber } from "@/lib/pricing";
 import { applicationStatusOf } from "@/lib/economics";
+import { formatDateTimeEs } from "@/lib/dates";
 import { platformLabel } from "@/lib/platforms";
 import type { Msg } from "@/lib/creator/result";
 import { acceptCounter, applyToCampaign } from "./actions";
@@ -50,7 +51,13 @@ interface Props {
  * Propuesta de precio en una campaña. Retirar la propuesta o dejar la campaña se hace solo con LeaveButton, que pide
  * confirmación (#121). Aceptar una contraoferta envía el importe que se ve: si cambió, el servidor lo rechaza (#36).
  */
-export function Proposal({ campaignId, app, canApply, reason, platforms, ranges, campaignStatus, cpm = null, feePct = 0, formats = null, variant = "web", startAtSuggested = false, blockBelowRange = true }: Props & { /** No bajar del mínimo de su rango (block_below_range, A2 de la auditoría de Joan). */ blockBelowRange?: boolean; /** «app»: tarjeta grande «Tu precio» del diseño de la app (19/11/2026), abierta de entrada. */ variant?: "web" | "app"; /** La barra parte del precio sugerido (`startCents`), como la web antes del rediseño, y no del centro del rango. */ startAtSuggested?: boolean }) {
+/** «Responde antes del 18/12/2026, 14:05 (quedan 3 h)»: si no responde, sale de la campaña. */
+function counterDeadlineText(deadline: string): string {
+  const hours = Math.max(0, Math.ceil((new Date(deadline).getTime() - Date.now()) / 3_600_000));
+  return `Responde antes del ${formatDateTimeEs(deadline)} (${hours <= 1 ? "queda menos de 1 h" : `quedan ${hours} h`}). Si no, sales de la campaña.`;
+}
+
+export function Proposal({ campaignId, app, canApply, reason, platforms, ranges, campaignStatus, cpm = null, feePct = 0, formats = null, variant = "web", startAtSuggested = false, blockBelowRange = true, counterDeadline = null }: Props & { /** UI-2: hora límite de la contraoferta (decided_at + counter_hours). */ counterDeadline?: string | null; /** No bajar del mínimo de su rango (block_below_range, A2 de la auditoría de Joan). */ blockBelowRange?: boolean; /** «app»: tarjeta grande «Tu precio» del diseño de la app (19/11/2026), abierta de entrada. */ variant?: "web" | "app"; /** La barra parte del precio sugerido (`startCents`), como la web antes del rediseño, y no del centro del rango. */ startAtSuggested?: boolean }) {
   const isApp = variant === "app";
   // Lo que le llega al creador de un precio (11/11/2026): menos la comisión de Ritmya.
   // Una propuesta ya hecha conserva su comisión (las anteriores al 11/11 no tienen); una nueva lleva la de Parámetros.
@@ -159,6 +166,7 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
         <p className="text-[48px] font-extrabold leading-none tracking-tight tabular-nums">{formatMoney(app.counter_cents)}</p>
         <p className="text-[15px] text-muted">Tú pediste {formatMoney(app.proposed_cents)}{fee > 0 ? ` · recibes ${formatMoney(net(app.counter_cents))}` : ""}</p>
         {app.counter_note && <p className="text-sm text-foreground/80">«{app.counter_note}»</p>}
+        {counterDeadline && <p className="text-sm font-semibold text-warn">{counterDeadlineText(counterDeadline)}</p>}
         <button type="button" className="vz-app-btn w-full" disabled={pending || !canApply} onClick={() => start(async () => { const r = await acceptCounter({ campaign_id: campaignId, expected_cents: app.counter_cents ?? 0 }); if (!r.ok) { setMsg({ ok: false, text: r.error ?? "No se ha podido aceptar." }); router.refresh(); } })}>
           {pending ? "Aceptando…" : `Aceptar ${formatMoney(app.counter_cents)}`}
         </button>
@@ -182,6 +190,7 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
       <div className="space-y-2 rounded-xl border border-brand/40 bg-brand/10 px-3 py-2 text-xs">
         <p className="font-semibold text-brand">Contraoferta: {formatMoney(app.counter_cents)} por vídeo{netNote(app.counter_cents)}</p>
         <p className="text-subtle">Tú pediste {formatMoney(app.proposed_cents)}.{app.counter_note ? ` «${app.counter_note}»` : ""}</p>
+        {counterDeadline && <p className="font-semibold text-warn">{counterDeadlineText(counterDeadline)}</p>}
         <div className="flex flex-wrap gap-1.5">
           <button type="button" className="btn-primary text-xs" disabled={pending || !canApply} title={canApply ? undefined : reason} onClick={() => start(async () => { const r = await acceptCounter({ campaign_id: campaignId, expected_cents: app.counter_cents ?? 0 }); if (!r.ok) { setMsg({ ok: false, text: r.error ?? "No se ha podido aceptar." }); router.refresh(); } })}>
             {pending ? "Aceptando…" : `Aceptar ${formatMoney(app.counter_cents)}`}

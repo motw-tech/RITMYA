@@ -46,18 +46,23 @@ export default async function ArtistLayout({ children }: { children: React.React
         </Notice>
       )}
       {invites.length > 0 && <PendingInvites invites={invites} readOnly={!!s.viewingAs} />}
-      {billing && !billing.fiscal && (
-        <Notice tone={billing.fiscal_overdue ? "danger" : "warn"} title={billing.fiscal_overdue ? "Faltan vuestros datos fiscales" : "Completa vuestros datos fiscales"}>
+      {/* UI-01/A11Y-01 (17/12/2026): el responsable tiene el botón (44 px); a un miembro se le dice quién puede hacerlo. */}
+      {billing && !billing.fiscal && bundle && (
+        <Notice
+          tone={billing.fiscal_overdue ? "danger" : "warn"}
+          title={billing.fiscal_overdue ? "Faltan vuestros datos fiscales" : "Completa vuestros datos fiscales"}
+          action={bundle.membership.role === "owner" ? <Link href="/app/artista/organizacion" className="btn-secondary min-h-11 shrink-0">Completarlos ahora</Link> : undefined}
+        >
           {billing.fiscal_overdue
-            ? "Ha pasado el plazo: hasta que los completéis no podréis crear ni publicar campañas. "
-            : `Tenéis hasta el ${billing.fiscal_due_at ? formatDateEs(billing.fiscal_due_at) : "final de esta semana"} para rellenar la razón social, el NIF y la dirección; sin ellos no se puede publicar ninguna campaña. `}
-          <Link href="/app/artista/organizacion" className="underline">Completarlos ahora</Link>
+            ? "Ha pasado el plazo: hasta que los completéis no podréis crear ni publicar campañas."
+            : `Completad la razón social, el NIF y la dirección antes del ${billing.fiscal_due_at ? formatDateEs(billing.fiscal_due_at) : "final de esta semana"} para poder publicar campañas.`}
+          {bundle.membership.role !== "owner" && " Los rellena el responsable de la organización: pídeselo."}
         </Notice>
       )}
       {bundle && bundle.org.review_status !== "approved" && (
         <Notice tone={bundle.org.review_status === "rejected" ? "danger" : "info"} title={bundle.org.review_status === "rejected" ? "No hemos podido aceptar tu cuenta" : "Estamos revisando tu cuenta"}>
           {bundle.org.review_status === "rejected"
-            ? "Escríbenos desde Ayuda si crees que es un error."
+            ? <>Te hemos explicado el motivo en <Link href="/app/artista/avisos" className="underline">Avisos</Link>. Si crees que es un error, escríbenos desde Ayuda.</>
             : "Puedes entrar y verlo todo, pero no podrás enviar campañas hasta que Ritmya acepte la cuenta. Te avisamos por email."}
         </Notice>
       )}
@@ -141,7 +146,8 @@ export default async function ArtistLayout({ children }: { children: React.React
         </Link>
       }
     >
-      {(needsPassword || invites.length > 0 || (bundle && (bundle.org.review_status !== "approved" || bundle.org.status !== "active"))) && <div className="vz-shell-notices space-y-3">{notices}</div>}
+      {/* UI-1: también el aviso fiscal (antes, una organización aceptada y activa no lo veía nunca en la web). */}
+      {(needsPassword || invites.length > 0 || (billing && !billing.fiscal) || (bundle && (bundle.org.review_status !== "approved" || bundle.org.status !== "active"))) && <div className="vz-shell-notices space-y-3">{notices}</div>}
       <PanelProvider readOnly={!!s.viewingAs}>{children}</PanelProvider>
       {s.viewingAs && (
         <Suspense>

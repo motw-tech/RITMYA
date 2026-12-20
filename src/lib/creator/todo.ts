@@ -6,6 +6,8 @@ import { reportError } from "@/lib/db";
 import { availabilityOf } from "@/lib/creator/campaign";
 import { uploadState } from "@/lib/creator/rules";
 import { creatorShareCents } from "@/lib/economics";
+import { getCampaignFlow } from "@/lib/campaign-settings";
+import { counterDeadline } from "@/lib/campaign-flow-limits";
 
 /**
  * Lo que le toca hacer al creador (#332), igual que «Te toca» del artista: contraofertas por responder, el primer
@@ -164,6 +166,7 @@ export const creatorTodo = cache(async (userId: string): Promise<CreatorTodoItem
       : Promise.resolve({ data: [] as { id: string; title: string; starts_at: string }[] }),
   ]);
   const name = (id: string) => camps?.find((c) => c.id === id)?.name ?? "Campaña";
+  const counterHours = (await getCampaignFlow().catch(() => null))?.counter_hours ?? 24;
   const items: CreatorTodoItem[] = [
     // Sin el perfil aprobado no puede pegar el enlace (submit_publication): no se le pide publicar.
     ...(vids ?? [])
@@ -173,7 +176,7 @@ export const creatorTodo = cache(async (userId: string): Promise<CreatorTodoItem
     ...first
       .map((a) => ({ id: a.id, kind: "first" as const, campaignId: a.campaign_id, campaignName: name(a.campaign_id), cents: null, deadline: a.deadline_at, since: a.decided_at }))
       .sort((a, b) => (a.deadline ?? "9").localeCompare(b.deadline ?? "9")),
-    ...(apps ?? []).filter((a) => openCounters.has(a.campaign_id)).map((a) => ({ id: a.id, kind: "counter" as const, campaignId: a.campaign_id, campaignName: name(a.campaign_id), cents: creatorShareCents(a.counter_cents, a.markup_pct), deadline: null, since: a.decided_at })),
+    ...(apps ?? []).filter((a) => openCounters.has(a.campaign_id)).map((a) => ({ id: a.id, kind: "counter" as const, campaignId: a.campaign_id, campaignName: name(a.campaign_id), cents: creatorShareCents(a.counter_cents, a.markup_pct), deadline: counterDeadline(a.decided_at, counterHours), since: a.decided_at })),
     ...(vids ?? [])
       .filter((v) => v.status === "changes_requested" && open.has(v.campaign_id))
       .map((v) => ({ id: v.id, kind: "changes" as const, campaignId: v.campaign_id, campaignName: name(v.campaign_id), cents: null, deadline: null, since: v.decided_at })),

@@ -82,7 +82,7 @@ export function mailAdmins(kind: string, from: { name: string; email: string }, 
  * % de servicio de la organización. La organización ve sus importes en bruto, con ese % dentro (reunión del
  * 06/11/2026): sus avisos y los mensajes de sus acciones también. Si no se puede leer, 0 (se ven en neto) y se registra.
  */
-async function orgServicePct(orgId: string): Promise<number> {
+export async function orgServicePct(orgId: string): Promise<number> {
   const { data, error } = await createAdminClient().from("organizations").select("service_pct").eq("id", orgId).maybeSingle();
   if (error || !data) {
     reportError("orgServicePct", error ?? new Error("Organización no encontrada"), { orgId });

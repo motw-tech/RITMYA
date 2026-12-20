@@ -70,7 +70,7 @@ export default async function HomePage() {
 
   // Franja bajo los botones: siempre la de Joan (L8b), «+N campañas activas · Tú pones el precio · Retiro gratis a N
   // días»; las cifras de Admin → Web (influencers, vídeos, views) ya no la sustituyen.
-  const rules =[active > 0 && `+${formatInt(active)} campañas activas`, "Tú pones el precio", `Retiro gratis a ${commissions.payout_wait_days} días`].filter(Boolean) as string[];
+  const rules =[active > 0 && `+${formatInt(active)} campañas activas`, "Tú pones el precio", `Sin comisión de retirada a ${commissions.payout_wait_days} días`].filter(Boolean) as string[];
   const accentWord = hero.words[0] ?? "";
   const pool = formatPct(commissions.prize_pool_pct);
   const poolMax = Number(commissions.prize_pool_max_eur) > 0 ? ` (hasta ${Number(commissions.prize_pool_max_eur).toLocaleString("es-ES")} €)` : "";
@@ -142,7 +142,7 @@ export default async function HomePage() {
             {
               tag: "Influencers",
               title: "Ahora tú decides cuánto ganas por tus TikToks.",
-              points: ["Tu precio va según tu alcance: si tu alcance sube, cobras más.", "Pones tu precio y ves desde el principio cuánto vas a recibir.", `Retira cuando quieras: gratis a los ${commissions.payout_wait_days} días o con un ${pct(commissions.early_payout_pct)} antes.`],
+              points: ["Tu precio va según tu alcance: si tu alcance sube, cobras más.", "Pones tu precio y ves desde el principio cuánto vas a recibir.", `Retira cuando quieras: sin comisión cuando tu saldo cumple ${commissions.payout_wait_days} días, o con un ${pct(commissions.early_payout_pct)} si lo adelantas. A Revolut, gratis; a otro banco, ${money(commissions.bank_transfer_fee_eur)}.`],
               href: "/registro",
               cta: "Empezar a cobrar",
             },
@@ -213,7 +213,7 @@ export default async function HomePage() {
         eyebrow="Retiradas"
         title="Retira tu dinero"
         accent="cuando quieras."
-        intro={`Entero a los ${commissions.payout_wait_days} días o con un ${pct(commissions.early_payout_pct)} si lo quieres antes. A Revolut, gratis.`}
+        intro={`Sin comisión cuando tu saldo cumple ${commissions.payout_wait_days} días o con un ${pct(commissions.early_payout_pct)} si lo adelantas (solo sobre lo que aún no los tiene). A Revolut, gratis; a otro banco, ${money(commissions.bank_transfer_fee_eur)}.`}
       />
 
       {/* Historias y testimonios: solo con contenido real (Admin → Web). */}

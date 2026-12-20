@@ -34,7 +34,7 @@ export function StatsReviewForm({ id, status, adminNote, audience, prefillFrom, 
         const submitter = (e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
         if (apply && !median.trim() && submitter?.value === "reviewed") {
           e.preventDefault();
-          setLocalErr("Escribe las views medias por vídeo o desmarca «Aplicar views a la cuenta».");
+          setLocalErr("Escribe las mediana de views por vídeo o desmarca «Aplicar views a la cuenta».");
           return;
         }
         setLocalErr(null);

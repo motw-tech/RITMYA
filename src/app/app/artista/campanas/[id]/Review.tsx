@@ -60,7 +60,7 @@ export function ProposalDecision({ applicationId, status, proposedCents, freeCen
   // Campos independientes (#240): la contraoferta arranca con el recomendado del creador (o la orientación de la campaña),
   // nunca con lo pedido (#151).
   const start = range?.recommendedCents ?? suggestedCents;
-  const [counterEur, setCounterEur] = useState(start && start !== proposedCents ? String(Math.round(start / 100)) : "");
+  const [counterEur, setCounterEur] = useState(start && start !== proposedCents ? formatEurInput(start / 100) : "");
   const [counterNote, setCounterNote] = useState("");
   const [rejectReason, setRejectReason] = useState("");
   const { pending, msg, run } = useRun();
@@ -131,7 +131,7 @@ export function ProposalDecision({ applicationId, status, proposedCents, freeCen
                 <span className="font-semibold text-foreground">Tu contraoferta por vídeo</span>
                 <span className="text-muted">
                   Su rango{rangeLabel ? ` en ${rangeLabel}` : ""}: de {formatMoney(range.minCents).replace(/\s?€$/, "")} a {formatMoney(range.maxCents)} ·{" "}
-                  <button type="button" className="font-semibold text-foreground underline underline-offset-2" onClick={() => setCounterEur(String(Math.round(range.recommendedCents / 100)))}>recomendado {formatMoney(range.recommendedCents)}</button>
+                  <button type="button" className="font-semibold text-foreground underline underline-offset-2" onClick={() => setCounterEur(formatEurInput(range.recommendedCents / 100))}>recomendado {formatMoney(range.recommendedCents)}</button>
                 </span>
               </div>
               <PriceSlider id={`${ids}-c`} label="Contraoferta en euros por vídeo" value={counterParsed ?? sliderMin} onChange={(eur) => setCounterEur(Number.isFinite(eur) ? formatEurInput(eur) : "")} min={sliderMin} max={sliderMax} inputMin={minEur} />

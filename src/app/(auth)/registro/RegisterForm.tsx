@@ -107,7 +107,8 @@ export function RegisterForm({ auth, refCode, invitedBy, artistOnly = false, ini
           <input type="checkbox" name="consent" required className="mt-0.5 shrink-0 accent-[var(--brand)]" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
           <span>
             Tengo 18 años o más y acepto los{" "}
-            <LegalLink section="terminos" className="au-muted underline hover:text-white">
+            {/* TXT-1: el artista acepta los términos de artistas, no los de creador. */}
+            <LegalLink section={kind === "artist" ? "terminos-artistas" : "terminos"} className="au-muted underline hover:text-white">
               términos
             </LegalLink>{" "}
             y la{" "}

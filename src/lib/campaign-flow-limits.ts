@@ -34,6 +34,13 @@ const AUTO_APPROVE_WARN = new Set(["budget_exceeded", "insufficient_balance", "m
 export const autoApproveSkipped = (hint: string | null | undefined): boolean => !!hint && AUTO_APPROVE_SKIP.has(hint);
 export const autoApproveWarns = (hint: string | null | undefined): boolean => !!hint && AUTO_APPROVE_WARN.has(hint);
 
+/** Hora límite para responder a una contraoferta (decided_at + counter_hours, como expire_deadlines_queued). UI-2. */
+export function counterDeadline(decidedAt: string | null | undefined, counterHours: number): string | null {
+  if (!decidedAt) return null;
+  const t = new Date(decidedAt).getTime();
+  return Number.isFinite(t) ? new Date(t + counterHours * 3_600_000).toISOString() : null;
+}
+
 /** A3a: una solicitud que salió porque el creador no respondió a la contraoferta a tiempo (expire_deadlines_queued la
  *  deja `withdrawn` con esta nota). No se lista en Propuestas: está fuera de la campaña. Una baja voluntaria sí se lista. */
 export const COUNTER_EXPIRED_NOTE = "No respondió a la contraoferta";

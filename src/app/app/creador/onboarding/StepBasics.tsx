@@ -7,6 +7,13 @@ import { saveBasics } from "./actions";
 import { StepError, type StepProps } from "./StepShared";
 import { LegalLink } from "@/components/LegalLink";
 
+/** Último día de nacimiento con 18 años cumplidos (como en BirthDateForm): el selector no ofrece fechas de menores. */
+const MAX_BIRTH = (() => {
+  const d = new Date();
+  d.setFullYear(d.getFullYear() - 18);
+  return d.toISOString().slice(0, 10);
+})();
+
 /** Lo guardado del paso 1 (ciudad, fecha de nacimiento y género: reunión del 13/11/2026; la fecha sustituye a la casilla de los 18). */
 export type Basics = { name: string; country: string; fiscalKind: string; city: string; birthDate: string; gender: string };
 
@@ -42,18 +49,18 @@ export function StepBasics({ pending, error, run, go, initial, termsRequired = f
             </div>
             <div>
               <label className="au-label mb-1.5 block text-sm font-semibold" htmlFor={`${id}-city`}>Ciudad</label>
-              <input id={`${id}-city`} className="vz-auth-input" value={city} onChange={(e) => setCity(e.target.value)} maxLength={80} autoComplete="address-level2" placeholder="Madrid" />
+              <input id={`${id}-city`} required className="vz-auth-input" value={city} onChange={(e) => setCity(e.target.value)} maxLength={80} autoComplete="address-level2" placeholder="Madrid" />
             </div>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label className="au-label mb-1.5 block text-sm font-semibold" htmlFor={`${id}-birth`}>Fecha de nacimiento</label>
-              <input id={`${id}-birth`} type="date" className="vz-auth-input" value={birthDate} onChange={(e) => setBirthDate(e.target.value)} min="1900-01-01" autoComplete="bday" />
+              <input id={`${id}-birth`} type="date" required className="vz-auth-input" value={birthDate} onChange={(e) => setBirthDate(e.target.value)} min="1900-01-01" max={MAX_BIRTH} autoComplete="bday" />
               <p className="au-muted mt-1 text-xs text-white/45">Tienes que tener 18 años o más.</p>
             </div>
             <div>
               <label className="au-label mb-1.5 block text-sm font-semibold" htmlFor={`${id}-gender`}>Género</label>
-              <select id={`${id}-gender`} className="vz-auth-input" value={gender} onChange={(e) => setGender(e.target.value)}>
+              <select id={`${id}-gender`} required className="vz-auth-input" value={gender} onChange={(e) => setGender(e.target.value)}>
                 <option value="" disabled>Elige una opción</option>
                 {GENDERS.map(([v, l]) => (<option key={v} value={v}>{l}</option>))}
               </select>
@@ -77,7 +84,7 @@ export function StepBasics({ pending, error, run, go, initial, termsRequired = f
           {/* Solo si aún no los ha aceptado (alta con Apple, Google o Discord): así no hay una pantalla aparte antes. */}
           {termsRequired && (
             <label className="flex items-start gap-2 text-sm text-white/80">
-              <input type="checkbox" required className="mt-1 shrink-0 accent-[var(--brand)]" checked={terms} onChange={(e) => setTerms(e.target.checked)} />
+              <input id={`${id}-terms`} type="checkbox" required className="mt-1 shrink-0 accent-[var(--brand)]" checked={terms} onChange={(e) => setTerms(e.target.checked)} />
               <span>
                 Acepto los{" "}
                 <LegalLink section="terminos" className="au-link underline hover:text-white">
@@ -95,7 +102,19 @@ export function StepBasics({ pending, error, run, go, initial, termsRequired = f
       </div>
       <StepError error={error} />
       <div className="flex gap-2 @3xl:justify-end">
-        <button type="button" className="vz-auth-primary !w-auto px-6 @3xl:min-w-48" disabled={pending || !city.trim() || !birthDate || !gender || (termsRequired && !terms)} onClick={() => run(() => saveBasics({ display_name: name, country, fiscal_kind: fiscalKind, city, birth_date: birthDate, gender, terms: termsRequired && terms }), () => { onSaved({ name, country, fiscalKind, city, birthDate, gender }); go(2); })}>
+        <button type="button" className="vz-auth-primary !w-auto px-6 @3xl:min-w-48" disabled={pending} onClick={() => {
+          // UI-13: el botón no se desactiva sin decir por qué; al pulsar se marca el primer campo que falta o no vale.
+          for (const f of ["city", "birth", "gender", ...(termsRequired ? ["terms"] : [])]) {
+            const el = document.getElementById(`${id}-${f}`) as HTMLInputElement | HTMLSelectElement | null;
+            if (el && !el.checkValidity()) {
+              el.reportValidity();
+              el.focus();
+              return;
+            }
+          }
+          if (!city.trim()) return;
+          run(() => saveBasics({ display_name: name, country, fiscal_kind: fiscalKind, city, birth_date: birthDate, gender, terms: termsRequired && terms }), () => { onSaved({ name, country, fiscalKind, city, birthDate, gender }); go(2); });
+        }}>
           {pending ? "Guardando…" : "Continuar"}
         </button>
       </div>
