@@ -405,6 +405,33 @@ export async function readInvoiceBankConfig(): Promise<{ ok: true; bank: Invoice
   }
 }
 
+/* ---------- Aviso de actualización de la app ---------- */
+/** Build mínima de la app (clave privada `app_update`): por debajo, el panel pide actualizar. null = sin aviso. */
+export interface AppUpdateConfig {
+  min_build: number | null;
+}
+export function readAppUpdate(stored: unknown): AppUpdateConfig {
+  const v = stored && typeof stored === "object" && !Array.isArray(stored) ? (stored as Record<string, unknown>).min_build : null;
+  return { min_build: typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= 999 ? v : null };
+}
+/** Para el aviso del panel: si no se puede leer, sin aviso (nunca rompe el panel). */
+export async function getAppUpdate(): Promise<AppUpdateConfig> {
+  try {
+    return readAppUpdate((await readPrivate("app_update")).value);
+  } catch {
+    return { min_build: null };
+  }
+}
+/** Igual, con su versión, para el formulario de Parámetros. */
+export async function readAppUpdateConfig(): Promise<{ ok: true; value: AppUpdateConfig; updatedAt: string | null } | { ok: false; error: string }> {
+  try {
+    const r = await readPrivate("app_update");
+    return { ok: true, value: readAppUpdate(r.value), updatedAt: r.updatedAt };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Error leyendo la configuración" };
+  }
+}
+
 /* ---------- Panel de creador ---------- */
 export { DEFAULT_PANEL, type PanelContent, type HelpFaq, type HelpGuide } from "@/lib/panel-content";
 import { mergePanel, type PanelContent as _PanelContent } from "@/lib/panel-content";

@@ -130,10 +130,19 @@ export function hideSplash(): void {
 }
 
 /**
- * ¿Puede este dispositivo registrarse para push? En Android, solo si la build lleva Firebase (google-services.json):
- * sin él, registrar cerraría la app. En iOS (sin el plugin RitmyaNative), siempre.
+ * ¿Tiene esta vista el plugin de notificaciones? Un user agent «RitmyaApp/4+» no basta (APP-03 de la auditoría del
+ * 17/12/2026): sin el puente nativo, cada llamada al plugin falla con «not implemented on web».
+ */
+export function pushPluginAvailable(): boolean {
+  return has("PushNotifications");
+}
+
+/**
+ * ¿Puede este dispositivo registrarse para push? Solo con el plugin (pushPluginAvailable) y, en Android, solo si la
+ * build lleva Firebase (google-services.json): sin él, registrar cerraría la app. En iOS (sin RitmyaNative), siempre.
  */
 export async function nativePushReady(): Promise<boolean> {
+  if (!pushPluginAvailable()) return false;
   if (!has("RitmyaNative")) return true;
   try {
     return (await RitmyaNative.pushAvailable()).available;

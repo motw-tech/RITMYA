@@ -19,6 +19,7 @@ import { OrgSwitcher } from "./OrgSwitcher";
 import { PendingInvites } from "./PendingInvites";
 import { orgBillingStatus } from "@/lib/campaign-publish-rules";
 import { formatDateEs } from "@/lib/dates";
+import { AppUpdateNotice } from "@/components/app/AppUpdateNotice";
 
 export default async function ArtistLayout({ children }: { children: React.ReactNode }) {
   const s = await requireRole("artist");
@@ -85,6 +86,9 @@ export default async function ArtistLayout({ children }: { children: React.React
         viewingAs={s.viewingAs ? { adminEmail: s.viewingAs.adminEmail, userName: s.profile.full_name || s.email, exitAction: stopViewAs } : undefined}
       >
         {notices}
+        <Suspense>
+          <AppUpdateNotice />
+        </Suspense>
         <PanelProvider readOnly={!!s.viewingAs}>{children}</PanelProvider>
         {s.viewingAs && (
           <Suspense>

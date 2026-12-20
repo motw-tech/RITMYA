@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { appBuild, appPlatform, providersForClient, pushEnabled, pushTarget, supportsPush, usesAuthSession } from "@/lib/app-client";
+import { appBuild, appPlatform, downloadSupport, needsAppUpdate, providersForClient, pushEnabled, pushTarget, supportsPush, usesAuthSession } from "@/lib/app-client";
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/referrals", () => ({ REF_RE: /^[a-z0-9]{6,12}$/i }));
@@ -96,13 +96,33 @@ describe("Android (build 5+)", () => {
     expect(appPlatform(`${SAFARI} RitmyaApp/5`)).toBe("ios");
     expect(appPlatform(`${ANDROID} RitmyaApp/5`)).toBe("android");
   });
-  it("mismo número de build y mismos proveedores que en iOS", () => {
+  it("mismo número de build; Apple solo desde la build con Custom Tab", () => {
     expect(appBuild(`${ANDROID} RitmyaApp/5`)).toBe(5);
-    expect(providersForClient(appBuild(`${ANDROID} RitmyaApp/5`), ALL)).toEqual(["google", "apple", "discord"]);
+    expect(providersForClient(5, ALL, "android")).toEqual(["google", "discord"]);
+    expect(providersForClient(6, ALL, "android")).toEqual(["google", "discord"]);
+    expect(providersForClient(7, ALL, "android")).toEqual(["google", "apple", "discord"]);
+    expect(providersForClient(6, ALL, "ios")).toEqual(["google", "apple", "discord"]);
+  });
+  it("descargas: todas en el navegador y desde la build 7; antes, sin CSV, y en Android sin archivos", () => {
+    expect(downloadSupport(null, null)).toEqual({ csv: true, files: true });
+    expect(downloadSupport(6, "ios")).toEqual({ csv: false, files: true });
+    expect(downloadSupport(6, "android")).toEqual({ csv: false, files: false });
+    expect(downloadSupport(7, "android")).toEqual({ csv: true, files: true });
   });
   it("push: solo en la app (build 4+)", () => {
     expect(pushEnabled(ANDROID)).toBe(false);
     expect(pushEnabled(`${ANDROID} RitmyaApp/5`)).toBe(true);
     expect(pushEnabled(`${SAFARI} RitmyaApp/3`)).toBe(false);
+  });
+});
+
+describe("needsAppUpdate", () => {
+  it("sin mínima, nunca; en el navegador, nunca", () => {
+    expect(needsAppUpdate(5, null)).toBe(false);
+    expect(needsAppUpdate(null, 9)).toBe(false);
+  });
+  it("solo por debajo de la mínima", () => {
+    expect(needsAppUpdate(6, 7)).toBe(true);
+    expect(needsAppUpdate(7, 7)).toBe(false);
   });
 });

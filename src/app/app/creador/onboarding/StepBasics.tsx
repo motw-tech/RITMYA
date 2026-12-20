@@ -1,11 +1,11 @@
 "use client";
-import Link from "next/link";
 import { useId, useState } from "react";
 import { COUNTRIES } from "@/lib/niches";
 import { FISCAL_KINDS } from "@/lib/creator/validation";
 import { GENDERS } from "@/lib/creator/demographics";
 import { saveBasics } from "./actions";
 import { StepError, type StepProps } from "./StepShared";
+import { LegalLink } from "@/components/LegalLink";
 
 /** Lo guardado del paso 1 (ciudad, fecha de nacimiento y género: reunión del 13/11/2026; la fecha sustituye a la casilla de los 18). */
 export type Basics = { name: string; country: string; fiscalKind: string; city: string; birthDate: string; gender: string };
@@ -80,13 +80,13 @@ export function StepBasics({ pending, error, run, go, initial, termsRequired = f
               <input type="checkbox" required className="mt-1 shrink-0 accent-[var(--brand)]" checked={terms} onChange={(e) => setTerms(e.target.checked)} />
               <span>
                 Acepto los{" "}
-                <Link href="/legal#terminos" className="au-link underline hover:text-white" target="_blank">
+                <LegalLink section="terminos" className="au-link underline hover:text-white">
                   términos
-                </Link>{" "}
+                </LegalLink>{" "}
                 y la{" "}
-                <Link href="/legal#privacidad" className="au-link underline hover:text-white" target="_blank">
+                <LegalLink section="privacidad" className="au-link underline hover:text-white">
                   política de privacidad
-                </Link>
+                </LegalLink>
                 .
               </span>
             </label>

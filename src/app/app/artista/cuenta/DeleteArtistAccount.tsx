@@ -40,7 +40,7 @@ export function DeleteArtistAccount({ hasPassword, alone }: { hasPassword: boole
             start(async () => {
               setError(null);
               const r = await deleteMyArtistAccount({ confirm, password: hasPassword ? password : undefined });
-              if (r.ok) window.location.assign(window.location.origin + "/?adios=1");
+              if (r.ok) window.location.assign(window.location.origin + (/RitmyaApp/.test(navigator.userAgent) ? "/entrar?adios=1" : "/?adios=1"));
               else setError(r.error ?? "No se ha podido borrar la cuenta.");
             })
           }

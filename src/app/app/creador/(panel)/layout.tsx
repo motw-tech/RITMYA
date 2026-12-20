@@ -17,6 +17,7 @@ import { AppShell, type AppMenuItem } from "@/components/app/creator/AppShell";
 import { getMoneySummary } from "@/lib/money";
 import { formatMoney } from "@/lib/pricing";
 import { reportError } from "@/lib/db";
+import { AppUpdateNotice } from "@/components/app/AppUpdateNotice";
 
 /** Título propio en cada página del panel: «Mi cartera · Ritmya» (#128). */
 export const metadata = { title: { default: "Panel de creador · Ritmya", template: "%s · Ritmya" } };
@@ -64,9 +65,10 @@ export default async function CreatorLayout({ children }: { children: React.Reac
   // En la app, la barra de abajo y la cabecera se pintan sin esperar a la cartera ni a lo pendiente (revisión de la app,
   // 11/12/2026): llegan después por streaming. Si lo pendiente falla, sin punto (antes rompía todo el panel).
   const walletP = walletFor(s.userId);
-  // Avisos sin leer: solo la web los enseña (la campana); se piden ya, a la vez que lo demás, y en la app no se piden.
+  // Avisos sin leer: en la web, la campana; en la app, la fila «Avisos» de la hoja «Más» (UI-4, auditoría del
+  // 17/12/2026: antes en la app solo se llegaba a Avisos desde una notificación push). Se piden ya, a la vez que lo demás.
   const inAppP = isAppRequest();
-  const unreadP = inAppP.then((app) => (app ? 0 : unreadCreatorNotices(s.userId)));
+  const unreadP = unreadCreatorNotices(s.userId);
   const todoP = creatorPendingCounts(s.userId).catch((e) => {
     reportError("creatorPendingCounts", e, { userId: s.userId });
     return { campaigns: 0, videos: 0 };
@@ -89,9 +91,11 @@ export default async function CreatorLayout({ children }: { children: React.Reac
   );
 
   // App de iOS (especificación del 20/11/2026): cartera y «+» arriba; abajo Mis campañas, Campañas y Cuenta. Sin
-  // pestaña de Avisos: lo pendiente está en Mis campañas (punto naranja) y llega por push.
+  // pestaña de Avisos: lo pendiente está en Mis campañas (punto naranja) y llega por push; el historial, en «Más».
   if (inApp) {
+    const unread = await unreadP;
     const menu: AppMenuItem[] = [
+      { href: "/app/creador/avisos", label: unread ? `Avisos (${unread > 9 ? "9+" : unread} sin leer)` : "Avisos", badge: unread ? String(unread) : undefined },
       { href: "/app/creador/estadisticas", label: "Estadísticas" },
       { href: "/app/creador/referidos", label: "Invita y gana" },
       { href: "/app/creador/cuentas-vinculadas", label: "Cuenta de TikTok" },
@@ -109,6 +113,9 @@ export default async function CreatorLayout({ children }: { children: React.Reac
         viewingAs={s.viewingAs ? { adminEmail: s.viewingAs.adminEmail, userName: creator.display_name || s.email, exitAction: stopViewAs } : undefined}
       >
         {notices}
+        <Suspense>
+          <AppUpdateNotice />
+        </Suspense>
         {children}
         {s.viewingAs && (
           <Suspense>

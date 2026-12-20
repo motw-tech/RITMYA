@@ -1,11 +1,11 @@
 "use client";
-import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { PROVIDER_LABEL, providerIcon, type AuthContent, type OAuthProvider } from "@/lib/auth-providers";
 import { safeNext } from "@/lib/safe-next";
-import { APP_CALLBACK_PATH, appBuild, providersForClient, usesAuthSession } from "@/lib/app-client";
+import { APP_CALLBACK_PATH, appBuild, appPlatform, providersForClient, usesAuthSession } from "@/lib/app-client";
 import { ProviderIcon } from "./ProviderIcon";
+import { LegalLink } from "@/components/LegalLink";
 
 /**
  * Botones "Continuar con …". Las cuentas nuevas se crean siempre como creador (lo hace el trigger); aquí solo viajan
@@ -21,7 +21,8 @@ export function SocialButtons({ auth, next = "/app", refCode, legalNote = false,
   // ninguna, la 2 solo Apple y desde la 3 también Google y Discord (en ASWebAuthenticationSession). En el servidor es
   // el navegador (null) y en el cliente se lee al hidratar (sin desajustes).
   const build = useSyncExternalStore(noSubscribe, () => appBuild(navigator.userAgent), () => null);
-  const providers = providersForClient(build, auth.providers);
+  const platform = useSyncExternalStore(noSubscribe, () => appPlatform(navigator.userAgent), () => null);
+  const providers = providersForClient(build, auth.providers, platform);
   // Si se cierra la hoja de Google/Discord sin entrar, la app avisa con este evento para volver a habilitar los botones.
   useEffect(() => {
     const reset = () => setBusy(null);
@@ -70,13 +71,13 @@ export function SocialButtons({ auth, next = "/app", refCode, legalNote = false,
       {legalNote && (
         <p className="au-muted text-center text-[11px] leading-snug text-white/65">
           Si aún no tienes cuenta, al continuar con una red social creas una y aceptas los{" "}
-          <Link href="/legal#terminos" className="au-muted underline hover:text-white" target="_blank">
+          <LegalLink section="terminos" className="au-muted underline hover:text-white">
             términos
-          </Link>{" "}
+          </LegalLink>{" "}
           y la{" "}
-          <Link href="/legal#privacidad" className="au-muted underline hover:text-white" target="_blank">
+          <LegalLink section="privacidad" className="au-muted underline hover:text-white">
             política de privacidad
-          </Link>
+          </LegalLink>
           , y confirmas que tienes 18 años o más.
         </p>
       )}

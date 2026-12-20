@@ -33,7 +33,7 @@ function Rows({ rows, quiet = false }: { rows: Row[]; quiet?: boolean }) {
  * lateral, desde aquí se llega a todo lo demás: saldo, campañas pasadas, equipo, perfil del sello, invitar, ayuda y
  * legales. Debajo siguen los datos de acceso de siempre (email, contraseña, sesión y borrar la cuenta).
  */
-export function AppAccountMenu({ org, role, orgs, viewing, referralPct = null }: { org: { id: string; name: string; type: string } | null; role: string | null; orgs: { id: string; name: string }[]; viewing: boolean; /** % más alto de los referidos (Parámetros, L-UI4); null o 0 = sin cifra. */ referralPct?: number | null }) {
+export function AppAccountMenu({ org, role, orgs, viewing, referralPct = null, unread = 0 }: { org: { id: string; name: string; type: string } | null; role: string | null; orgs: { id: string; name: string }[]; viewing: boolean; /** % más alto de los referidos (Parámetros, L-UI4); null o 0 = sin cifra. */ referralPct?: number | null; /** Avisos sin leer de la organización (UI-4). */ unread?: number }) {
   return (
     <div className="mb-8 space-y-4">
       {org && (
@@ -50,7 +50,9 @@ export function AppAccountMenu({ org, role, orgs, viewing, referralPct = null }:
       {orgs.length > 1 && org && <OrgSwitcher orgs={orgs} current={org.id} readOnly={viewing} />}
       <Rows
         rows={[
-          { href: "/app/artista/dinero", label: "Saldo y facturas", hint: "Movimientos y facturas para descargar", icon: "money" },
+          // UI-4 (auditoría del 17/12/2026): en la app no había forma de llegar a Avisos salvo desde una notificación push.
+          { href: "/app/artista/avisos", label: "Avisos", hint: unread ? `${unread > 9 ? "Más de 9" : unread} sin leer` : "Lo último de tus campañas, saldo y facturas", icon: "bell" },
+          { href: "/app/artista/dinero", label: "Saldo y facturas", hint: "Movimientos y facturas", icon: "money" },
           { href: "/app/artista/campanas?f=closed", label: "Mis campañas pasadas", hint: "Con su informe", icon: "campaigns" },
           { href: "/app/artista/organizacion", label: "Equipo", hint: "Dale acceso a alguien más", icon: "referrals" },
           { href: "/app/artista/organizacion", label: "Editar perfil del sello", hint: "Nombre, redes y facturación", icon: "settings" },

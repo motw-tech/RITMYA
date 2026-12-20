@@ -29,10 +29,18 @@ export function appBuild(ua: string): number | null {
   return Number.isFinite(build) && build >= 1 ? build : 1;
 }
 
+/**
+ * Primera build de Android que abre Apple en una Custom Tab. Antes, Apple iba dentro del WebView: sin «Cancelar», y
+ * Atrás volvía a la redirección de Supabase, que mandaba otra vez a Apple (punto 5 de la auditoría de la app,
+ * 17/12/2026). Google Play no exige Apple, así que en esas builds no se ofrece.
+ */
+export const ANDROID_APPLE_TAB_BUILD = 7;
+
 /** Proveedores que se ofrecen según dónde se abre la web (manteniendo el orden configurado). */
-export function providersForClient(build: number | null, configured: readonly OAuthProvider[]): OAuthProvider[] {
+export function providersForClient(build: number | null, configured: readonly OAuthProvider[], platform: AppPlatform | null = null): OAuthProvider[] {
   if (build === null) return [...configured];
-  if (build >= 3) return configured.filter((p) => p === "apple" || AUTH_SESSION_PROVIDERS.includes(p));
+  const appleOk = platform !== "android" || build >= ANDROID_APPLE_TAB_BUILD;
+  if (build >= 3) return configured.filter((p) => (p === "apple" && appleOk) || AUTH_SESSION_PROVIDERS.includes(p));
   if (build === 2) return configured.filter((p) => p === "apple");
   return [];
 }
@@ -58,6 +66,27 @@ export function pushEnabled(ua: string): boolean {
 /** En la app (build 3+), Google y Discord vuelven por /auth/app-callback para salir de ASWebAuthenticationSession. */
 export function usesAuthSession(build: number | null, provider: OAuthProvider): boolean {
   return build !== null && build >= 3 && AUTH_SESSION_PROVIDERS.includes(provider);
+}
+
+/** Primera build con descargas nativas (hoja de compartir en iOS, gestor de descargas en Android): bloque 3. */
+export const NATIVE_DOWNLOADS_BUILD = 7;
+
+/**
+ * Qué descargas funcionan en este cliente (UI-5 y punto 3 de la auditoría de la app, 17/12/2026). En el navegador y
+ * desde la build NATIVE_DOWNLOADS_BUILD, todas. Antes: en iOS un CSV (`attachment`) no hace nada, pero un PDF o un vídeo
+ * se ven en la propia vista y se vuelve con el gesto; en Android el WebView no descarga nada.
+ */
+export function downloadSupport(build: number | null, platform: AppPlatform | null): { csv: boolean; files: boolean } {
+  if (build === null || build >= NATIVE_DOWNLOADS_BUILD) return { csv: true, files: true };
+  return { csv: false, files: platform !== "android" };
+}
+
+/**
+ * Aviso «Actualiza la app» (punto 15 de la auditoría de la app, 17/12/2026): en la app con una build anterior a la
+ * mínima de Admin → Parámetros. Sin mínima (null), nunca: así no sale antes de que la build nueva esté en las tiendas.
+ */
+export function needsAppUpdate(build: number | null, minBuild: number | null): boolean {
+  return build !== null && minBuild !== null && build < minBuild;
 }
 
 /** Ruta que abre una notificación push al tocarla: solo rutas del propio sitio (nunca una URL de fuera ni //host). */

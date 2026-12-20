@@ -9,7 +9,7 @@ import { Notice, Panel, SectionTitle } from "@/components/app/creator/ui";
 import { CampaignCover } from "@/components/app/creator/CampaignCover";
 import { Icon, type IconName } from "@/components/app/icons";
 import { ClientTabs, TabLink, TabPanel } from "@/components/app/ClientTabs";
-import { isAppRequest, isIosAppRequest } from "@/lib/in-app";
+import { isAppRequest, isIosAppRequest, requestDownloads } from "@/lib/in-app";
 import { campaignFormats, FORMAT_INFO, type Format } from "@/lib/campaign-formats";
 import { FormatIcon } from "@/components/app/FormatIcon";
 import { nicheLabel } from "@/lib/niches";
@@ -74,7 +74,7 @@ function platformOf(url: string): { label: string; icon: IconName } {
 }
 
 export default async function ArtistCampaignDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ t?: string; estado?: string; creador?: string; p?: string; creada?: string; ampliar?: string; sound?: string }> }) {
-  const [s, { id }, sp, inApp, iosApp] = await Promise.all([requireRole("artist"), params, searchParams, isAppRequest(), isIosAppRequest()]);
+  const [s, { id }, sp, inApp, iosApp, downloads] = await Promise.all([requireRole("artist"), params, searchParams, isAppRequest(), isIosAppRequest(), requestDownloads()]);
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   // Auditoría 14/11/2026: campañas, propuestas y vídeos guardan importes en neto; el artista ya no los lee con su sesión
   // (RLS) sino aquí, en el servidor, y la campaña se valida contra su organización antes de pintar nada.
@@ -513,7 +513,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
               {editMode && !s.viewingAs && <Link href={`${base}/editar`} className={ghostSm}><Icon name="upload" size={14} /> {editMode === "direct" ? "Editar" : "Proponer cambios"}</Link>}
               {/* Informe imprimible (reunión del 06/11/2026): resaltado cuando la campaña ha terminado. */}
               <Link href={`${base}/informe`} className={c.status === "finished" ? "vz-app-btn vz-app-btn-sm !text-sm" : ghostSm}><Icon name="stats" size={14} /> Informe de la campaña</Link>
-              <a href={`${base}/export`} className={ghostSm} download><Icon name="invoice" size={14} /> CSV</a>
+              {downloads.csv && <a href={`${base}/export`} className={ghostSm} download><Icon name="invoice" size={14} /> CSV</a>}
               {!extendNo && isOwner && <ExtendBudget campaignId={c.id} freeOrgCents={gn(freeOrg)} creditCents={gn(bundle.org.credit_limit_cents ?? 0)} pendingRequest={budgetReq ? { ...budgetReq, amount_cents: gn(budgetReq.amount_cents) } : null} reduce={reduceOption} />}
             </div>
           </header>
@@ -758,7 +758,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                             </div>
                             <div className="flex w-full flex-wrap gap-2 text-xs sm:w-auto sm:shrink-0">
                               {reviewLink(v) && (() => { const url = reviewLink(v)!; const pl = platformOf(url); return <a href={url} target="_blank" rel="noreferrer" className="btn-secondary min-h-11 text-xs"><Icon name={pl.icon} size={12} /> {pl.label}</a>; })()}
-                              {v.file_path && <a href={`/app/artista/archivo?video=${v.id}`} target="_blank" rel="noreferrer" className="btn-secondary min-h-11 text-xs"><Icon name="external" size={12} /> Ver archivo</a>}
+                              {v.file_path && downloads.files && <a href={`/app/artista/archivo?video=${v.id}`} target="_blank" rel="noreferrer" className="btn-secondary min-h-11 text-xs"><Icon name="external" size={12} /> Ver archivo</a>}
                             </div>
                           </div>
                           <p className="mt-2 text-xs text-foreground/80">
@@ -815,7 +815,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
 
             <TabPanel k="dinero">
               <>
-                <p className="mb-4 text-xs text-muted">Lo que se ha cargado a tu saldo por cada creador (cargos reales de vídeos, premios de la bolsa de premios y bonus de campañas anteriores, con las anulaciones descontadas). Solo cuentan los vídeos aprobados, que cobran su precio; los premios se reparten al cerrar la campaña. <a href={`${base}/export`} className="text-brand underline" download>Descargar CSV</a></p>
+                <p className="mb-4 text-xs text-muted">Lo que se ha cargado a tu saldo por cada creador (cargos reales de vídeos, premios de la bolsa de premios y bonus de campañas anteriores, con las anulaciones descontadas). Solo cuentan los vídeos aprobados, que cobran su precio; los premios se reparten al cerrar la campaña. {downloads.csv ? <a href={`${base}/export`} className="text-brand underline" download>Descargar CSV</a> : "El CSV se descarga en ritmya.com desde el navegador."}</p>
                 {accepted.length || charged.size || bonusOf.size ? (
                   <div className="vz-app-card overflow-x-auto px-4 py-2">
                     <table className="w-full min-w-[32rem] text-sm [&_td+td]:pl-3 [&_th+th]:pl-3">

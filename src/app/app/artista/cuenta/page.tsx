@@ -12,7 +12,7 @@ import { MEMBER_ROLE_LABEL } from "@/lib/org-types";
 import { DeleteArtistAccount } from "./DeleteArtistAccount";
 import { AppAccountMenu } from "./AppAccountMenu";
 import { isAppRequest } from "@/lib/in-app";
-import { getMyOrg } from "@/lib/orgs";
+import { getMyOrg, orgPendingCounts } from "@/lib/orgs";
 import { getCommissions } from "@/lib/config";
 
 export default async function ArtistAccount({ searchParams }: { searchParams: Promise<{ email?: string }> }) {
@@ -35,6 +35,8 @@ export default async function ArtistAccount({ searchParams }: { searchParams: Pr
   const [access, sp, inApp, appMenu, { mine, alone }] = await Promise.all([getAccountAuth(s), searchParams, isAppRequest(), Promise.all([getMyOrg(s), getCommissions()]), teamsP]);
   const [bundle, commissions] = inApp ? appMenu : [null, null];
   // «Hasta un N %» con el % de referidos de Parámetros, no fijo (L-UI4): el tramo más alto.
+  // Avisos sin leer para la fila «Avisos» del menú de la app (UI-4). Si no se pueden leer, la fila sale sin cifra.
+  const unread = inApp && bundle ? (await orgPendingCounts(bundle.org.id, s.userId, bundle.membership).catch(() => ({ unread: 0 }))).unread : 0;
   const referralPct = commissions ? Math.max(commissions.referral_artist_pct_1, commissions.referral_artist_pct_2, commissions.referral_artist_pct_3) : null;
   const emailStatus = sp.email === "confirmado" || sp.email === "pendiente" ? sp.email : undefined;
   return (
@@ -42,7 +44,7 @@ export default async function ArtistAccount({ searchParams }: { searchParams: Pr
       {inApp ? (
         <>
           <h1 className="vz-app-h1 mb-5">Cuenta</h1>
-          <AppAccountMenu org={bundle ? { id: bundle.org.id, name: bundle.org.name, type: bundle.org.type } : null} role={bundle?.membership.role ?? null} orgs={bundle?.orgs ?? []} viewing={!!s.viewingAs} referralPct={referralPct} />
+          <AppAccountMenu org={bundle ? { id: bundle.org.id, name: bundle.org.name, type: bundle.org.type } : null} role={bundle?.membership.role ?? null} orgs={bundle?.orgs ?? []} viewing={!!s.viewingAs} referralPct={referralPct} unread={unread} />
           <h2 className="vz-app-h2 mb-3">Acceso</h2>
         </>
       ) : (
