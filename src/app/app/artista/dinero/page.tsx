@@ -158,7 +158,7 @@ export default async function ArtistMoney({ searchParams }: { searchParams: Prom
                   <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${i.status === "void" ? "bg-foreground/[0.07] text-muted" : i.rectifies_id ? "bg-brand/15 text-brand" : i.status === "paid" ? "bg-ok/15 text-ok" : "bg-warn/15 text-warn"}`}>{invoiceStatusLabel(i)}</span>
                   {/* Subida o generada por la plataforma: la misma ruta abre el archivo o dibuja el PDF. */}
                   {/* En la app de Android sin descargas nativas el botón no hacía nada (UI-5): se explica dónde bajarla. */}
-                  {downloads.files ? <a href={`/app/artista/archivo?factura=${i.id}`} target="_blank" rel="noreferrer" className="btn-secondary min-h-11 text-xs">Descargar<span className="sr-only"> factura {i.number}</span></a> : <span className="text-xs text-muted">Descárgala en ritmya.com</span>}
+                  {downloads.files ? <a href={`/app/artista/archivo?factura=${i.id}`} target={inApp ? undefined : "_blank"} rel="noreferrer" className="btn-secondary min-h-11 text-xs">Descargar<span className="sr-only"> factura {i.number}</span></a> : <span className="text-xs text-muted">Descárgala en ritmya.com</span>}
                 </li>
               ))}
             </ul>

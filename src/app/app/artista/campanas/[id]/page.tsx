@@ -758,7 +758,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                             </div>
                             <div className="flex w-full flex-wrap gap-2 text-xs sm:w-auto sm:shrink-0">
                               {reviewLink(v) && (() => { const url = reviewLink(v)!; const pl = platformOf(url); return <a href={url} target="_blank" rel="noreferrer" className="btn-secondary min-h-11 text-xs"><Icon name={pl.icon} size={12} /> {pl.label}</a>; })()}
-                              {v.file_path && downloads.files && <a href={`/app/artista/archivo?video=${v.id}`} target="_blank" rel="noreferrer" className="btn-secondary min-h-11 text-xs"><Icon name="external" size={12} /> Ver archivo</a>}
+                              {v.file_path && downloads.files && <a href={`/app/artista/archivo?video=${v.id}`} target={inApp ? undefined : "_blank"} rel="noreferrer" className="btn-secondary min-h-11 text-xs"><Icon name="external" size={12} /> Ver archivo</a>}
                             </div>
                           </div>
                           <p className="mt-2 text-xs text-foreground/80">
