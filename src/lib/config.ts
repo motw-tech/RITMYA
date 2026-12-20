@@ -269,7 +269,7 @@ export interface Commissions {
   referral_artist_months_3: number;
 }
 
-const DEFAULT_COMMISSIONS: Commissions = {
+export const DEFAULT_COMMISSIONS: Commissions = {
   artist_pct: 20,
   creator_withdraw_pct: 10,
   creator_markup_pct: 0,

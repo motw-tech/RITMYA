@@ -81,7 +81,8 @@ export async function removeCreatorAccount(
 
   if (!hasHistory) {
     await scrubPersonalData(userId, personal);
-    // Apple va justo antes de borrar el usuario: sus tokens (apple_tokens) se borran en cascada con él.
+    // Apple va justo antes de borrar el usuario. Si la revocación queda pendiente, su fila sobrevive al borrado
+    // (apple_tokens.user_id pasa a null, ON DELETE SET NULL) y la tarea diaria la sigue reintentando.
     const apple = await revokeAppleTokens(userId);
     const { error } = await admin.auth.admin.deleteUser(userId);
     if (error) {

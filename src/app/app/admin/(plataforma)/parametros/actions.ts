@@ -2,6 +2,7 @@
 import { after } from "next/server";
 import { requireRole } from "@/lib/auth";
 import { saveConfig } from "@/lib/config-write";
+import { DEFAULT_COMMISSIONS } from "@/lib/config";
 import { permissionError } from "@/lib/admin-permissions";
 import { planRecompute, runRecompute, type RecomputePlan } from "@/lib/price-recompute";
 import { reportError } from "@/lib/db";
@@ -70,9 +71,9 @@ const commissionsSchema = z
 
 /**
  * Comisiones que aparecen en los términos ({comision_servicio}, {comision_retirada}, {referidos_*}, {bonus_bolsa} y
- * {premio_1}/{premio_2}/{premio_3}): cambiarlas publica una versión nueva de los términos.
+ * {premio_1}/{premio_2}/{premio_3}, {tope_premios} y los tramos de referidos): cambiarlas publica una versión nueva de los términos.
  */
-const LEGAL_COMMISSION_FIELDS = ["artist_pct", "creator_markup_pct", "creator_fee_pct", "payout_wait_days", "early_payout_pct", "early_payout_min_eur", "bank_transfer_fee_eur", "referral_creator_pct", "referral_creator_first_n", "referral_creator_campaigns", "referral_creator_top_pct", "referral_creator_top_campaigns", "referral_artist_pct_1", "referral_artist_pct_2", "referral_artist_pct_3", "referral_artist_months_1", "referral_artist_months_2", "referral_artist_months_3", "prize_pool_pct", "prize_first_pct", "prize_second_pct", "prize_third_pct"];
+const LEGAL_COMMISSION_FIELDS = ["artist_pct", "creator_markup_pct", "creator_fee_pct", "payout_wait_days", "early_payout_pct", "early_payout_min_eur", "bank_transfer_fee_eur", "referral_creator_pct", "referral_creator_first_n", "referral_creator_campaigns", "referral_creator_top_pct", "referral_creator_top_campaigns", "referral_artist_pct_1", "referral_artist_pct_2", "referral_artist_pct_3", "referral_artist_months_1", "referral_artist_months_2", "referral_artist_months_3", "prize_pool_pct", "prize_pool_max_eur", "prize_first_pct", "prize_second_pct", "prize_third_pct"];
 const TERMS_BUMPED = "Se ha publicado una versión nueva de los términos: creadores y artistas tendrán que aceptarlos de nuevo al entrar.";
 
 /** Rutas que usan precios o comisiones (no todo el sitio) (#189). */
@@ -95,7 +96,7 @@ export async function saveCommissions(input: unknown, version: string | null): P
   if (denied) return { error: denied };
   const p = commissionsSchema.safeParse(input);
   if (!p.success) return invalid(p.error);
-  const r = await saveConfig("commissions", p.data, s.userId, { expectedUpdatedAt: version, revalidate: [...PUBLIC_PATHS, ["/app/creador", "layout"], ["/app/artista", "layout"], ["/app/admin/parametros", "page"], ["/app/admin/panel", "page"]], legalFields: LEGAL_COMMISSION_FIELDS });
+  const r = await saveConfig("commissions", p.data, s.userId, { expectedUpdatedAt: version, revalidate: [...PUBLIC_PATHS, ["/app/creador", "layout"], ["/app/artista", "layout"], ["/app/admin/parametros", "page"], ["/app/admin/panel", "page"]], legalFields: LEGAL_COMMISSION_FIELDS, legalDefaults: DEFAULT_COMMISSIONS as unknown as Record<string, unknown> });
   return r.ok ? { ok: true, version: r.updatedAt, info: r.termsBumped ? TERMS_BUMPED : undefined } : { error: r.error };
 }
 

@@ -34,6 +34,16 @@ export async function legalContent() {
     referidos_artista_1: num(commissions.referral_artist_pct_1),
     referidos_artista_2: num(commissions.referral_artist_pct_2),
     referidos_artista_3: num(commissions.referral_artist_pct_3),
+    // LEG-05: los tramos de referidos, de Parámetros (antes «5 primeros», «3 primeras campañas» y los meses iban fijos).
+    referidos_creador_n: num(commissions.referral_creator_first_n),
+    referidos_creador_desde: num(commissions.referral_creator_first_n + 1),
+    referidos_creador_campanas: num(commissions.referral_creator_campaigns),
+    referidos_creador_top_campanas: num(commissions.referral_creator_top_campaigns),
+    referidos_artista_meses_1: num(commissions.referral_artist_months_1),
+    referidos_artista_desde_2: num(commissions.referral_artist_months_1 + 1),
+    referidos_artista_meses_2: num(commissions.referral_artist_months_2),
+    referidos_artista_desde_3: num(commissions.referral_artist_months_2 + 1),
+    referidos_artista_meses_3: num(commissions.referral_artist_months_3),
     // {bonus_bolsa}: % de la bolsa de cada campaña reservado para premios (el nombre se conserva por los textos guardados).
     bonus_bolsa: num(commissions.prize_pool_pct),
     premio_1: num(commissions.prize_first_pct),

@@ -87,3 +87,27 @@ export function uploadErrorText(status: number | null, message = ""): string {
   if (status === 0 || /network|fetch/i.test(message)) return "Se ha cortado la conexión. Vuelve a pulsar para continuar donde se quedó.";
   return "No se ha podido subir el archivo. Inténtalo de nuevo.";
 }
+
+/** Formato real de un archivo por sus primeros bytes (SEC-06): no basta con la extensión ni con el tipo que declara el navegador. */
+export type SniffedFormat = "pdf" | "jpeg" | "png" | "gif" | "webp" | "mp4" | "webm";
+
+export function sniffFormat(b: Uint8Array): SniffedFormat | null {
+  const ascii = (from: number, to: number) => String.fromCharCode(...b.subarray(from, to));
+  if (b.length >= 5 && ascii(0, 5) === "%PDF-") return "pdf";
+  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "jpeg";
+  if (b.length >= 8 && b[0] === 0x89 && ascii(1, 4) === "PNG") return "png";
+  if (b.length >= 4 && ascii(0, 4) === "GIF8") return "gif";
+  if (b.length >= 12 && ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP") return "webp";
+  if (b.length >= 4 && b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3) return "webm";
+  // MP4 y MOV: cajas ISO (ftyp) o, en MOV antiguos, una de sus cajas habituales al principio.
+  if (b.length >= 8 && ["ftyp", "moov", "mdat", "wide", "free", "skip"].includes(ascii(4, 8))) return "mp4";
+  return null;
+}
+
+/** Formatos reales que admite cada uso de subida. */
+export const UPLOAD_FORMATS: Record<"video" | "stats" | "invoice" | "avatar", SniffedFormat[]> = {
+  video: ["mp4", "webm"],
+  stats: ["mp4", "webm"],
+  invoice: ["pdf", "jpeg", "png"],
+  avatar: ["jpeg", "png", "webp", "gif"],
+};

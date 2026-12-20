@@ -65,7 +65,9 @@ export async function approveCampaignReview(input: { id: string; cpm_by_format?:
   const formats = cur ? campaignFormats(cur) : [];
   let cpmPatch: { cpm_by_format: Record<string, number> } | null = null;
   if (cur && cur.cpm_eur == null && formats.length) {
-    const given = { ...(parseCpmByFormat(cur.cpm_by_format) ?? {}), ...(p.data.cpm_by_format ?? {}) };
+    // SEC-5: el CPM fija lo que cobra cada creador. Sin «Ajustar dinero» se publica con los de Parámetros, como al crearla.
+    const fromClient = permissionError(s.profile, "money.adjust") ? {} : (p.data.cpm_by_format ?? {});
+    const given = { ...(parseCpmByFormat(cur.cpm_by_format) ?? {}), ...fromClient };
     cpmPatch = { cpm_by_format: cpmsForFormats(formats, given, await getPricingParams()) };
   }
   // Las fechas las pone la base de datos al publicarla: empieza hoy (o el inicio elegido) y dura un mes (campaigns_one_month).

@@ -2,6 +2,7 @@ import "server-only";
 import { after } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { dbErrorMessage, reportError } from "@/lib/db";
+import { sniffFormat, UPLOAD_FORMATS } from "@/lib/upload-rules";
 import { hitLimit, underLimit, type Limit } from "@/lib/rate-limit";
 import type { ReviewStatus } from "@/lib/database.types";
 
@@ -101,9 +102,44 @@ export async function verifyUpload(kind: UploadKind, userId: string, path: strin
   const obj = data?.find((o) => o.name === name);
   if (!obj) return "No encontramos el archivo. Vuelve a subirlo.";
   const meta = (obj.metadata ?? {}) as { mimetype?: string; size?: number };
-  const problem = !meta.mimetype || !r.mime.test(meta.mimetype) ? `Tiene que ser ${r.text}.` : (meta.size ?? 0) > r.maxMb * 1024 * 1024 ? `El archivo pesa más de ${r.maxMb} MB.` : null;
+  let problem = !meta.mimetype || !r.mime.test(meta.mimetype) ? `Tiene que ser ${r.text}.` : (meta.size ?? 0) > r.maxMb * 1024 * 1024 ? `El archivo pesa más de ${r.maxMb} MB.` : null;
+  // SEC-06: el contenido tiene que ser de verdad de ese formato (un .pdf que no es un PDF se rechaza).
+  if (!problem) {
+    const head = await firstBytes(r.bucket, path);
+    if (!head) return "No hemos podido comprobar el archivo. Vuelve a intentarlo.";
+    const format = sniffFormat(head);
+    if (!format || !UPLOAD_FORMATS[kind].includes(format)) problem = `El archivo no es ${r.text} de verdad (por dentro es de otro tipo). Expórtalo de nuevo y vuelve a subirlo.`;
+  }
   if (problem) await removeUpload(kind, userId, path);
   return problem;
+}
+
+/** Primeros bytes de un archivo de Storage (con un enlace firmado y Range, sin descargarlo entero). */
+async function firstBytes(bucket: "privado" | "media", path: string): Promise<Uint8Array | null> {
+  const { data, error } = await createAdminClient().storage.from(bucket).createSignedUrl(path, 60);
+  if (error || !data?.signedUrl) {
+    reportError("verifyUpload: enlace", error, { path });
+    return null;
+  }
+  try {
+    const res = await fetch(data.signedUrl, { headers: { Range: "bytes=0-31" }, signal: AbortSignal.timeout(15_000) });
+    if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
+    // Se lee solo el principio aunque el servidor ignore el Range (un vídeo de 200 MB no se descarga).
+    const reader = res.body.getReader();
+    const out = new Uint8Array(32);
+    let got = 0;
+    while (got < out.length) {
+      const { done, value } = await reader.read();
+      if (done || !value) break;
+      out.set(value.subarray(0, out.length - got), got);
+      got += Math.min(value.length, out.length - got);
+    }
+    await reader.cancel().catch(() => {});
+    return out.subarray(0, got);
+  } catch (e) {
+    reportError("verifyUpload: leer el principio", e, { path });
+    return null;
+  }
 }
 
 /** ¿Es una ruta de la carpeta del creador para ese uso? */

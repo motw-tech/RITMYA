@@ -68,6 +68,23 @@ export function permissionsChangeApproval(actorId: string, targetId: string, bef
   return gains ? "self_grant" : null;
 }
 
+/**
+ * SEC-3: con «Gestionar admins» solo se dan permisos que uno ya tiene (también «todos»), y a un admin con todos los
+ * permisos solo lo degrada o lo revoca otro que también los tenga todos. Así dos admins parciales no se los suben entre sí.
+ */
+export function grantBeyondOwnError(actorPerms: string[] | null, before: string[] | null, next: string[] | null): string | null {
+  if (actorPerms == null) return null;
+  if (next == null && before != null) return "Solo un admin con todos los permisos puede dar «todos los permisos».";
+  const extra = ALL_PERMISSIONS.filter((p) => grants(next, p) && !grants(before, p) && !grants(actorPerms, p));
+  return extra.length ? "Solo puedes dar permisos que tú tienes." : null;
+}
+
+/** SEC-3: degradar o revocar a un admin con todos los permisos exige tenerlos todos. */
+export function fullAdminChangeError(actorPerms: string[] | null, targetBefore: string[] | null, next: string[] | null | "revoke"): string | null {
+  if (actorPerms == null || targetBefore != null || next === null) return null;
+  return next === "revoke" ? "Solo un admin con todos los permisos puede revocar a otro que los tiene todos." : "Solo un admin con todos los permisos puede quitárselos a otro que los tiene todos.";
+}
+
 /** Quién puede aprobar un cambio de permisos: otro admin activo con «Gestionar admins» (nunca quien lo pide). */
 export function permissionApprovers(admins: AdminRow[], actorId: string): AdminRow[] {
   return admins.filter((a) => a.id !== actorId && grants(a.admin_permissions, "admins.manage"));

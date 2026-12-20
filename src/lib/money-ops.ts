@@ -9,7 +9,7 @@ import { formatMoney } from "@/lib/pricing";
 import { siteUrl } from "@/lib/env";
 import { payoutBreakdown } from "@/lib/money";
 import { audit } from "@/lib/audit";
-import { approvalBlocker, cancelBlocker, permissionsChangeError, revokeAdminError } from "@/lib/admin-rules";
+import { approvalBlocker, cancelBlocker, fullAdminChangeError, grantBeyondOwnError, permissionsChangeError, revokeAdminError } from "@/lib/admin-rules";
 import type { ActionState } from "@/lib/action-state";
 import type { MoneyApprovalKind, Profile } from "@/lib/database.types";
 import { isValidIban } from "@/lib/payments/sepa";
@@ -550,7 +550,9 @@ export async function execAdminPermissions(actorId: string, d: AdminPermissionsI
   const target = admins?.find((a) => a.id === d.id);
   if (!target) return { error: "Ese usuario no es un admin activo." };
   if (!samePerms(target.admin_permissions, d.before)) return { error: "Los permisos de esa persona han cambiado desde que se pidió: vuelve a pedirlo." };
-  const blocked = permissionsChangeError(admins ?? [], d.id, d.next);
+  // SEC-3: quien lo aplica (o lo aprueba) solo da permisos que tiene y solo degrada a «todos» si los tiene todos.
+  const actorPerms = admins?.find((a) => a.id === actorId)?.admin_permissions ?? [];
+  const blocked = permissionsChangeError(admins ?? [], d.id, d.next) ?? grantBeyondOwnError(actorPerms, target.admin_permissions, d.next) ?? fullAdminChangeError(actorPerms, target.admin_permissions, d.next);
   if (blocked) return { error: blocked };
   const { error: upError } = await admin.from("profiles").update({ admin_permissions: d.next }).eq("id", d.id).eq("role", "admin");
   if (upError) return { error: dbErrorMessage(upError) };
@@ -568,7 +570,8 @@ export async function execRevokeAdmin(actorId: string, targetId: string, request
   const admin = createAdminClient();
   const { data: admins, error } = await admin.from("profiles").select("id, admin_permissions").eq("role", "admin").eq("status", "active");
   if (error) return { error: dbErrorMessage(error) };
-  const blocked = revokeAdminError(admins ?? [], requestedBy ?? actorId, targetId);
+  const blocked = revokeAdminError(admins ?? [], requestedBy ?? actorId, targetId)
+    ?? fullAdminChangeError(admins?.find((a) => a.id === actorId)?.admin_permissions ?? [], admins?.find((a) => a.id === targetId)?.admin_permissions ?? [], "revoke");
   if (blocked) return { error: blocked };
   const target = admins!.find((a) => a.id === targetId)!;
   const { data: authUser, error: authError } = await admin.auth.admin.getUserById(targetId);

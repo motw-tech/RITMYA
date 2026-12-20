@@ -169,3 +169,21 @@ describe("premios del ranking (#346)", () => {
     expect(prizeAmountEur("Campaña destacada")).toBeNull();
   });
 });
+
+describe("SEC-3: no se dan permisos que uno no tiene", () => {
+  it("un admin parcial no da «todos» ni permisos que no tiene", async () => {
+    const { grantBeyondOwnError } = await import("@/lib/admin-rules");
+    expect(grantBeyondOwnError(["admins.manage"], [], null)).toMatch(/todos los permisos/);
+    expect(grantBeyondOwnError(["admins.manage"], [], ["money.adjust"])).toMatch(/que tú tienes/);
+    expect(grantBeyondOwnError(["admins.manage", "money.adjust"], [], ["money.adjust"])).toBeNull();
+    expect(grantBeyondOwnError(["admins.manage"], ["money.adjust"], ["money.adjust", "admins.manage"])).toBeNull();
+    expect(grantBeyondOwnError(null, [], null)).toBeNull();
+  });
+  it("solo quien los tiene todos degrada o revoca a otro con todos", async () => {
+    const { fullAdminChangeError } = await import("@/lib/admin-rules");
+    expect(fullAdminChangeError(["admins.manage"], null, [])).toMatch(/quitárselos/);
+    expect(fullAdminChangeError(["admins.manage"], null, "revoke")).toMatch(/revocar/);
+    expect(fullAdminChangeError(null, null, "revoke")).toBeNull();
+    expect(fullAdminChangeError(["admins.manage"], [], "revoke")).toBeNull();
+  });
+});

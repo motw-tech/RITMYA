@@ -8,6 +8,7 @@ import { toOrgGross } from "@/lib/economics";
 import { getCommissions, getServicePrices } from "@/lib/config";
 import { getCampaignFlow } from "@/lib/campaign-settings";
 import { orgBillingStatus } from "@/lib/campaign-publish-rules";
+import { reportError } from "@/lib/db";
 
 /** Tipos de campaña de la pantalla «Crear» de la app (especificación de RITMYA, A_Crear). */
 const TYPES: { key: string; title: string; text: string; tag?: string; soon?: boolean }[] = [
@@ -63,9 +64,10 @@ export default async function NewOrgCampaign({ searchParams }: { searchParams: P
   }
   // Parámetros de precio para el ejemplo del CPM (redondeo, mínimo y máximo): sin ellos, los de por defecto.
   // Sin los parámetros de precios (CPM, rangos del creador): el artista no los ve, ni en el payload (auditoría 14/11/2026).
-  const [free, servicePrices, billing, commissions, flow, servicePct] = await Promise.all([orgFreeShownCents(bundle.org.id), getServicePrices().catch(() => undefined), orgBillingStatus(bundle.org.id).catch(() => null), getCommissions(), getCampaignFlow(), orgServicePct(bundle.org.id).catch(() => 0)]);
+  const [free, servicePrices, billing, commissions, flow, servicePct] = await Promise.all([orgFreeShownCents(bundle.org.id), getServicePrices().catch(() => undefined), orgBillingStatus(bundle.org.id).catch((e) => (reportError("nueva campaña: facturación", e, { org: bundle.org.id }), null)), getCommissions(), getCampaignFlow(), orgServicePct(bundle.org.id).catch((e) => (reportError("nueva campaña: % de servicio", e, { org: bundle.org.id }), null))]);
   // UI-3: bolsa de premios y mínimo del asistente desde Parámetros, con el % de servicio de la organización.
-  const wizard = { prizePct: Number(commissions.prize_pool_pct) || 0, prizeCapEur: Number(commissions.prize_pool_max_eur) || 0, servicePct, minBudgetEur: Number(flow.min_budget_eur) || 0 };
+  // PERF-04: sin el % de servicio no se enseña una bolsa calculada con un 0 % inventado (el asistente la omite).
+  const wizard = servicePct == null ? undefined : { prizePct: Number(commissions.prize_pool_pct) || 0, prizeCapEur: Number(commissions.prize_pool_max_eur) || 0, servicePct, minBudgetEur: Number(flow.min_budget_eur) || 0 };
   // En pausa no se pueden crear campañas (orgGuard): se avisa desde el principio y el formulario sale desactivado.
   // Cuenta sin aceptar o plazo fiscal vencido (UI-9, UI-10): se puede preparar, pero no enviar (createCampaignOrg
   // lo rechaza igualmente); se dice desde el principio, no al final del paso 3.

@@ -1,17 +1,36 @@
-# Despliegue de producción: cada push a main llama al Deploy Hook de Vercel.
+# Despliegue de producción: cuando el CI de un push a main termina bien, se llama al Deploy Hook de Vercel.
 # Los Deploy Hooks despliegan la última versión de la rama sin exigir que el autor del commit sea miembro del equipo de Vercel.
+# PERF-03 (auditoría del 17/12/2026): antes se lanzaba en cada push sin esperar al CI, y sin el secreto terminaba «bien».
+# Las migraciones se siguen aplicando a mano en Supabase antes de mergear un PR «con migración».
 name: Despliegue de main en Vercel
 on:
-  push:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
     branches: [main]
   workflow_dispatch:
+permissions:
+  contents: read
 jobs:
   deploy:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     steps:
+      - name: Comprobar que el commit probado sigue siendo el último de main
+        if: github.event_name == 'workflow_run'
+        env:
+          TESTED: ${{ github.event.workflow_run.head_sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          HEAD_SHA=$(gh api "repos/${{ github.repository }}/commits/main" --jq .sha)
+          if [ "$HEAD_SHA" != "$TESTED" ]; then
+            echo "main ya está en $HEAD_SHA (se probó $TESTED): lo despliega el CI de ese commit."
+            echo "SKIP=1" >> "$GITHUB_ENV"
+          fi
       - name: Lanzar el Deploy Hook de Vercel
+        if: env.SKIP != '1'
         env:
           HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK_MAIN }}
         run: |
-          if [ -z "$HOOK" ]; then echo "Falta el secreto VERCEL_DEPLOY_HOOK_MAIN"; exit 0; fi
+          if [ -z "$HOOK" ]; then echo "::error::Falta el secreto VERCEL_DEPLOY_HOOK_MAIN: no se ha desplegado."; exit 1; fi
           curl -fsS -X POST "$HOOK"

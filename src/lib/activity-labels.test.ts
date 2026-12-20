@@ -14,7 +14,7 @@ const KNOWN_ACTIONS = [
   "account.link_requested", "account.email_changed",
   // seguridad y admin
   "auth.access_link_generated", "auth.admin_promoted", "auth.password_changed", "auth.password_reset", "auth.email_change_requested", "auth.terms_accepted",
-  "auth.mfa_enrolled", "auth.mfa_verified", "auth.mfa_removed", "auth.signed_out_everywhere",
+  "auth.mfa_enrolled", "auth.mfa_verified", "auth.mfa_removed", "auth.signed_out_everywhere", "auth.signed_out_everywhere_failed",
   "admin.view_as", "admin.view_as_access", "admin.view_as_stop", "admin.private_file", "admin.permissions", "admin.export",
   // dinero
   "payout.requested", "payout.invoice", "payout.invoice_replaced", "payout.invoice_received", "payout.paid", "payout.rejected", "payout.adyen_claimed",

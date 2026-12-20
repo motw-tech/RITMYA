@@ -20,6 +20,7 @@ import { PendingInvites } from "./PendingInvites";
 import { orgBillingStatus } from "@/lib/campaign-publish-rules";
 import { formatDateEs } from "@/lib/dates";
 import { AppUpdateNotice } from "@/components/app/AppUpdateNotice";
+import { reportError } from "@/lib/db";
 
 export default async function ArtistLayout({ children }: { children: React.ReactNode }) {
   const s = await requireRole("artist");
@@ -30,14 +31,16 @@ export default async function ArtistLayout({ children }: { children: React.React
   // En la app, el punto de «Mis campañas» llega después por streaming: la barra se pinta sin esperar a los contadores.
   const memberP = activeMembership(s.userId);
   const countsP = memberP.then((m) => (m ? Promise.all([orgPendingCounts(m.org_id, s.userId, m), EVENTS_ENABLED ? orgEventPendingCount(m.org_id) : 0] as const) : null));
-  const billingP = memberP.then((m) => (m ? orgBillingStatus(m.org_id).catch(() => null) : null));
+  // PERF-04: si falla la consulta, se registra y se avisa (antes desaparecía el aviso, como si los datos estuvieran completos).
+  const billingP = memberP.then((m) => (m ? orgBillingStatus(m.org_id).catch((e) => (reportError("panel artista: facturación", e, { org: m.org_id }), "error" as const)) : null));
   const [bundle, theme, panel, invites, billingAll, inApp, access] = await Promise.all([getMyOrg(s), getTheme(), getPanelContent(), pendingInvitations(s.userId), billingP, isAppRequest(), s.viewingAs ? null : getAccountAuth(s).catch(() => null)]);
   // Alta desde el admin o invitación al equipo (13/11/2026): entra con el enlace y luego no puede entrar con contraseña
   // porque no tiene. Se le pide crearla.
   const needsPassword = !!access && access.provider === "email" && !access.hasPassword;
   // A17 de la auditoría de Joan: 7 días desde el alta para completar los datos fiscales (sin ellos no se publica nada y,
   // pasado el plazo, tampoco se crean campañas).
-  const billing = bundle ? billingAll : null;
+  const billingError = !!bundle && billingAll === "error";
+  const billing = bundle && billingAll !== "error" ? billingAll : null;
   const notices = (
     <>
       {needsPassword && (
@@ -47,6 +50,11 @@ export default async function ArtistLayout({ children }: { children: React.React
       )}
       {invites.length > 0 && <PendingInvites invites={invites} readOnly={!!s.viewingAs} />}
       {/* UI-01/A11Y-01 (17/12/2026): el responsable tiene el botón (44 px); a un miembro se le dice quién puede hacerlo. */}
+      {billingError && (
+        <Notice tone="warn" title="No hemos podido comprobar vuestros datos fiscales">
+          Recarga la página en un momento. Si sigue igual, revisa que estén completos en <Link href="/app/artista/organizacion" className="underline">Organización</Link>.
+        </Notice>
+      )}
       {billing && !billing.fiscal && bundle && (
         <Notice
           tone={billing.fiscal_overdue ? "danger" : "warn"}
@@ -147,7 +155,7 @@ export default async function ArtistLayout({ children }: { children: React.React
       }
     >
       {/* UI-1: también el aviso fiscal (antes, una organización aceptada y activa no lo veía nunca en la web). */}
-      {(needsPassword || invites.length > 0 || (billing && !billing.fiscal) || (bundle && (bundle.org.review_status !== "approved" || bundle.org.status !== "active"))) && <div className="vz-shell-notices space-y-3">{notices}</div>}
+      {(needsPassword || invites.length > 0 || billingError || (billing && !billing.fiscal) || (bundle && (bundle.org.review_status !== "approved" || bundle.org.status !== "active"))) && <div className="vz-shell-notices space-y-3">{notices}</div>}
       <PanelProvider readOnly={!!s.viewingAs}>{children}</PanelProvider>
       {s.viewingAs && (
         <Suspense>

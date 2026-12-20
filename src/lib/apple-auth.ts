@@ -95,11 +95,15 @@ export async function revokeAppleTokens(
   const cfg = deps.config === undefined ? appleConfig() : deps.config;
   const r = cfg ? await revokeRow(data, cfg, deps.fetch ?? fetch) : ({ ok: false, error: "Falta APPLE_PRIVATE_KEY" } as const);
   if (r.ok) {
-    await admin.from("apple_tokens").delete().eq("id", data.id);
+    const { error: delError } = await admin.from("apple_tokens").delete().eq("id", data.id);
+    if (delError) reportError("apple: borrar tokens ya revocados", delError, { userId, row: data.id });
     return "revoked";
   }
   reportError("apple: revocar (queda pendiente)", new Error(r.error), { userId });
-  await admin.from("apple_tokens").update({ revoke_pending_at: new Date().toISOString(), revoke_attempts: (data.revoke_attempts ?? 0) + 1, revoke_error: r.error.slice(0, 300) }).eq("id", data.id);
+  // LEG-09: la tarea diaria solo reintenta las filas marcadas. Si no se puede marcar, se avisa como fallo aparte (sin
+  // la marca, la revocación se perdería en silencio).
+  const { error: markError } = await admin.from("apple_tokens").update({ revoke_pending_at: new Date().toISOString(), revoke_attempts: (data.revoke_attempts ?? 0) + 1, revoke_error: r.error.slice(0, 300) }).eq("id", data.id);
+  if (markError) reportError("apple: NO se pudo dejar pendiente la revocación (revisar a mano)", markError, { userId, row: data.id });
   return cfg ? "failed" : "no-config";
 }
 
