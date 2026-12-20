@@ -47,7 +47,7 @@ export function CampaignFlowForm({ initial, version: initialVersion, readers }: 
           <label className="label" htmlFor="flow-prize_min_ratio">Mínimo para entrar en el ranking de premios (× la media)</label>
           <input id="flow-prize_min_ratio" type="text" inputMode="decimal" className="input" value={ratio} onChange={(e) => setRatio(e.target.value)} aria-invalid={errors.prize_min_ratio ? true : undefined} aria-describedby={errors.prize_min_ratio ? "flow-prize_min_ratio-err" : undefined} />
           {errors.prize_min_ratio && <p id="flow-prize_min_ratio-err" role="alert" className="mt-1 text-xs text-danger">{errors.prize_min_ratio}</p>}
-          <p className="help">Solo puntúan los vídeos con al menos este múltiplo de la media de views del creador (1,1 = un 10 % más). Lo que no se adjudica vuelve a la organización. De {PRIZE_RATIO_LIMITS[0]} a {PRIZE_RATIO_LIMITS[1]}.</p>
+          <p className="help">Solo puntúan los vídeos con al menos este múltiplo de la mediana de views del creador (1,1 = un 10 % más). Lo que no se adjudica vuelve a la organización. De {PRIZE_RATIO_LIMITS[0]} a {PRIZE_RATIO_LIMITS[1]}.</p>
         </div>
         {num("prize_settle_days", "Días tras el cierre para repartir los premios", "El ranking se cierra y se paga estos días después de terminar la campaña, con las views de cada vídeo en ese momento.")}
         {num("stats_refresh_days", "Días entre lecturas de las cifras del creador", "Las cifras de cada cuenta se vuelven a leer solas con esta frecuencia, y el creador solo puede pulsar «Actualizar cifras» una vez en este plazo.")}

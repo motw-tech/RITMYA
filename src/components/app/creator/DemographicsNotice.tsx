@@ -40,8 +40,9 @@ export function DemographicsNotice({ href = "/app/creador/cuenta#datos" }: { hre
         title="Completa tu ciudad, edad y género"
         action={
           <div className="flex items-center gap-2">
-            <Link href={href} className="btn-primary text-xs">Completar</Link>
-            <button type="button" className="vz-text-btn text-xs text-dim hover:text-foreground" onClick={dismiss}>Ahora no</button>
+            {/* A11Y-01: objetivos táctiles de 44 px. */}
+            <Link href={href} className="btn-primary min-h-11 text-xs">Completar</Link>
+            <button type="button" className="vz-text-btn min-h-11 px-2 text-xs text-dim hover:text-foreground" onClick={dismiss}>Ahora no</button>
           </div>
         }
       >

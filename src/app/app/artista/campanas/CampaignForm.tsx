@@ -3,7 +3,7 @@ import { keepOnSubmit } from "@/lib/keep-form";
 import Link from "next/link";
 import { useActionState, useRef, useState } from "react";
 import type { ArtistCampaignView } from "@/lib/artist-campaign-view";
-import { APP_STEP_OF_FIELD, CampaignFields, type AppStep } from "@/components/app/campaign/CampaignFields";
+import { APP_STEP_OF_FIELD, CampaignFields, checkSoundUrl, type AppStep, type CampaignFieldsBudget } from "@/components/app/campaign/CampaignFields";
 import { createCampaignOrg, updateCampaignOrg, type CampaignFormState } from "../actions";
 import { READ_ONLY_HINT, usePanel } from "../PanelContext";
 import { canExtendBudget } from "@/lib/campaign-rules";
@@ -22,11 +22,12 @@ const APP_STEPS: { n: AppStep; title: string }[] = [
  * porcentajes ni estado. `mode`: "new" (propuesta nueva), "direct" (antes de publicarse: se guarda y vuelve a
  * revisión) o "request" (publicada: propuesta de cambios que Ritmya aprueba; la bolsa va por «Ampliar bolsa»).
  * `paused`: la organización está en pausa; el formulario se muestra desactivado (la acción lo rechazaría).
+ * `submitBlocked`: se puede preparar pero no enviar (cuenta en revisión, plazo fiscal vencido): el motivo, junto al botón.
  * Importes en bruto (reunión del 06/11/2026): bolsa, orientación y saldo se enseñan y se escriben con el servicio de la
  * organización dentro; la acción los pasa a neto antes de guardarlos. La conversión se hace en el servidor
  * (artistCampaignView, auditoría 14/11/2026): aquí no llegan el % de servicio, el CPM ni los premios.
  */
-export function OrgCampaignForm({ mode, orgId, campaign, balanceGrossCents, hasCredit = false, paused = false, canBudget = true, servicePrices, app = false, budgetRequired = true }: { mode: "new" | "direct" | "request"; orgId: string; campaign?: ArtistCampaignView; balanceGrossCents: number; hasCredit?: boolean; paused?: boolean; canBudget?: boolean; servicePrices?: ServicePrices; app?: boolean; /** Asistente: presupuesto obligatorio. En la web se puede dejar vacío (sin tope). */ budgetRequired?: boolean }) {
+export function OrgCampaignForm({ mode, orgId, campaign, balanceGrossCents, hasCredit = false, paused = false, submitBlocked, wizard, canBudget = true, servicePrices, app = false, budgetRequired = true }: { mode: "new" | "direct" | "request"; orgId: string; campaign?: ArtistCampaignView; balanceGrossCents: number; hasCredit?: boolean; paused?: boolean; submitBlocked?: string; wizard?: CampaignFieldsBudget["wizard"]; canBudget?: boolean; servicePrices?: ServicePrices; app?: boolean; /** Asistente: presupuesto obligatorio. En la web se puede dejar vacío (sin tope). */ budgetRequired?: boolean }) {
   const { readOnly } = usePanel();
   const off = readOnly || paused;
   const [state, action, pending] = useActionState<CampaignFormState, FormData>(mode === "new" ? createCampaignOrg : updateCampaignOrg, {});
@@ -43,7 +44,10 @@ export function OrgCampaignForm({ mode, orgId, campaign, balanceGrossCents, hasC
   // Los campos del paso actual tienen que valer (obligatorios, formatos de enlace…); el primero que no, se señala.
   const stepValid = () => {
     const fields = formRef.current?.querySelectorAll<HTMLInputElement>(`[data-app-step="${step}"] :is(input, textarea, select)`) ?? [];
-    for (const el of fields) if (!el.disabled && !el.checkValidity()) return el.reportValidity();
+    for (const el of fields) {
+      if (el.name === "sound_url") checkSoundUrl(el);
+      if (!el.disabled && !el.checkValidity()) return el.reportValidity();
+    }
     return true;
   };
   const next = () => {
@@ -111,7 +115,7 @@ export function OrgCampaignForm({ mode, orgId, campaign, balanceGrossCents, hasC
             orgId={orgId}
             appStep={step}
             budgetRequired={budgetRequired}
-            budget={!canBudget ? { editable: false, note: "El presupuesto reserva saldo de la organización: lo fija el responsable. Pídeselo si la campaña lo necesita." } : { editable: true, balanceCents: balanceGrossCents, balanceLabel: hasCredit ? "tu saldo libre más el crédito permitido" : "tu saldo libre" }}
+            budget={!canBudget ? { editable: false, note: "El presupuesto reserva saldo de la organización: lo fija el responsable. Pídeselo si la campaña lo necesita." } : { editable: true, balanceCents: balanceGrossCents, balanceLabel: hasCredit ? "tu saldo libre más el crédito permitido" : "tu saldo libre", wizard }}
             artist
             cpm={{ editable: false }}
             errors={state.fieldErrors}
@@ -119,6 +123,7 @@ export function OrgCampaignForm({ mode, orgId, campaign, balanceGrossCents, hasC
           />
         </fieldset>
         {step === 3 && <p id="campaign-form-help" className="text-xs text-muted md:col-span-2">Al enviarla, Ritmya la revisa antes de publicarla. Los creadores no la ven hasta entonces. Te avisamos por email.</p>}
+        {step === 3 && submitBlocked && <p role="status" className="text-sm text-warn md:col-span-2">{submitBlocked}</p>}
         {state.error && <p role="alert" className="text-sm text-danger md:col-span-2">{state.error}</p>}
         {state.ok && <p role="status" className="text-sm text-ok md:col-span-2">{state.info ?? "Enviada."}</p>}
         {readOnly && <p className="text-xs text-muted md:col-span-2">{READ_ONLY_HINT}.</p>}
@@ -130,7 +135,7 @@ export function OrgCampaignForm({ mode, orgId, campaign, balanceGrossCents, hasC
           {step < 3 ? (
             <button key="next" type="button" onClick={next} className="vz-app-btn md:min-w-48">Siguiente</button>
           ) : (
-            <button key="submit" type="submit" className="vz-app-btn md:min-w-48" disabled={off || pending} aria-busy={pending}>{pending ? "Enviando…" : "Enviar a Ritmya"}</button>
+            <button key="submit" type="submit" className="vz-app-btn md:min-w-48" disabled={off || pending || !!submitBlocked} aria-busy={pending}>{pending ? "Enviando…" : "Enviar a Ritmya"}</button>
           )}
         </div>
         </div>
@@ -188,7 +193,7 @@ export function OrgCampaignForm({ mode, orgId, campaign, balanceGrossCents, hasC
             : "Los cambios se aplican cuando Ritmya los aprueba; mientras, los creadores ven la versión actual. Si ya había una propuesta pendiente, esta la sustituye."}
       </p>
       <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
-        <button className="btn-primary min-h-11" disabled={off || pending} aria-busy={pending}>{pending ? "Enviando…" : mode === "new" ? "Enviar a Ritmya" : mode === "direct" ? "Guardar y enviar a revisión" : "Enviar cambios a Ritmya"}</button>
+        <button className="btn-primary min-h-11" disabled={off || pending || !!submitBlocked} aria-busy={pending}>{pending ? "Enviando…" : mode === "new" ? "Enviar a Ritmya" : mode === "direct" ? "Guardar y enviar a revisión" : "Enviar cambios a Ritmya"}</button>
         <Link href={back} className="btn-ghost min-h-11">Cancelar</Link>
         {readOnly && <p className="text-xs text-muted">{READ_ONLY_HINT}.</p>}
         {state.error && <p role="alert" className="text-sm text-danger">{state.error}</p>}

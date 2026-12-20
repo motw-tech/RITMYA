@@ -210,7 +210,8 @@ export default async function MyCampaigns({ searchParams }: { searchParams: Prom
             {rejected ? (
               <details className="group mt-3">
                 <summary className="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
-                  <span className="font-bold text-danger">{t.kind === "changes" ? "Han rechazado tu vídeo" : "No hemos podido comprobar tu enlace"}</span>
+                  {/* UI-15: pedir cambios no es rechazar (rechazar es definitivo): ámbar y «Te piden cambios». */}
+                  <span className={`font-bold ${t.kind === "changes" ? "text-warn" : "text-danger"}`}>{t.kind === "changes" ? "Te piden cambios en tu vídeo" : "No hemos podido comprobar tu enlace"}</span>
                   <span className="vz-app-btn vz-app-btn-sm group-open:hidden">Revisar</span>
                 </summary>
                 <div className="mt-3">
@@ -255,7 +256,7 @@ export default async function MyCampaigns({ searchParams }: { searchParams: Prom
               {net != null && <span className="shrink-0 text-xl font-extrabold tabular-nums">{formatMoney(net)}</span>}
             </div>
             <div className="mt-3 flex items-center justify-between gap-3 text-sm">
-              {v.state === "review" ? <span className="vz-app-tag vz-app-tag-review">En revisión</span> : v.state === "paid" ? <span className="vz-app-tag vz-app-tag-ok">Cobrado</span> : <span className="vz-app-tag vz-app-tag-danger">Rechazado</span>}
+              {v.state === "review" ? <span className="vz-app-tag vz-app-tag-review">En revisión</span> : v.state === "paid" ? <span className="vz-app-tag vz-app-tag-ok">Aprobado · en tu cartera</span> : <span className="vz-app-tag vz-app-tag-danger">Rechazado</span>}
               {v.views != null && v.state === "paid" && <span className="text-muted tabular-nums">{v.views.toLocaleString("es-ES")} views</span>}
             </div>
             {v.state === "rejected" && v.org_comment && <p className="mt-2 text-sm text-muted">Motivo: {v.org_comment}</p>}

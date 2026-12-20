@@ -798,11 +798,11 @@ export async function voidOrgInvoice(_prev: ActionState, formData: FormData): Pr
  * Revisión de una cuenta de artista que se dio de alta sola (reunión del 07/11/2026): aceptada, ya puede enviar
  * campañas; rechazada, sigue entrando pero no puede. Se avisa por email a su equipo.
  */
-export async function reviewOrganization(input: { id: string; decision: "approved" | "rejected" }): Promise<{ ok: boolean; error?: string }> {
+export async function reviewOrganization(input: { id: string; decision: "approved" | "rejected"; reason?: string }): Promise<{ ok: boolean; error?: string }> {
   const s = await requireRole("admin");
   const denied = permissionError(s.profile, "platform.manage");
   if (denied) return { ok: false, error: denied };
-  const p = z.object({ id: uuid(), decision: z.enum(["approved", "rejected"]) }).safeParse(input);
+  const p = z.object({ id: uuid(), decision: z.enum(["approved", "rejected"]), reason: z.string().trim().max(500).optional() }).safeParse(input);
   if (!p.success) return { ok: false, error: "Datos no válidos" };
   const admin = createAdminClient();
   const { data: org, error } = await admin
@@ -813,12 +813,14 @@ export async function reviewOrganization(input: { id: string; decision: "approve
     .maybeSingle();
   if (error) return { ok: false, error: dbErrorMessage(error) };
   if (!org) return { ok: false, error: "Organización no encontrada." };
-  await audit(s.userId, `org.review_${p.data.decision}`, "organization", org.id);
+  const reason = p.data.decision === "rejected" ? p.data.reason || "" : "";
+  await audit(s.userId, `org.review_${p.data.decision}`, "organization", org.id, reason ? { reason } : {});
   const ok = p.data.decision === "approved";
   await notifyOrg(
     org.id,
     ok ? `Tu cuenta de ${org.name} está aceptada` : `No hemos podido aceptar la cuenta de ${org.name}`,
-    ok ? "Ya puedes crear campañas y enviarlas a revisión desde tu panel." : "Si crees que es un error, escríbenos desde Ayuda.",
+    // UI-23: el motivo (opcional) llega al artista en el aviso y el email.
+    ok ? "Ya puedes crear campañas y enviarlas a revisión desde tu panel." : `${reason ? `Motivo: ${reason}. ` : ""}Si crees que es un error, escríbenos desde Ayuda.`,
     ok ? "/app/artista/campanas/nueva" : "/app/artista/ayuda",
   );
   revalidatePath("/app/admin/artistas");

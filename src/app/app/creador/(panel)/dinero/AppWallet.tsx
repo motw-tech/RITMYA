@@ -37,8 +37,8 @@ export function AppWallet({ summary, state, bonusDay, openPayoutBlock }: { summa
       </div>
       <p className="text-[44px] font-extrabold leading-tight tracking-tight tabular-nums md:text-[56px]">{formatMoney(summary.available_cents)}</p>
       <dl className="mt-2 divide-y divide-cream/15 text-sm md:mt-3 md:grid md:grid-cols-3 md:gap-3 md:divide-y-0">
-        <div className="flex justify-between gap-3 py-2.5 md:flex-col md:justify-start md:gap-1 md:rounded-[14px] md:bg-navy-2 md:px-4 md:py-3"><dt className="opacity-85 md:text-xs">De campañas de hace más de {state.waitDays} días</dt><dd className="font-bold tabular-nums md:text-xl md:font-extrabold">{formatMoney(state.matured)}</dd></div>
-        <div className="flex justify-between gap-3 py-2.5 md:flex-col md:justify-start md:gap-1 md:rounded-[14px] md:bg-navy-2 md:px-4 md:py-3"><dt className="opacity-85 md:text-xs">De campañas de hace menos de {state.waitDays} días</dt><dd className="font-bold tabular-nums md:text-xl md:font-extrabold">{formatMoney(state.young)}</dd></div>
+        <div className="flex justify-between gap-3 py-2.5 md:flex-col md:justify-start md:gap-1 md:rounded-[14px] md:bg-navy-2 md:px-4 md:py-3"><dt className="opacity-85 md:text-xs">En tu saldo desde hace {state.waitDays} días o más</dt><dd className="font-bold tabular-nums md:text-xl md:font-extrabold">{formatMoney(state.matured)}</dd></div>
+        <div className="flex justify-between gap-3 py-2.5 md:flex-col md:justify-start md:gap-1 md:rounded-[14px] md:bg-navy-2 md:px-4 md:py-3"><dt className="opacity-85 md:text-xs">En tu saldo desde hace menos de {state.waitDays} días</dt><dd className="font-bold tabular-nums md:text-xl md:font-extrabold">{formatMoney(state.young)}</dd></div>
         <div className="flex justify-between gap-3 py-2.5 md:flex-col md:justify-start md:gap-1 md:rounded-[14px] md:bg-navy-2 md:px-4 md:py-3"><dt className="opacity-85 md:text-xs">Ya cobrado en anteriores retiros</dt><dd className="font-bold tabular-nums md:text-xl md:font-extrabold">{formatMoney(summary.paid_cents)}</dd></div>
       </dl>
       {state.young > 0 && nextDate && (
@@ -93,7 +93,7 @@ export function AppWallet({ summary, state, bonusDay, openPayoutBlock }: { summa
             disabled={!state.canRequest}
             reason={state.reason}
             label="Sin comisión"
-            lines={[`Solo de las campañas de hace más de ${state.waitDays} días`, `Desde ${state.minText}`]}
+            lines={[`Solo lo que lleva ${state.waitDays} días o más en tu saldo`, `Desde ${state.minText}`]}
             confirmText={`Recibirás ${formatMoney(state.maturedNet)}`}
           />
         </div>
@@ -154,7 +154,7 @@ export function AppPayoutWhere({ state }: { state: State }) {
 export function AppPayoutRules({ state }: { state: State }) {
   const feeText = String(state.feePct).replace(".", ",");
   const rules = [
-    <>Para cobrar sin comisión necesitas un mínimo de <strong>{eurShort(state.panel.payout_min_eur)}</strong>, y solo cuenta el dinero de campañas de hace más de {state.waitDays} días.</>,
+    <>Para cobrar sin comisión necesitas un mínimo de <strong>{eurShort(state.panel.payout_min_eur)}</strong>, y solo cuenta el dinero que lleva {state.waitDays} días o más en tu saldo (desde que te llegó, no desde la campaña).</>,
     <>Cobro anticipado: desde <strong>{state.earlyMinText}</strong>, cobras todo ya, con un <strong>{feeText} %</strong> de comisión sobre lo que aún no tiene {state.waitDays} días.</>,
     <>A una cuenta de Revolut, gratis. A otro banco, <strong>{formatMoney(state.bankFeeCents)}</strong> por cobro. PayPal, muy pronto.</>,
     <>Te pagamos en un máximo de 15 días{state.noInvoice ? "" : " desde tu factura"}.</>,

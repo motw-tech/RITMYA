@@ -86,6 +86,10 @@ export function applicationStatusOf(app: { status: string; agreed_cents: number 
   if (campaignStatus === "finished" && (app.status === "rejected" || app.status === "removed") && (app.counter_note ?? "").startsWith(FINISHED_PREFIX)) {
     return { label: "Campaña terminada", tone: "bg-white/10 text-white/70", light: "bg-border text-muted" };
   }
+  // UI-11: si caducó la contraoferta no la «retiró» él.
+  if (app.status === "withdrawn" && (app.counter_note ?? "").startsWith("No respondió a la contraoferta")) {
+    return { label: "Contraoferta caducada", tone: "bg-white/10 text-white/60", light: "bg-border text-muted" };
+  }
   const key = app.status === "withdrawn" && app.agreed_cents != null ? "left" : app.status;
   return APPLICATION_STATUS[key] ?? { label: app.status, tone: "bg-white/10 text-white/60", light: "bg-border text-muted" };
 }

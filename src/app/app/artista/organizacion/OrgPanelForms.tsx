@@ -124,7 +124,12 @@ export function TeamList({ orgId, members, canManage }: { orgId: string; members
             {manage && !m.isMe ? (
               <>
                 <label className="sr-only" htmlFor={`role-${m.id}`}>Rol de {m.full_name ?? m.email}</label>
-                <select id={`role-${m.id}`} className="input min-h-11 max-w-36 text-xs" value={m.role} disabled={pending} onChange={(e) => run(() => setTeammateRole({ org_id: orgId, member_id: m.id, role: e.target.value as "owner" | "member" }))}>
+                <select id={`role-${m.id}`} className="input min-h-11 max-w-36 text-xs" value={m.role} disabled={pending} onChange={(e) => {
+                  const role = e.target.value as "owner" | "member";
+                  // UI-21: hacer responsable da acceso al saldo y al equipo; se confirma antes de guardar.
+                  if (role === "owner" && !window.confirm(`¿Hacer responsable a ${m.full_name ?? m.email}? Podrá mover el saldo, contratar servicios y gestionar el equipo.`)) return;
+                  run(() => setTeammateRole({ org_id: orgId, member_id: m.id, role }));
+                }}>
                   <option value="member">Miembro</option>
                   <option value="owner">Responsable</option>
                 </select>

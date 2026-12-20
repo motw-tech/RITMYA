@@ -44,7 +44,7 @@ export function BudgetCalculator({ servicePct, cpmEur, minPriceEur, maxPriceEur,
           </label>
           <input id="avg" type="range" min={minPriceEur} max={priceMax} step={5} value={avgPrice} onChange={(ev) => setAvgPrice(Number(ev.target.value))} className="vz-range mt-5 w-full" style={{ "--pct": pct(avgPrice, minPriceEur, priceMax) } as React.CSSProperties} aria-valuetext={formatEur(avgPrice)} aria-describedby="avg-help" />
           <p id="avg-help" className="mt-3 text-sm text-muted">
-            El precio de cada influencer va según la media de sus views: unos {formatEur(cpmEur / (1 - Math.min(Math.max(servicePct, 0), 90) / 100), 2)} por cada 1.000 views, todo incluido.
+            El precio de cada influencer va según la media de sus views: como mucho {formatEur(cpmEur / (1 - Math.min(Math.max(servicePct, 0), 90) / 100), 2)} por cada 1.000 views, todo incluido.
           </p>
         </div>
       </div>

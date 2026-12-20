@@ -1,11 +1,13 @@
 import Link from "next/link";
-import { Banner, Notice, PageTitle } from "@/components/app/creator/ui";
+import { Notice, PageTitle } from "@/components/app/creator/ui";
 import { requireRole } from "@/lib/auth";
 import { getMyOrg } from "@/lib/orgs";
-import { orgFreeShownCents } from "@/lib/campaign-flow";
+import { orgFreeShownCents, orgServicePct } from "@/lib/campaign-flow";
 import { OrgCampaignForm } from "../CampaignForm";
 import { toOrgGross } from "@/lib/economics";
-import { getServicePrices } from "@/lib/config";
+import { getCommissions, getServicePrices } from "@/lib/config";
+import { getCampaignFlow } from "@/lib/campaign-settings";
+import { orgBillingStatus } from "@/lib/campaign-publish-rules";
 
 /** Tipos de campaña de la pantalla «Crear» de la app (especificación de RITMYA, A_Crear). */
 const TYPES: { key: string; title: string; text: string; tag?: string; soon?: boolean }[] = [
@@ -17,6 +19,18 @@ const TYPES: { key: string; title: string; text: string; tag?: string; soon?: bo
 
 export default async function NewOrgCampaign({ searchParams }: { searchParams: Promise<{ tipo?: string }> }) {
   const s = await requireRole("artist");
+  // UI-03: sin organización no se ofrece elegir tipo de campaña; primero hay que vincular la cuenta.
+  const bundle = await getMyOrg(s);
+  if (!bundle) {
+    return (
+      <>
+        <PageTitle title="Crear campaña" />
+        <Notice tone="warn" title="Primero, vincula tu cuenta" action={<Link href="/app/artista" className="btn-secondary min-h-11 shrink-0">Cómo hacerlo</Link>}>
+          Acepta la invitación de tu equipo o escríbenos para crear la organización de tu artista, sello o distribuidora.
+        </Notice>
+      </>
+    );
+  }
   // Primero se elige el tipo (en la app, el botón central del menú abre aquí; en la web, «+ Crear campaña», desde el
   // 26/11/2026). «Influencers de mediano alcance» abre el formulario. Macroinfluencers sale como «Pronto» en la web y en
   // la app mientras no haya perfiles dados de alta (auditoría de Joan, 05/12/2026); su página sigue en
@@ -47,22 +61,20 @@ export default async function NewOrgCampaign({ searchParams }: { searchParams: P
       </>
     );
   }
-  const bundle = await getMyOrg(s);
-  if (!bundle) {
-    return (
-      <>
-        <Banner icon="campaigns" title="Nueva" highlight="campaña" />
-        <Notice tone="warn" title="Tu cuenta no pertenece a ninguna organización">Escríbenos y te añadimos al equipo.</Notice>
-      </>
-    );
-  }
   // Parámetros de precio para el ejemplo del CPM (redondeo, mínimo y máximo): sin ellos, los de por defecto.
   // Sin los parámetros de precios (CPM, rangos del creador): el artista no los ve, ni en el payload (auditoría 14/11/2026).
-  const [free, servicePrices] = await Promise.all([orgFreeShownCents(bundle.org.id), getServicePrices().catch(() => undefined)]);
+  const [free, servicePrices, billing, commissions, flow, servicePct] = await Promise.all([orgFreeShownCents(bundle.org.id), getServicePrices().catch(() => undefined), orgBillingStatus(bundle.org.id).catch(() => null), getCommissions(), getCampaignFlow(), orgServicePct(bundle.org.id).catch(() => 0)]);
+  // UI-3: bolsa de premios y mínimo del asistente desde Parámetros, con el % de servicio de la organización.
+  const wizard = { prizePct: Number(commissions.prize_pool_pct) || 0, prizeCapEur: Number(commissions.prize_pool_max_eur) || 0, servicePct, minBudgetEur: Number(flow.min_budget_eur) || 0 };
   // En pausa no se pueden crear campañas (orgGuard): se avisa desde el principio y el formulario sale desactivado.
-  // Cuenta sin aceptar (en revisión o rechazada): tampoco (createCampaignOrg lo rechaza).
+  // Cuenta sin aceptar o plazo fiscal vencido (UI-9, UI-10): se puede preparar, pero no enviar (createCampaignOrg
+  // lo rechaza igualmente); se dice desde el principio, no al final del paso 3.
   const notApproved = bundle.org.review_status !== "approved";
-  const paused = bundle.org.status !== "active" || notApproved;
+  const paused = bundle.org.status !== "active";
+  const overdue = !!billing && !billing.fiscal && billing.fiscal_overdue;
+  const submitBlocked = notApproved
+    ? bundle.org.review_status === "rejected" ? "No hemos podido aceptar la cuenta: no se pueden enviar campañas." : "Podrás enviarla cuando aceptemos tu cuenta. Te avisamos por email."
+    : overdue ? "Completa los datos fiscales de la organización para poder enviarla." : undefined;
   // Asistente de 3 pasos (La canción · Qué tienen que hacer · Presupuesto y fechas), en la app y, desde el 26/11/2026,
   // también en la web: mismos campos y la misma acción que el formulario de antes.
   return (
@@ -70,8 +82,10 @@ export default async function NewOrgCampaign({ searchParams }: { searchParams: P
       <PageTitle title="Influencers de mediano alcance" subtitle={`Para ${bundle.org.name}. Ritmya la revisa y la publica para los creadores.`} />
       {/* Web de escritorio: pasos | formulario | resumen (CampaignForm), alineado a la izquierda. */}
       <div className="md:max-w-[1060px]">
-        {notApproved ? <p className="vz-app-card mb-4 px-4 py-3 text-sm">Estamos revisando tu cuenta: puedes preparar la campaña, pero no enviarla hasta que la aceptemos.</p> : paused && <p className="vz-app-card mb-4 px-4 py-3 text-sm">{bundle.org.name} está en pausa: no se pueden enviar campañas nuevas hasta que Ritmya la reactive.</p>}
-        <OrgCampaignForm mode="new" app orgId={bundle.org.id} balanceGrossCents={free.free + toOrgGross(bundle.org.credit_limit_cents, free.paidInPct)} hasCredit={bundle.org.credit_limit_cents > 0} paused={paused} canBudget={bundle.membership.role === "owner"} servicePrices={servicePrices} budgetRequired={bundle.membership.role === "owner"} />
+        {notApproved ? <p className="vz-app-card mb-4 px-4 py-3 text-sm">{bundle.org.review_status === "rejected" ? "No hemos podido aceptar tu cuenta: no se pueden enviar campañas." : "Estamos revisando tu cuenta: puedes preparar la campaña, pero no enviarla hasta que la aceptemos."}</p> : paused ? <p className="vz-app-card mb-4 px-4 py-3 text-sm">{bundle.org.name} está en pausa: no se pueden enviar campañas nuevas hasta que Ritmya la reactive.</p> : overdue && (
+          <div className="mb-4"><Notice tone="danger" title="Faltan vuestros datos fiscales" action={bundle.membership.role === "owner" ? <Link href="/app/artista/organizacion" className="btn-secondary min-h-11 shrink-0">Completarlos</Link> : undefined}>Ha pasado el plazo de 7 días: puedes preparar la campaña, pero no enviarla hasta completarlos{bundle.membership.role === "owner" ? "." : ". Los rellena el responsable de la organización."}</Notice></div>
+        )}
+        <OrgCampaignForm mode="new" app orgId={bundle.org.id} balanceGrossCents={free.free + toOrgGross(bundle.org.credit_limit_cents, free.paidInPct)} hasCredit={bundle.org.credit_limit_cents > 0} paused={paused} submitBlocked={submitBlocked} wizard={wizard} canBudget={bundle.membership.role === "owner"} servicePrices={servicePrices} budgetRequired={bundle.membership.role === "owner"} />
       </div>
     </>
   );

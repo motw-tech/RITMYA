@@ -90,7 +90,7 @@ export function StepPrice({
         </h1>
         <p className="au-muted mt-3 text-base text-white/70">
           {median ? (
-            <>Con tus <strong className="au-fg text-white">{formatNumber(median)} views de media</strong> en los últimos 30 días. Desliza y elige cuánto pedirías en una campaña.</>
+            <>Con tus <strong className="au-fg text-white">{formatNumber(median)} views de media</strong> en los últimos 30 días. Mueve la barra para ver cuánto cobrarías según tus views.</>
           ) : (
             <>Lo calculamos con la media de views de tus vídeos de los últimos 30 días.</>
           )}
@@ -147,7 +147,7 @@ export function StepPrice({
                     <p className="font-display text-3xl font-extrabold text-brand">{formatMoney(creatorGetsCents(askEur * 100, feePct))}</p>
                   </div>
                 </div>
-                <p className="au-muted mt-6 text-sm text-white/70">Desliza para elegir tu precio</p>
+                <p className="au-muted mt-6 text-sm text-white/70">Ejemplo: mueve la barra para ver cuánto cobrarías</p>
                 <div className="mt-3">
                   <PriceSlider id={`${id}-ask`} label={`Lo que pedirías en una campaña de ${FORMAT_INFO[tab].label.toLowerCase()}`} value={askEur} onChange={setAsk} min={minEur} max={maxEur} variant="auth" showNumber={false} showRange={false} />
                 </div>
@@ -178,7 +178,7 @@ export function StepPrice({
             disabled={pending || !canSubmit}
             onClick={() => run(() => savePrice({ price_eur: profilePrice }), () => (onFinished ? onFinished() : router.replace("/app/creador/campanas")))}
           >
-            {pending ? "Guardando…" : (<>Aceptar y entrar <Icon name="external" size={18} /></>)}
+            {pending ? "Guardando…" : (<>Aceptar y entrar <Icon name="chevron" size={18} /></>)}
           </button>
           <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
             <button type="button" className="au-back font-semibold text-white/60 hover:text-white" onClick={() => go(4)}>Atrás</button>

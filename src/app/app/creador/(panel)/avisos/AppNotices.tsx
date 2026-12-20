@@ -78,7 +78,7 @@ export async function AppNotices({ userId, items, review, top, readOnly = false 
     if (t.kind === "counter") {
       const a = counterApps?.find((x) => x.id === t.id);
       const asked = a ? creatorShareCents(a.proposed_cents, a.markup_pct) : null;
-      pending.push({ key: `c:${t.id}`, dot: "amber", kicker: "Contraoferta", title, text: `El artista te ofrece ${formatMoney(t.cents)}${asked != null ? ` en vez de ${formatMoney(asked)}` : ""}`, href: `/app/creador/campanas/${t.campaignId}`, counter: t.cents ? { campaignId: t.campaignId, cents: t.cents } : undefined });
+      pending.push({ key: `c:${t.id}`, dot: "amber", kicker: "Contraoferta", title, text: `El artista te ofrece ${formatMoney(t.cents)}${asked != null ? ` en vez de ${formatMoney(asked)}` : ""}${t.deadline ? `. Responde antes del ${formatDateTimeEs(t.deadline)}` : ""}`, href: `/app/creador/campanas/${t.campaignId}`, counter: t.cents ? { campaignId: t.campaignId, cents: t.cents } : undefined });
     } else if (t.kind === "first") pending.push({ key: `f:${t.id}`, dot: "brand", kicker: "Te toca", title, text: `Sube tu vídeo${deadline(t)}`, href: `/app/creador/campanas/${t.campaignId}` });
     else if (t.kind === "publish") pending.push({ key: `p:${t.id}`, dot: "brand", kicker: "Publica tu vídeo", title, text: `Publícalo y pega el enlace${deadline(t)}`, href: "/app/creador/videos" });
     else if (t.kind === "failed") pending.push({ key: `x:${t.id}`, dot: "danger", kicker: "Enlace no válido", title, text: "Revisa la publicación y pega el enlace de nuevo", href: "/app/creador/videos" });

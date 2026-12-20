@@ -1,11 +1,11 @@
 "use client";
 import { useState } from "react";
 import type { Campaign } from "@/lib/database.types";
-import { CAMPAIGN_LIMITS, DELIVERY_OPTIONS, formatBriefsRow, MIN_BRIEF, parseFormatBriefs, tagsText, type FormatBriefs } from "@/lib/campaign-form";
+import { CAMPAIGN_LIMITS, DELIVERY_OPTIONS, formatBriefsRow, isTikTokUrl, MIN_BRIEF, parseFormatBriefs, tagsText, type FormatBriefs } from "@/lib/campaign-form";
 import { CoverUpload } from "./CoverUpload";
-import { CAMPAIGN_CPM_LIMITS, estimatedViews, formatMoney, formatNumber, VIEWS_CPM, type PricingParams } from "@/lib/pricing";
+import { CAMPAIGN_CPM_LIMITS, estimatedViews, formatEur, formatMoney, formatNumber, VIEWS_CPM, type PricingParams } from "@/lib/pricing";
 import { formatPct } from "@/lib/format";
-import { fromOrgGross } from "@/lib/economics";
+import { fromOrgGross, toOrgGross } from "@/lib/economics";
 import { ALL_SERVICES_INFO, ARTIST_SERVICE_OPTIONS, artistServiceOption, choiceForOption, campaignServices, SERVICE_INFO, SERVICE_KEYS, serviceFeesCents, type ServiceChoice, type ServicePrices } from "@/lib/campaign-services";
 import { campaignFormats, defaultFormatCpms, FORMAT_INFO, FORMATS, parseCpmByFormat, rangeText, usesFormatCpm, type Format } from "@/lib/campaign-formats";
 import { TARGET_CITIES, TARGET_GENDERS } from "@/lib/campaign-target";
@@ -29,6 +29,18 @@ export interface CampaignFieldsBudget {
   balanceLabel?: string;
   /** Admin (10/11/2026): el presupuesto se escribe en total, con este % de servicio de la organización dentro. */
   grossPct?: number;
+  /**
+   * Asistente del artista (UI-3, 17/12/2026): bolsa de premios y mínimo de Parámetros, y el % de servicio de la
+   * organización para enseñar la bolsa con la regla del artista (neto ÷ (1 − %)).
+   */
+  wizard?: { prizePct: number; prizeCapEur: number; servicePct: number; minBudgetEur: number };
+}
+
+/** Bolsa de premios de un presupuesto total (lo que paga el artista): neto para creadores y como lo ve el artista. */
+export function wizardPrize(grossCents: number, w: { prizePct: number; prizeCapEur: number; servicePct: number }): { net: number; shown: number } {
+  let net = Math.floor((grossCents * Math.max(0, w.prizePct)) / 100);
+  if (w.prizeCapEur > 0) net = Math.min(net, Math.round(w.prizeCapEur * 100));
+  return { net, shown: toOrgGross(net, w.servicePct) };
 }
 
 function LimitedTextarea({ id, name, label, defaultValue, max, min, placeholder, rows = "min-h-32", help, error, onValue }: { id: string; name: string; label: string; defaultValue: string; max: number; min?: number; placeholder?: string; rows?: string; help?: string; error?: string; onValue?: (v: string) => void }) {
@@ -76,9 +88,6 @@ export const APP_STEP_OF_FIELD: Record<string, AppStep> = {
 
 /** CPM de referencia de la app para las views estimadas (especificación de RITMYA: 1,50 € por cada 1.000 views). */
 export const APP_VIEWS_CPM_CENTS = 150;
-/** Bolsa de premios: 5 % del presupuesto, como mucho 150 € (PROPOSAL_PRIZE_CAP_CENTS). */
-const APP_PRIZE_PCT = 5;
-const APP_PRIZE_CAP_CENTS = 15000;
 
 /** Hashtags que aparecen en un texto («#uno … #dos» → "#uno #dos"), como mucho 10: se comprueban al verificar cada vídeo. */
 function hashtagsIn(text: string): string {
@@ -116,6 +125,12 @@ export interface CampaignFieldsServices {
  * servicio dentro) y se escriben en bruto, con céntimos; el ejemplo del CPM se calcula con el CPM neto (como la base de
  * datos) y se enseña en bruto. Sin él (admin), todo en neto, como siempre.
  */
+/** Marca el campo del sound si no es un enlace de TikTok (mismo criterio que el servidor, campaign-form.ts). */
+export function checkSoundUrl(el: HTMLInputElement): void {
+  const v = el.value.trim();
+  el.setCustomValidity(v && !isTikTokUrl(v) ? "El sound tiene que ser un enlace de TikTok (tiktok.com)." : "");
+}
+
 export function CampaignFields({ v, budget, errors, cpm = { editable: true }, servicePct, artist: artistProp = false, services, appStep, budgetRequired = true, orgId }: { v?: Partial<Campaign>; budget: CampaignFieldsBudget; errors?: Record<string, string>; cpm?: CampaignFieldsCpm; servicePct?: number; artist?: boolean; services?: CampaignFieldsServices; appStep?: AppStep; /** Asistente: presupuesto obligatorio (app). En la web se puede dejar vacío (sin tope), como antes. */ budgetRequired?: boolean; /** Organización de la campaña (panel del artista), para autorizar la subida de la portada. */ orgId?: string }) {
   // App de iOS (especificación de RITMYA, crear campaña en 3 pasos): todos los campos siguen en el formulario (se envían
   // juntos) y solo se ve el bloque del paso actual. En la web los bloques son `contents` y no cambian nada.
@@ -133,6 +148,10 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
   // En bruto los importes guardados pueden llevar céntimos: el paso de 1 € impediría reenviarlos sin tocarlos.
   const eurStep = artist ? "0.01" : "1";
   const budgetCents = budgetEur === "" ? null : Math.round(Number(budgetEur) * 100);
+  // Barra del asistente desde el mínimo de Parámetros (antes, 500 € fijos) y bolsa de premios con sus valores (UI-3).
+  const sliderMin = Math.max(50, Math.round(budget.wizard?.minBudgetEur ?? 500));
+  const sliderMax = Math.max(10_000, sliderMin * 4);
+  const prize = budgetCents != null && budgetCents > 0 && budget.wizard ? wizardPrize(budgetCents, budget.wizard) : null;
   const viewsRange = estimatedViews(budget.editable ? budgetCents : (v?.budget_cents ?? null));
   const [chosen, setChosen] = useState<ServiceChoice>(() => campaignServices(v ?? {}));
   // La cuota de «elegir creadores» depende de la bolsa tal como se escribe (en bruto en el panel del artista).
@@ -174,7 +193,8 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
       </div>
       <div>
         <label className="label" htmlFor="sound_url">Enlace al sound de TikTok</label>
-        <input className="input" id="sound_url" name="sound_url" defaultValue={v?.sound_url ?? ""} maxLength={CAMPAIGN_LIMITS.url} placeholder="https://www.tiktok.com/music/…" inputMode="url" required={artistProp} />
+        {/* UI-02: el enlace se comprueba al salir del paso 1 (setCustomValidity), no al enviar el paso 3; el servidor lo vuelve a validar. */}
+        <input className="input" id="sound_url" name="sound_url" defaultValue={v?.sound_url ?? ""} maxLength={CAMPAIGN_LIMITS.url} placeholder="https://www.tiktok.com/music/…" inputMode="url" required={artistProp} onInput={(e) => checkSoundUrl(e.currentTarget)} onBlur={(e) => checkSoundUrl(e.currentTarget)} />
         <Err errors={errors} name="sound_url" />
       </div>
       <div>
@@ -332,12 +352,17 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
             <input className="input" id="budget_eur" name="budget_eur" type="number" inputMode="decimal" step={eurStep} min="1" value={budgetEur} onChange={(e) => setBudgetEur(e.target.value)} required={(appStep != null || artistProp) && budgetRequired} />
             {appStep != null && (
               <div className="mt-3" data-no-swipe>
-                <input type="range" className="w-full accent-brand" min={500} max={10000} step={50} value={Math.min(10000, Math.max(500, Number(budgetEur) || 500))} onChange={(e) => setBudgetEur(e.target.value)} aria-label="Presupuesto de la campaña" />
-                <div className="flex justify-between text-xs text-muted"><span>500 €</span><span>10.000 €</span></div>
+                <input type="range" className="w-full accent-brand" min={sliderMin} max={sliderMax} step={50} value={Math.min(sliderMax, Math.max(sliderMin, Number(budgetEur) || sliderMin))} onChange={(e) => setBudgetEur(e.target.value)} aria-label="Presupuesto de la campaña" />
+                <div className="flex justify-between text-xs text-muted"><span>{formatEur(sliderMin * 100)}</span><span>{formatEur(sliderMax * 100)}</span></div>
                 {budgetCents != null && budgetCents > 0 && (
                   <div className="mt-3 rounded-2xl bg-cream px-4 py-3 text-[15px]">
                     <p><strong className="tabular-nums">≈ {formatNumber(Math.round((budgetCents / APP_VIEWS_CPM_CENTS) * 1000))}</strong> views estimadas</p>
-                    <p className="mt-0.5 text-sm text-muted">Bolsa de premios para el top 3: hasta {formatMoney(Math.min(APP_PRIZE_CAP_CENTS, Math.floor((budgetCents * APP_PRIZE_PCT) / 100)))} ({APP_PRIZE_PCT} % del presupuesto, máx. {formatMoney(APP_PRIZE_CAP_CENTS)}).</p>
+                    {prize && prize.net > 0 && budget.wizard && (
+                      <p className="mt-0.5 text-sm text-muted">
+                        Incluye {formatMoney(prize.shown)} de bolsa de premios para el top 3{prize.shown !== prize.net ? ` (${formatMoney(prize.net)} en premios para los creadores)` : ""}
+                        {budget.wizard.prizeCapEur > 0 ? `, con un máximo de ${formatMoney(toOrgGross(Math.round(budget.wizard.prizeCapEur * 100), budget.wizard.servicePct))}` : ""}.
+                      </p>
+                    )}
                   </div>
                 )}
               </div>

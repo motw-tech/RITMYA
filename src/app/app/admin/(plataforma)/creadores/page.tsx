@@ -152,7 +152,7 @@ export default async function AdminCreators({ searchParams }: { searchParams: Pr
                 <th className="px-4 py-2">Creador</th>
                 <th className="px-4 py-2">Cuenta principal</th>
                 <th className="px-4 py-2 text-right">Media views</th>
-                <th className="px-4 py-2" title="Lo que puede pedir en cualquier campaña según su media de views (tabla de tramos). Cada campaña lo acota con su máximo por vídeo y lo que le queda libre.">Rango por vídeo</th>
+                <th className="px-4 py-2" title="Lo que puede pedir en cualquier campaña según su mediana de views (tabla de tramos). Cada campaña lo acota con su máximo por vídeo y lo que le queda libre.">Rango por vídeo</th>
                 <th className="px-4 py-2">Mínimo TikTok</th>
                 <th className="px-4 py-2 text-right" title="Precio sugerido general del perfil: no es lo que puede pedir en una campaña (eso es el rango).">Sugerido</th>
                 <th className="px-4 py-2 text-right">Precio</th>

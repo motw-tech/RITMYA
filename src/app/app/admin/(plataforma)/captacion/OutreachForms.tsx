@@ -115,13 +115,20 @@ export function OutreachConfigForm({ initial, version, canEdit }: { initial: Out
 export function SearchForm({ canManage }: { canManage: boolean }) {
   const [state, action, pending] = useActionState(addSearch, EMPTY_STATE);
   return (
-    <form action={action} className="grid gap-2 sm:grid-cols-[130px_1fr_110px_auto]">
+    // A11Y-02: etiquetas visibles enlazadas a cada campo (el marcador desaparecía al escribir).
+    <form action={action} className="grid gap-2 sm:grid-cols-[130px_1fr_110px_auto] sm:items-end">
+      <label className="grid gap-1 text-xs font-semibold">Tipo
       <select name="kind" className="input" defaultValue="hashtag" disabled={!canManage}>
         <option value="hashtag">Hashtag</option>
         <option value="keyword">Búsqueda</option>
       </select>
+      </label>
+      <label className="grid gap-1 text-xs font-semibold">Hashtag o búsqueda (sin #)
       <input name="query" className="input" placeholder="cantante, cover, musicaespañola, reggaeton…" required disabled={!canManage} />
-      <input name="results_per_run" type="number" className="input" defaultValue={100} min={10} max={500} title="Vídeos por pasada" disabled={!canManage} />
+      </label>
+      <label className="grid gap-1 text-xs font-semibold">Vídeos por pasada
+      <input name="results_per_run" type="number" className="input" defaultValue={100} min={10} max={500} disabled={!canManage} />
+      </label>
       <button className="btn-secondary" disabled={!canManage || pending}>{pending ? "…" : "+ Añadir"}</button>
       <div className="sm:col-span-4"><FormMsg state={state} okText="Búsqueda añadida: se lanza en la próxima pasada o ahora con «Buscar ya»." /></div>
     </form>
@@ -132,7 +139,9 @@ export function SeedForm({ canManage }: { canManage: boolean }) {
   const [state, action, pending] = useActionState(addSeeds, EMPTY_STATE);
   return (
     <form action={action} className="space-y-2">
-      <textarea name="handles" className="input min-h-20" placeholder="@laura.canta&#10;https://www.tiktok.com/@otro.creador&#10;un usuario por línea" required disabled={!canManage} />
+      <label className="grid gap-1 text-xs font-semibold">Usuarios de TikTok (uno por línea: @usuario o el enlace del perfil)
+      <textarea name="handles" className="input min-h-20" placeholder="@laura.canta&#10;https://www.tiktok.com/@otro.creador" required disabled={!canManage} />
+      </label>
       <div className="flex items-center gap-3">
         <button className="btn-secondary text-xs" disabled={!canManage || pending}>{pending ? "…" : "+ Añadir semillas"}</button>
         <FormMsg state={state} okText="Añadidas." />
@@ -205,7 +214,9 @@ export function SuppressionForm({ canManage }: { canManage: boolean }) {
   const [state, action, pending] = useActionState(addSuppressions, EMPTY_STATE);
   return (
     <form action={action} className="space-y-2">
-      <textarea name="emails" className="input min-h-20" placeholder="Un email por línea (o separados por comas)" disabled={!canManage} />
+      <label className="grid gap-1 text-xs font-semibold">Emails que no se contactan (uno por línea o separados por comas)
+      <textarea name="emails" className="input min-h-20" placeholder="nombre@ejemplo.com" disabled={!canManage} />
+      </label>
       <div className="flex items-center gap-3">
         <button className="btn-secondary text-xs" disabled={!canManage || pending}>{pending ? "…" : "Añadir a la lista"}</button>
         <FormMsg state={state} okText="Añadidos." />

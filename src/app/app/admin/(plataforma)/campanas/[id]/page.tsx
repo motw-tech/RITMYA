@@ -309,12 +309,12 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
                   <li key={f} className="flex justify-between gap-3"><span>{FORMAT_INFO[f].label}</span><strong>{formatCpms[f] != null ? `${formatMoney(Math.round(formatCpms[f]! * 100))} por 1.000 views` : "—"}</strong></li>
                 ))}
               </ul>
-              <p className="mt-2 text-xs text-muted">Cada creador propone entre su precio a CPM − 0,20 y a CPM + 0,20 con su media de views (100.000 views a 0,70: de 50 a 90 €), nunca más que el máximo por vídeo ni lo libre ni menos que el mínimo de Parámetros. El artista no ve el CPM. Se cambia en «Datos de la campaña»: las propuestas pendientes que pasen del nuevo máximo bajan a él.</p>
+              <p className="mt-2 text-xs text-muted">Cada creador propone entre su precio a CPM − 0,20 y a CPM + 0,20 con su mediana de views (100.000 views a 0,70: de 50 a 90 €), nunca más que el máximo por vídeo ni lo libre ni menos que el mínimo de Parámetros. El artista no ve el CPM. Se cambia en «Datos de la campaña»: las propuestas pendientes que pasen del nuevo máximo bajan a él.</p>
             </Card>
           )}
           {c.cpm_eur != null && (
             <Card title="CPM de la campaña">
-              <p className="text-sm">{formatMoney(Math.round(Number(c.cpm_eur) * 100))} por cada 1.000 views: cada creador cobra su media de views / 1.000 × CPM, con el redondeo y los mínimos y máximos de Parámetros. Sin contraofertas.</p>
+              <p className="text-sm">{formatMoney(Math.round(Number(c.cpm_eur) * 100))} por cada 1.000 views: cada creador cobra su mediana de views / 1.000 × CPM, con el redondeo y los mínimos y máximos de Parámetros. Sin contraofertas.</p>
             </Card>
           )}
           <Card title="Resultados">
