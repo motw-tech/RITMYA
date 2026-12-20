@@ -36,13 +36,17 @@ export type StageClock =
   | { kind: "running"; dueAt: string; hoursLeft: number; soon: boolean }
   | { kind: "reviewing" }
   | { kind: "expired"; extended: boolean; cancelAt: string | null }
+  | { kind: "paused" }
   | { kind: "none" };
 
 export function stageClock(
   app: { collab_stage: string | null; stage_due_at: string | null; stage_expired_at: string | null; stage_extended: boolean },
   now: Date = new Date(),
+  /** Campaña en pausa: el plazo no corre (al reanudarla, el creador tiene al menos 24 h). */
+  paused = false,
 ): StageClock {
   if (!isCollabStage(app.collab_stage)) return { kind: "none" };
+  if (paused && (app.stage_due_at || app.stage_expired_at)) return { kind: "paused" };
   if (app.stage_expired_at) {
     const cancelAt = new Date(new Date(app.stage_expired_at).getTime() + COLLAB_HOURS * 3600_000).toISOString();
     return { kind: "expired", extended: app.stage_extended, cancelAt };

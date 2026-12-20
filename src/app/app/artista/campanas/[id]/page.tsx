@@ -402,7 +402,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   const notices = (
     <>
       {collabApp && isCollabType(c.collab_type) && isCollabStage(collabApp.collab_stage) && ["approved", "active", "paused"].includes(c.status) && (
-        <CollabReview campaignId={c.id} applicationId={collabApp.id} creatorName={cr(collabApp.creator_id)?.display_name || "el creador"} type={c.collab_type} stage={collabApp.collab_stage} clock={stageClock(collabApp)} steps={collabSteps} canDecide={canVideos && !s.viewingAs} canCancel={isOwner && !s.viewingAs} />
+        <CollabReview campaignId={c.id} applicationId={collabApp.id} creatorName={cr(collabApp.creator_id)?.display_name || "el creador"} type={c.collab_type} stage={collabApp.collab_stage} clock={stageClock(collabApp, new Date(), c.status === "paused")} steps={collabSteps} canDecide={canVideos && !s.viewingAs} canCancel={isOwner && !s.viewingAs} />
       )}
       {!extendNo && !isOwner && budgetReq && <p className="text-xs text-warn">Ampliación de {money(budgetReq.amount_cents)} pendiente de ingreso.</p>}
       {c.status === "pending_review" ? (

@@ -61,6 +61,7 @@ export function CollabSteps({ campaignId, userId, type, stage, clock, steps, can
 
 function ClockLine({ clock, stage, pending }: { clock: StageClock; stage: CollabStage; pending: boolean }) {
   if (stage === "publish" && !pending && clock.kind === "reviewing") return <p className="mt-3 text-sm text-muted">Has enviado el enlace: el artista revisa tu vídeo publicado.</p>;
+  if (clock.kind === "paused") return <p className="mt-3 text-sm text-muted">El artista ha pausado la campaña: tu plazo no corre. Cuando la reanude tendrás al menos 24 h.</p>;
   if (pending || clock.kind === "reviewing") return <p className="mt-3 text-sm text-muted">El artista está revisando {STAGE_NOUN[stage === "publish" ? "draft" : stage]}. Mientras tanto no corre tu plazo.</p>;
   if (clock.kind === "running") {
     return (
