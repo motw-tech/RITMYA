@@ -20,7 +20,7 @@ export interface MacroView {
 }
 
 
-export function MacroCard({ orgId, macro, canPropose }: { orgId: string; macro: MacroView; canPropose: boolean }) {
+export function MacroCard({ orgId, macro, canPropose, type = "macro" }: { orgId: string; macro: MacroView; canPropose: boolean; /** Bloque 6b: creador de contenido de música (guion → borrador → publicar). */ type?: "macro" | "music" }) {
   const platforms = macro.accounts.map((a) => a.platform).filter((p, i, all) => all.indexOf(p) === i);
   const [open, setOpen] = useState(false);
   const [videos, setVideos] = useState(1);
@@ -45,6 +45,7 @@ export function MacroCard({ orgId, macro, canPropose }: { orgId: string; macro: 
         platform: s("platform") as ProductPlatform,
         videos: Number(s("videos")),
         end_date: s("end_date"),
+        type,
       });
       setResult(r);
       // La acción ya devuelve la pantalla al día (revalidatePath): sin router.refresh(), que la pedía otra vez (revisión de la app, 11/12/2026).

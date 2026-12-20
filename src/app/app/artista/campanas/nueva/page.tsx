@@ -15,7 +15,8 @@ const TYPES: { key: string; title: string; text: string; tag?: string; soon?: bo
   { key: "mediano", title: "Influencers de mediano alcance", text: "Muchas cuentas a la vez. Ellos te proponen precio. Tú aceptas o contraofertas.", tag: "Más usada" },
   // Activado en el bloque 6a (20/12/2026): Ritmya ya da de alta macroinfluencers con precio fijo.
   { key: "macro", title: "Macroinfluencers", text: "Perfiles grandes con precio fijo por vídeo.", href: "/app/artista/macroinfluencers" },
-  { key: "musica", title: "Creadores de contenido de música", text: "Cuentas que hablan de música y recomiendan canciones.", soon: true },
+  // Activado en el bloque 6b (22/12/2026): guion → borrador → publicar, con 24 h por paso.
+  { key: "musica", title: "Creadores de contenido de música", text: "Cuentas que hablan de música y recomiendan canciones.", href: "/app/artista/macroinfluencers?tipo=musica" },
   { key: "eventos", title: "Eventos", text: "Crea contenido con influencers para promocionar tu canción o tu concierto.", soon: true },
 ];
 

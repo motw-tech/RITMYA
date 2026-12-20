@@ -13,6 +13,7 @@ import { fetchAll, inChunks } from "@/lib/paginate";
 import { todayMadrid } from "@/lib/creator/rules";
 import { autoApproveDueVideos, drainCronNotices, expireDeadlines, finishDueCampaigns } from "@/lib/campaign-flow";
 import { warnExpiringCounters } from "@/lib/cron/counter-warnings";
+import { collabDeadlines } from "@/lib/cron/collab-deadlines";
 import { closePastEvents } from "@/lib/event-flow";
 import { settlePrizes } from "@/lib/prize-settle";
 import { outreachJob } from "@/lib/outreach";
@@ -312,6 +313,8 @@ export const CRON_JOBS: Record<string, () => Promise<Record<string, unknown>>> =
       ["campañas terminadas", async () => ({ ...(await finishDueCampaigns()) })],
       ["plazos vencidos", async () => ({ ...(await expireDeadlines()) })],
       ["contraofertas por caducar", async () => ({ ...(await warnExpiringCounters({ deadline, hours: (await getCampaignFlow()).counter_warn_hours })) })],
+      // Bloque 6b: pasos de las colaboraciones directas (aviso 4 h antes, vencimiento y cancelación sola).
+      ["colaboraciones con pasos", async () => ({ ...(await collabDeadlines()) })],
       ["aprobación automática", async () => ({ ...(await autoApproveDueVideos({ deadline })) })],
       ["cola de avisos", async () => ({ ...(await drainCronNotices({ deadline })) })],
       ["avisos de plazos", async () => ({ ...(await deadlineNotices({ deadline })) })],

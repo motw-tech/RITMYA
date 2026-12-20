@@ -21,6 +21,8 @@ export async function GET(req: NextRequest) {
   const s = await requireRole("artist");
   const videoId = req.nextUrl.searchParams.get("video");
   const invoiceId = req.nextUrl.searchParams.get("factura");
+  // Bloque 6b: borrador de una colaboración directa (collab_steps), en la misma carpeta que los vídeos del creador.
+  const stepId = req.nextUrl.searchParams.get("paso");
   const admin = createAdminClient();
   let orgId: string | null = null;
   let path: string | null = null;
@@ -34,6 +36,14 @@ export async function GET(req: NextRequest) {
     if (!isSafeFilePath(v.file_path, `${v.creator_id}/videos/`)) return deny(403, "Sin permiso.");
     orgId = c.org_id;
     path = v.file_path;
+  } else if (stepId && UUID.test(stepId)) {
+    kind = "video";
+    const { data: st } = await admin.from("collab_steps").select("campaign_id, creator_id, file_path").eq("id", stepId).maybeSingle();
+    const { data: c } = st ? await admin.from("campaigns").select("org_id").eq("id", st.campaign_id).maybeSingle() : { data: null };
+    if (!st?.file_path || !c) return deny(404, "Archivo no encontrado.");
+    if (!isSafeFilePath(st.file_path, `${st.creator_id}/videos/`)) return deny(403, "Sin permiso.");
+    orgId = c.org_id;
+    path = st.file_path;
   } else if (invoiceId && UUID.test(invoiceId)) {
     kind = "invoice";
     const { data: i } = await admin.from("org_invoices").select(`org_id, file_path, ${INVOICE_PDF_COLUMNS}`).eq("id", invoiceId).maybeSingle();
@@ -61,6 +71,6 @@ export async function GET(req: NextRequest) {
   // Vídeos: 60 min (si no, un vídeo largo deja de cargar a mitad); facturas: 5 min (#auditoría I5).
   const { data } = await admin.storage.from("privado").createSignedUrl(path, kind === "video" ? 3600 : 300);
   if (!data?.signedUrl) return deny(404, "No se pudo abrir el archivo. Inténtalo de nuevo en un momento.");
-  await logActivity(s.viewingAs?.adminId ?? s.userId, "org.file_access", kind === "video" ? "campaign_video" : "org_invoice", (videoId ?? invoiceId) as string, { org_id: orgId, as: s.viewingAs ? s.userId : undefined });
+  await logActivity(s.viewingAs?.adminId ?? s.userId, "org.file_access", kind === "video" ? (stepId && !videoId ? "collab_step" : "campaign_video") : "org_invoice", (videoId ?? stepId ?? invoiceId) as string, { org_id: orgId, as: s.viewingAs ? s.userId : undefined });
   return NextResponse.redirect(data.signedUrl, { status: 302, headers: { "cache-control": "no-store" } });
 }

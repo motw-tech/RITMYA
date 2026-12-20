@@ -31,6 +31,9 @@ import { AppFormatProvider, FormatButtons, Requirements } from "./AppFormat";
 import { AppPrizePool } from "@/components/app/creator/AppPrizePool";
 import { FormatIcon } from "@/components/app/FormatIcon";
 import { counterDeadline } from "@/lib/campaign-flow-limits";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { COLLAB_STAGES, isCollabStage, isCollabType, STAGE_LABEL, stageClock } from "@/lib/collab";
+import { CollabSteps, type CollabStepView } from "./CollabSteps";
 
 export const metadata: Metadata = { title: "Campaña" };
 
@@ -78,13 +81,20 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
   const notForYou = app ? null : targetProblem(c, bundle?.creator ?? {});
   const forWho = targetText(c);
   const byFormat = parseFormatBriefs(c.format_briefs);
+  // Bloque 6b: colaboración directa con pasos (guion → borrador → publicar). El enlace solo se pega en «Publicar».
+  const collabType = c.kind === "macro" && isCollabType(c.collab_type) ? c.collab_type : null;
+  const collabStage = collabType && app?.status === "accepted" && isCollabStage(app.collab_stage) ? app.collab_stage : null;
+  const collabSteps: CollabStepView[] = collabStage && app
+    ? (((await createAdminClient().from("collab_steps").select("id, kind, body, status, org_comment, created_at").eq("application_id", app.id).order("created_at", { ascending: false })).data ?? []) as CollabStepView[])
+    : [];
+  const beforePublish = !!collabStage && collabStage !== "publish";
 
   const proposal = cancelled ? null : notForYou ? (
     <p className="vz-app-card px-5 py-5 text-center text-[15px] text-muted">{notForYou}</p>
   ) : v.availability === "cerrada" && !app && !paused ? (
     <p className="vz-app-card px-5 py-5 text-center text-[15px] text-muted">{v.reason ?? "Esta campaña ya no admite creadores."}</p>
   ) : (
-    <Proposal variant="app" campaignId={c.id} app={app ? { ...app, platform: app.platform } : null} canApply={v.canPropose} reason={v.reason} platforms={v.platforms} ranges={v.ranges} campaignStatus={c.status} cpm={v.cpm ? { prices: v.cpm.prices } : null} feePct={commissions.creator_fee_pct} formats={v.formats} startAtSuggested={!inApp} blockBelowRange={flow.block_below_range} counterDeadline={app?.status === "countered" ? counterDeadline(app.decided_at, flow.counter_hours) : null} />
+    <Proposal variant="app" campaignId={c.id} app={app ? { ...app, platform: app.platform } : null} canApply={v.canPropose} reason={v.reason} platforms={v.platforms} ranges={v.ranges} campaignStatus={c.status} cpm={v.cpm ? { prices: v.cpm.prices } : null} feePct={commissions.creator_fee_pct} formats={v.formats} startAtSuggested={!inApp} blockBelowRange={flow.block_below_range} counterDeadline={app?.status === "countered" && c.kind !== "macro" ? counterDeadline(app.decided_at, flow.counter_hours) : null} />
   );
   // Solo con la campaña viva (withdraw_application rechaza las terminadas y canceladas).
   const leave = app && ["requested", "countered", "accepted"].includes(app.status) && ["approved", "active", "paused"].includes(c.status) ? <LeaveButton campaignId={c.id} accepted={v.isIn} payOn={flow.pay_on} /> : null;
@@ -161,7 +171,7 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
           </div>
           <div className="contents md:mt-5 md:block md:space-y-4">
             {c.kind === "macro" && (
-              <p className="vz-app-card px-4 py-3 text-sm text-foreground/80">Propuesta directa del artista a tu precio fijo de macroinfluencer{c.max_videos_per_creator ? `: ${c.max_videos_per_creator} vídeo${c.max_videos_per_creator === 1 ? "" : "s"}` : ""}. Acéptala o recházala; no se negocia.</p>
+              <p className="vz-app-card px-4 py-3 text-sm text-foreground/80">Propuesta directa del artista a tu precio fijo{collabType === "music" ? "" : " de macroinfluencer"}{c.max_videos_per_creator ? `: ${c.max_videos_per_creator} vídeo${c.max_videos_per_creator === 1 ? "" : "s"}` : ""}. {app?.status === "countered" ? "Acéptala o recházala; no se negocia." : ""}{collabType ? ` Pasos: ${COLLAB_STAGES[collabType].map((st) => STAGE_LABEL[st].toLowerCase()).join(" → ")}, con 24 h para cada uno; el artista aprueba cada paso antes del siguiente.` : ""}</p>
             )}
             {missingLink && !v.isIn && v.availability === "abierta" && v.platforms.some((p) => p.reviewing) && (
               <Notice tone="warn" title={`Estamos revisando tu cuenta de ${v.platforms.filter((p) => p.reviewing).map((p) => platformLabel(p.value)).join(" y ")}`}>Has cambiado de cuenta y la revisamos antes de que puedas proponer tu precio. Te avisamos por email en cuanto esté.</Notice>
@@ -187,8 +197,11 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
             {/* Solo en la app de iOS, un «Reportar» discreto (App Store 1.2; C8 / A12 de la auditoría de Joan). */}
             {iosApp && <div className="text-center"><ReportButton target="campaign" id={c.id} /></div>}
             {outNotice}
-            {v.overdue && <Notice tone="danger" title="Estás fuera de plazo">Tenías hasta el {formatDateTimeEs(app!.deadline_at!)} para publicar tu vídeo. Hazlo cuanto antes: el artista puede darte de baja.</Notice>}
-            {!v.overdue && v.firstVideoDue && app?.deadline_at && (
+            {collabStage && collabType && (
+              <CollabSteps campaignId={c.id} userId={s.userId} type={collabType} stage={collabStage} clock={stageClock({ collab_stage: app!.collab_stage, stage_due_at: app!.stage_due_at, stage_expired_at: app!.stage_expired_at, stage_extended: app!.stage_extended })} steps={collabSteps} canSend={review === "approved" && !paused} />
+            )}
+            {!collabStage && v.overdue && <Notice tone="danger" title="Estás fuera de plazo">Tenías hasta el {formatDateTimeEs(app!.deadline_at!)} para publicar tu vídeo. Hazlo cuanto antes: el artista puede darte de baja.</Notice>}
+            {!collabStage && !v.overdue && v.firstVideoDue && app?.deadline_at && (
               <Notice tone="info" title={`Tienes hasta el ${formatDateTimeEs(app.deadline_at)} para publicar tu vídeo`}>{app.net_cents != null && app.agreed_cents != null && app.net_cents < app.agreed_cents ? `Tu precio es ${formatMoney(app.agreed_cents)}: recibirás ${formatMoney(app.net_cents)} cuando verifiquemos que está publicado.` : `Cobras ${formatMoney(app.agreed_cents)} cuando lo den por bueno y verifiquemos que está publicado.`}</Notice>
             )}
             {!v.overdue && !v.firstVideoDue && v.firstVideoFrozen && (
@@ -199,10 +212,11 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
               <section className="vz-app-card order-2 px-4 py-4 md:order-none" aria-labelledby="tus-videos">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <h2 id="tus-videos" className="text-lg font-extrabold">Tus vídeos</h2>
-                  {v.canUpload && !v.maxReached && !v.budgetShort && <VideoSubmit campaignId={c.id} userId={s.userId} platform={appPlatform} compact={v.videos.length > 0} />}
+                  {v.canUpload && !beforePublish && !v.maxReached && !v.budgetShort && <VideoSubmit campaignId={c.id} userId={s.userId} platform={appPlatform} compact={v.videos.length > 0} />}
                 </div>
                 {v.isIn && v.maxReached && <p className="mb-3 text-sm text-muted">Has llegado al máximo de vídeos de esta campaña.</p>}
                 {!v.canUpload && noUploadText && <p className="mb-3 text-sm text-muted">{noUploadText}</p>}
+                {beforePublish && v.canUpload && <p className="mb-3 text-sm text-muted">Pegarás aquí el enlace cuando el artista apruebe tu borrador.</p>}
                 <VideoList fee={app ? { markupPct: app.markup_pct, feePct: app.creator_fee_pct } : null} videos={v.videos} campaignId={c.id} userId={s.userId} platform={appPlatform} canResubmit={v.canUpload && !v.budgetShort} bonusDay={flow.bonus_day} startDate={c.start_date} publishBlock={publishBlockText(review)} />
               </section>
             )}
