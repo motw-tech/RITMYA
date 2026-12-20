@@ -7,7 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getAuthUser, getSession, homeFor, startFor } from "@/lib/auth";
 import { clearRecovery, hasRecovery, markRecovery } from "@/lib/recovery-cookie";
-import { applyArtistInviteLink, applyReferral } from "@/lib/referrals";
+import { applyArtistInviteLink, applyReferral, applySignupCode } from "@/lib/referrals";
 import { passwordMessage, passwordOk } from "@/lib/password";
 import { authErrorEs } from "@/lib/auth-errors";
 import { safeNext } from "@/lib/safe-next";
@@ -93,10 +93,7 @@ export async function signUp(_prev: AuthState, formData: FormData): Promise<Auth
       if (d.ref) await applyArtistInviteLink(data.user.id, d.ref);
     } else if (signupCodeOf(d.ref)) {
       // Código de tipo (RitmyaMacro / RitmyaMusica): no es un referido; queda marcado para que Ritmya lo revise.
-      const code = signupCodeOf(d.ref);
-      const { error: codeError } = await admin.from("creators").update({ signup_code: code }).eq("user_id", data.user.id);
-      if (codeError) reportError("signUp: código de tipo", codeError, { user: data.user.id, code });
-      else await logActivity(data.user.id, "creator.signup_code", "creator", data.user.id, { code });
+      await applySignupCode(data.user.id, d.ref, "signup");
     } else if (d.ref) await applyReferral(data.user.id, d.ref, "signup");
   }
 

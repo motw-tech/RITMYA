@@ -26,6 +26,10 @@ describe("colaboraciones con pasos (bloque 6b)", () => {
     expect(c).toEqual({ kind: "expired", extended: false, cancelAt: "2026-12-23T08:30:00.000Z" });
     expect(stageClock({ ...base, stage_due_at: "2026-12-22T09:00:00Z" }, now).kind).toBe("expired");
   });
+  it("campaña en pausa: el plazo no corre", () => {
+    expect(stageClock({ ...base, stage_due_at: "2026-12-22T09:00:00Z" }, now, true)).toEqual({ kind: "paused" });
+    expect(stageClock(base, now, true).kind).toBe("reviewing");
+  });
   it("texto del tiempo que queda", () => {
     expect(hoursLeftText(5)).toBe("Quedan 5 h");
     expect(hoursLeftText(1)).toBe("Queda menos de 1 h");

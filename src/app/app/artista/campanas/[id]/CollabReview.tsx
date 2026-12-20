@@ -38,6 +38,7 @@ export function CollabReview({ campaignId, applicationId, creatorName, type, sta
         {pending ? `Te toca revisar ${STAGE_NOUN[pending.kind]}. Mientras lo revisas no corre su plazo.`
           : clock.kind === "running" ? `${hoursLeftText(clock.hoursLeft)} para que envíe ${STAGE_NOUN[stage]} (hasta el ${formatDateTimeEs(clock.dueAt)}).`
           : clock.kind === "expired" ? null
+          : clock.kind === "paused" ? "Campaña en pausa: el plazo no corre. Al reanudarla, el creador tendrá al menos 24 h."
           : stage === "publish" ? "Ha publicado: revisa el vídeo en «Vídeos»." : null}
       </p>
 

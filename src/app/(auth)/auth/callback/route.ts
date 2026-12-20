@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { applyReferral, REF_RE } from "@/lib/referrals";
+import { applyReferral, applySignupCode, REF_RE } from "@/lib/referrals";
 import { authCodeEs } from "@/lib/auth-errors";
 import { safeNext } from "@/lib/safe-next";
 import { markRecovery } from "@/lib/recovery-cookie";
@@ -61,7 +61,8 @@ export async function GET(request: NextRequest) {
     }
     // Referido del alta con redes: solo para cuentas recién creadas (applyReferral comprueba la antigüedad).
     const ref = searchParams.get("ref");
-    if (data.user && ref && REF_RE.test(ref)) await applyReferral(data.user.id, ref, "oauth");
+    // Un código de tipo (RitmyaMacro / RitmyaMusica) no es un referido: marca el tipo de alta.
+    if (data.user && ref && !(await applySignupCode(data.user.id, ref, "oauth")) && REF_RE.test(ref)) await applyReferral(data.user.id, ref, "oauth");
     return go(next);
   }
 

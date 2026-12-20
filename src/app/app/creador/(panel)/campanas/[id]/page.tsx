@@ -198,7 +198,7 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
             {iosApp && <div className="text-center"><ReportButton target="campaign" id={c.id} /></div>}
             {outNotice}
             {collabStage && collabType && (
-              <CollabSteps campaignId={c.id} userId={s.userId} type={collabType} stage={collabStage} clock={stageClock({ collab_stage: app!.collab_stage, stage_due_at: app!.stage_due_at, stage_expired_at: app!.stage_expired_at, stage_extended: app!.stage_extended })} steps={collabSteps} canSend={review === "approved" && !paused} />
+              <CollabSteps campaignId={c.id} userId={s.userId} type={collabType} stage={collabStage} clock={stageClock({ collab_stage: app!.collab_stage, stage_due_at: app!.stage_due_at, stage_expired_at: app!.stage_expired_at, stage_extended: app!.stage_extended }, new Date(), c.status === "paused")} steps={collabSteps} canSend={review === "approved" && !paused} />
             )}
             {!collabStage && v.overdue && <Notice tone="danger" title="Estás fuera de plazo">Tenías hasta el {formatDateTimeEs(app!.deadline_at!)} para publicar tu vídeo. Hazlo cuanto antes: el artista puede darte de baja.</Notice>}
             {!collabStage && !v.overdue && v.firstVideoDue && app?.deadline_at && (
