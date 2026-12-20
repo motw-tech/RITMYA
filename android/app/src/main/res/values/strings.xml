@@ -7,4 +7,7 @@
     <!-- Canal de los push (MainActivity.createPushChannel); se ve en Ajustes → Notificaciones de la app. -->
     <string name="push_channel_name">Avisos</string>
     <string name="push_channel_description">Propuestas, contraofertas, plazos y cobros de tus campañas.</string>
+    <!-- Descargas (MainActivity.startDownload). -->
+    <string name="download_started">Descargando %1$s</string>
+    <string name="download_failed">No se ha podido descargar. Prueba desde ritmya.com en el navegador.</string>
 </resources>

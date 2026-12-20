@@ -48,7 +48,8 @@ public class RitmyaNativePlugin extends Plugin {
     private static final String SITE_HOST = "www.ritmya.com";
     private static final String SUPABASE_HOST = "brkvaeetcnmwcrurllfa.supabase.co";
     private static final String CALLBACK_SCHEME = "ritmya";
-    private static final Set<String> AUTH_SESSION_PROVIDERS = new HashSet<>(Arrays.asList("google", "discord"));
+    /** Apple desde el protocolo 7: dentro del WebView no había «Cancelar» y Atrás volvía a mandar a Apple. */
+    private static final Set<String> AUTH_SESSION_PROVIDERS = new HashSet<>(Arrays.asList("google", "discord", "apple"));
 
     /** Hay una Custom Tab de inicio de sesión abierta y aún no ha vuelto por ritmya://auth/callback. */
     private boolean authPending = false;
@@ -164,7 +165,7 @@ public class RitmyaNativePlugin extends Plugin {
         getBridge().triggerWindowJSEvent("ritmya:auth-cancel");
     }
 
-    /** https://<supabase>/auth/v1/authorize?provider=google|discord&redirect_to=https://www.ritmya.com/auth/app-callback… */
+    /** https://<supabase>/auth/v1/authorize?provider=google|discord|apple&redirect_to=https://www.ritmya.com/auth/app-callback… */
     static boolean isAuthSessionUrl(Uri url) {
         if (url == null || !"https".equals(url.getScheme()) || !SUPABASE_HOST.equals(url.getHost())) return false;
         if (!"/auth/v1/authorize".equals(url.getPath())) return false;
