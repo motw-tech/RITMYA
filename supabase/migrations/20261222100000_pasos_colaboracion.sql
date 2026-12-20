@@ -203,7 +203,7 @@ end $$;
 -- ---------- Tarea horaria: aviso 4 h antes, vencimiento y cancelación sola ----------
 create or replace function public.collab_deadlines_tick()
 returns table (action text, application_id uuid, campaign_id uuid, creator_id uuid, org_id uuid, stage text, due_at timestamptz)
-language plpgsql security definer set search_path = public as $
+language plpgsql security definer set search_path = public as $$
 #variable_conflict use_column
 declare r record;
 begin
