@@ -94,6 +94,9 @@ function PendingDot({ value }: { value: Later<boolean> }) {
   );
 }
 
+/** Tiempo en segundo plano a partir del cual, al volver, se recargan los datos de la pantalla. */
+const RESUME_REFRESH_MS = 5 * 60_000;
+
 export function AppShell({
   role,
   logo,
@@ -124,6 +127,17 @@ export function AppShell({
   // Pantallas del panel por las que se ha pasado en esta sesión, en orden (revisión de la app, 11/12/2026). Volver usa
   // el historial solo si la anterior es del panel: antes miraba window.history.length, que cuenta también el acceso, el
   // alta o el asistente de «Crear», y volver desde la primera pantalla llevaba al login o a un formulario vacío.
+  // Al volver a la app tras un rato en segundo plano, datos frescos (punto 10 de la auditoría de la app, 17/12/2026):
+  // antes la pantalla seguía con lo de hace horas hasta que se navegaba. visibilitychange funciona en los dos WebViews.
+  useEffect(() => {
+    let hiddenAt = 0;
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") hiddenAt = Date.now();
+      else if (hiddenAt && Date.now() - hiddenAt > RESUME_REFRESH_MS) router.refresh();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, [router]);
   const visited = useRef<string[]>([]);
   const replacing = useRef(false);
   useEffect(() => {

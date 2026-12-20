@@ -16,14 +16,14 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { SwitchToOrg } from "../OrgSwitcher";
 import { TopUpSection } from "./TopUpSection";
-import { isAppRequest } from "@/lib/in-app";
+import { isAppRequest, requestDownloads } from "@/lib/in-app";
 
 const PAGE = 30;
 
 export default async function ArtistMoney({ searchParams }: { searchParams: Promise<{ p?: string; pedido?: string; pago?: string; org?: string }> }) {
   const s = await requireRole("artist");
   const sp = await searchParams;
-  const inApp = await isAppRequest();
+  const [inApp, downloads] = await Promise.all([isAppRequest(), requestDownloads()]);
   // `?org=`: los avisos de saldo y facturas abren la organización del aviso aunque no sea la activa (getMyOrg
   // comprueba que la persona es miembro; si no, se queda con la activa).
   const wanted = sp.org && /^[0-9a-f-]{36}$/i.test(sp.org) ? sp.org : undefined;
@@ -120,7 +120,7 @@ export default async function ArtistMoney({ searchParams }: { searchParams: Prom
       )}
       <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
         <Panel>
-          <SectionTitle icon="videos" aside={<a href={`/app/artista/dinero/export${orgQ ? `?${orgQ.slice(0, -1)}` : ""}`} className="inline-flex min-h-11 items-center text-brand hover:underline" download>Descargar CSV</a>}>Movimientos</SectionTitle>
+          <SectionTitle icon="videos" aside={downloads.csv ? <a href={`/app/artista/dinero/export${orgQ ? `?${orgQ.slice(0, -1)}` : ""}`} className="inline-flex min-h-11 items-center text-brand hover:underline" download>Descargar CSV</a> : <span className="text-xs text-muted">CSV en ritmya.com desde el navegador</span>}>Movimientos</SectionTitle>
           {shownTxs.length ? (
             <ul className="divide-y divide-border text-sm">
               {shownTxs.map((t) => (
@@ -157,7 +157,8 @@ export default async function ArtistMoney({ searchParams }: { searchParams: Prom
                   </div>
                   <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${i.status === "void" ? "bg-foreground/[0.07] text-muted" : i.rectifies_id ? "bg-brand/15 text-brand" : i.status === "paid" ? "bg-ok/15 text-ok" : "bg-warn/15 text-warn"}`}>{invoiceStatusLabel(i)}</span>
                   {/* Subida o generada por la plataforma: la misma ruta abre el archivo o dibuja el PDF. */}
-                  <a href={`/app/artista/archivo?factura=${i.id}`} target="_blank" rel="noreferrer" className="btn-secondary min-h-11 text-xs">Descargar<span className="sr-only"> factura {i.number}</span></a>
+                  {/* En la app de Android sin descargas nativas el botón no hacía nada (UI-5): se explica dónde bajarla. */}
+                  {downloads.files ? <a href={`/app/artista/archivo?factura=${i.id}`} target={inApp ? undefined : "_blank"} rel="noreferrer" className="btn-secondary min-h-11 text-xs">Descargar<span className="sr-only"> factura {i.number}</span></a> : <span className="text-xs text-muted">Descárgala en ritmya.com</span>}
                 </li>
               ))}
             </ul>

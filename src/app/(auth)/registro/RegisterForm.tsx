@@ -1,11 +1,11 @@
 "use client";
-import Link from "next/link";
 import { startTransition, useActionState, useState } from "react";
 import { signUp, type AuthState } from "../actions";
 import { SocialButtons } from "../SocialButtons";
 import { FormMessage, PasswordField, PasswordRulesList } from "../ui";
 import { passwordOk } from "@/lib/password";
 import type { AuthContent } from "@/lib/auth-providers";
+import { LegalLink } from "@/components/LegalLink";
 
 /**
  * Registro de creadores y de artistas o sellos (reunión del 07/11/2026: los artistas también se dan de alta solos y su
@@ -107,13 +107,13 @@ export function RegisterForm({ auth, refCode, invitedBy, artistOnly = false, ini
           <input type="checkbox" name="consent" required className="mt-0.5 shrink-0 accent-[var(--brand)]" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
           <span>
             Tengo 18 años o más y acepto los{" "}
-            <Link href="/legal#terminos" className="au-muted underline hover:text-white" target="_blank">
+            <LegalLink section="terminos" className="au-muted underline hover:text-white">
               términos
-            </Link>{" "}
+            </LegalLink>{" "}
             y la{" "}
-            <Link href="/legal#privacidad" className="au-muted underline hover:text-white" target="_blank">
+            <LegalLink section="privacidad" className="au-muted underline hover:text-white">
               política de privacidad
-            </Link>
+            </LegalLink>
             .
           </span>
         </label>

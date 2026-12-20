@@ -13,8 +13,8 @@ describe("native fuera de la app", () => {
       hideSplash();
     }).not.toThrow();
   });
-  it("push: sin el plugin propio de Android, se da por disponible (iOS)", async () => {
-    await expect(nativePushReady()).resolves.toBe(true);
+  it("push: sin el plugin de notificaciones (fuera de la app o sin puente), no está disponible (APP-03)", async () => {
+    await expect(nativePushReady()).resolves.toBe(false);
   });
 });
 

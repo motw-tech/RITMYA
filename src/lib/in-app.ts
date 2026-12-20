@@ -1,6 +1,6 @@
 import "server-only";
 import { cookies, headers } from "next/headers";
-import { appBuild, appPlatform } from "@/lib/app-client";
+import { appBuild, appPlatform, downloadSupport } from "@/lib/app-client";
 
 /** Cookie para ver el diseño de la app en un navegador normal, solo en desarrollo (nunca en producción). */
 export const APP_PREVIEW_COOKIE = "vz_app_preview";
@@ -27,6 +27,12 @@ export async function isIosAppRequest(): Promise<boolean> {
   const platform = appPlatform((await headers()).get("user-agent") ?? "");
   if (platform !== null) return platform === "ios";
   return devPreview();
+}
+
+/** Qué descargas ofrecer en esta petición (downloadSupport): en la app vieja, nada de botones que no hacen nada. */
+export async function requestDownloads(): Promise<{ csv: boolean; files: boolean }> {
+  const ua = (await headers()).get("user-agent") ?? "";
+  return downloadSupport(appBuild(ua), appPlatform(ua));
 }
 
 async function devPreview(): Promise<boolean> {

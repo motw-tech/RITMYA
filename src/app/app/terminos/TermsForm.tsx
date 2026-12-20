@@ -1,7 +1,7 @@
 "use client";
-import Link from "next/link";
 import { useActionState, useEffect } from "react";
 import { acceptTerms, type AuthState } from "@/app/(auth)/actions";
+import { LegalLink } from "@/components/LegalLink";
 
 export function TermsForm({ next, role }: { next: string; role?: string }) {
   const [state, action, pending] = useActionState(acceptTerms, {} as AuthState);
@@ -18,13 +18,13 @@ export function TermsForm({ next, role }: { next: string; role?: string }) {
         <input type="checkbox" name="consent" required className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--brand)]" />
         <span>
           Acepto los{" "}
-          <Link href={role === "artist" ? "/legal#terminos-artistas" : "/legal#terminos"} className="underline" target="_blank">
+          <LegalLink section={role === "artist" ? "terminos-artistas" : "terminos"} className="underline">
             términos
-          </Link>{" "}
+          </LegalLink>{" "}
           y la{" "}
-          <Link href="/legal#privacidad" className="underline" target="_blank">
+          <LegalLink section="privacidad" className="underline">
             política de privacidad
-          </Link>
+          </LegalLink>
           .
         </span>
       </label>

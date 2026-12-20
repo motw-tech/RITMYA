@@ -4,7 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { registerPlugin } from "@capacitor/core";
 import { pushEnabled, pushTarget } from "@/lib/app-client";
 import { registerPushDevice } from "@/lib/push/actions";
-import { nativePushReady } from "@/lib/native";
+import { nativePushReady, pushPluginAvailable } from "@/lib/native";
 
 /**
  * Notificaciones push en la app (iOS desde la build 4 por APNs; Android por FCM, ver capacitor.config.ts). Fuera de la
@@ -56,17 +56,18 @@ export default function PushRegistration() {
   const pathname = usePathname();
   // Listeners: una vez por montaje (antes de register(), para no perder el primer token).
   useEffect(() => {
-    if (!pushEnabled(navigator.userAgent)) return;
-    const listeners: Promise<Listener>[] = [
+    // Sin el plugin (APP-03: user agent de la app sin puente nativo), ni un listener: cada uno fallaría.
+    if (!pushEnabled(navigator.userAgent) || !pushPluginAvailable()) return;
+    const listeners: Promise<Listener | null>[] = [
       PushNotifications.addListener("registration", ({ value }) => void registerPushDevice(value).catch(() => undefined)),
       PushNotifications.addListener("registrationError", ({ error }) => console.warn("[push] registro:", error)),
       PushNotifications.addListener("pushNotificationActionPerformed", ({ notification }) => {
         const to = pushTarget(notification.data);
         if (to) router.push(to);
       }),
-    ];
+    ].map((l) => l.catch(() => null));
     return () => {
-      listeners.forEach((l) => void l.then((x) => x.remove()).catch(() => undefined));
+      listeners.forEach((l) => void l.then((x) => x?.remove()).catch(() => undefined));
     };
   }, [router]);
   // Permiso y registro: la primera vez que se está fuera del onboarding. Antes solo se miraba al montar, y quien se
