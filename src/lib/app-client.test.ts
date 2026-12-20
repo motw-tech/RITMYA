@@ -35,6 +35,9 @@ describe("usesAuthSession", () => {
     expect(usesAuthSession(3, "google")).toBe(true);
     expect(usesAuthSession(3, "discord")).toBe(true);
     expect(usesAuthSession(3, "apple")).toBe(false);
+    expect(usesAuthSession(7, "apple", "ios")).toBe(false);
+    expect(usesAuthSession(6, "apple", "android")).toBe(false);
+    expect(usesAuthSession(7, "apple", "android")).toBe(true);
     expect(usesAuthSession(2, "google")).toBe(false);
     expect(usesAuthSession(null, "google")).toBe(false);
   });

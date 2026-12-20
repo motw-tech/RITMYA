@@ -8,6 +8,8 @@ import AuthenticationServices
 /// - En el inicio de sesión de Apple (appleid.apple.com), un botón «Cancelar» que vuelve a la pantalla de entrada de
 ///   Ritmya. Ahí el gesto no sirve: atrás está la redirección de Supabase, que vuelve a mandar a Apple.
 /// Y abre el inicio de sesión con Google y Discord en ASWebAuthenticationSession (ver startAuthSession).
+/// Protocolo 7 (bloque 3): descargas (CSV y adjuntos) con la hoja de compartir de iOS (DownloadSharer), y la página
+/// «Sin conexión» vuelve a la última página de la web que cargó bien, no al inicio.
 class MainViewController: CAPBridgeViewController, ASWebAuthenticationPresentationContextProviding {
     private static let signInURL = URL(string: "https://www.ritmya.com/entrar")!
     private static let siteHost = "www.ritmya.com"
@@ -19,6 +21,8 @@ class MainViewController: CAPBridgeViewController, ASWebAuthenticationPresentati
     private let cancelButton = UIButton(type: .system)
 
     private var navigationProxy: NavigationDelegateProxy?
+    /// WKDownload.delegate es weak: aquí se retiene.
+    private let downloadSharer = DownloadSharer()
 
     override func capacitorDidLoad() {
         super.capacitorDidLoad()
@@ -32,6 +36,8 @@ class MainViewController: CAPBridgeViewController, ASWebAuthenticationPresentati
         if let original = webView.navigationDelegate {
             let proxy = NavigationDelegateProxy(target: original)
             proxy.interceptNavigation = { [weak self] url in self?.startAuthSessionIfNeeded(url) ?? false }
+            proxy.downloadDelegate = downloadSharer
+            downloadSharer.presenter = self
             navigationProxy = proxy
             webView.navigationDelegate = proxy
         }
@@ -137,15 +143,59 @@ final class NavigationDelegateProxy: NSObject, WKNavigationDelegate {
         return (e.domain == NSURLErrorDomain && e.code == NSURLErrorCancelled) || (e.domain == "WebKitErrorDomain" && e.code == 102)
     }
 
+    weak var downloadDelegate: WKDownloadDelegate?
+    /// Última página de la web que cargó bien (para «Sin conexión»).
+    private var lastSiteURL: URL?
+
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         if navigationAction.targetFrame?.isMainFrame ?? true, let url = navigationAction.request.url, interceptNavigation?(url) == true {
             decisionHandler(.cancel)
+            return
+        }
+        // Enlace con el atributo download (CSV): a WKDownload.
+        if navigationAction.shouldPerformDownload, downloadDelegate != nil {
+            decisionHandler(.download)
             return
         }
         // Si Capacitor no lo implementa (no debería pasar), se permite.
         if target?.webView?(webView, decidePolicyFor: navigationAction, decisionHandler: decisionHandler) == nil {
             decisionHandler(.allow)
         }
+    }
+
+    /// Respuestas que se descargan (Content-Disposition: attachment) o que la vista no sabe enseñar: a WKDownload. Lo
+    /// demás (páginas, PDF, vídeos) se enseña en la vista, como antes. Capacitor no implementa este método.
+    func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse, decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+        if downloadDelegate != nil, navigationResponse.isForMainFrame {
+            let disposition = (navigationResponse.response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Disposition") ?? ""
+            if disposition.lowercased().hasPrefix("attachment") || !navigationResponse.canShowMIMEType {
+                decisionHandler(.download)
+                return
+            }
+        }
+        decisionHandler(.allow)
+    }
+
+    func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
+        download.delegate = downloadDelegate
+    }
+
+    func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
+        download.delegate = downloadDelegate
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        if let url = webView.url {
+            if url.scheme == "https", url.host == "www.ritmya.com" {
+                lastSiteURL = url
+            } else if let last = lastSiteURL, url.lastPathComponent == "index.html",
+                      let data = try? JSONSerialization.data(withJSONObject: [last.absoluteString]),
+                      let json = String(data: data, encoding: .utf8) {
+                // json es ["https://…"]: se pasa el primer elemento.
+                webView.evaluateJavaScript("window.ritmyaResume&&window.ritmyaResume(\(json)[0])", completionHandler: nil)
+            }
+        }
+        target?.webView?(webView, didFinish: navigation)
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
@@ -165,5 +215,47 @@ final class NavigationDelegateProxy: NSObject, WKNavigationDelegate {
     override func forwardingTarget(for aSelector: Selector!) -> Any? {
         if let target = target, target.responds(to: aSelector) { return target }
         return super.forwardingTarget(for: aSelector)
+    }
+}
+
+/// Guarda cada descarga en una carpeta temporal y abre la hoja de compartir de iOS (Guardar en Archivos, Mail, AirDrop…).
+/// WKDownload usa las cookies de la vista web: el CSV sale con la sesión.
+final class DownloadSharer: NSObject, WKDownloadDelegate {
+    weak var presenter: UIViewController?
+    private var destinations: [ObjectIdentifier: URL] = [:]
+
+    func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String, completionHandler: @escaping (URL?) -> Void) {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("descargas", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let name = suggestedFilename.isEmpty ? "ritmya" : suggestedFilename
+        let url = dir.appendingPathComponent(name)
+        try? FileManager.default.removeItem(at: url)
+        destinations[ObjectIdentifier(download)] = url
+        completionHandler(url)
+    }
+
+    func downloadDidFinish(_ download: WKDownload) {
+        guard let url = destinations.removeValue(forKey: ObjectIdentifier(download)) else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let presenter = self?.presenter else { return }
+            let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+            if let popover = sheet.popoverPresentationController {
+                popover.sourceView = presenter.view
+                popover.sourceRect = CGRect(x: presenter.view.bounds.midX, y: presenter.view.bounds.midY, width: 0, height: 0)
+                popover.permittedArrowDirections = []
+            }
+            presenter.present(sheet, animated: true)
+        }
+    }
+
+    func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+        destinations.removeValue(forKey: ObjectIdentifier(download))
+        CAPLog.print("WKDownload: \(error.localizedDescription)")
+        DispatchQueue.main.async { [weak self] in
+            guard let presenter = self?.presenter else { return }
+            let alert = UIAlertController(title: "No se ha podido descargar", message: "Prueba desde ritmya.com en el navegador.", preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "OK", style: .default))
+            presenter.present(alert, animated: true)
+        }
     }
 }

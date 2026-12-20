@@ -13,6 +13,8 @@
  *   FCM). En Android el user agent es el de su WebView («Android … wv»), con el mismo «RitmyaApp/<build>» al final.
  * - Build 6+: permisos de micrófono y de guardar en fotos en iOS. Es el número del protocolo con la web, no el del
  *   binario (iOS 1.0.4 build 7, Android 1.0.6 código 6).
+ * - Build 7+: descargas nativas, «Sin conexión» vuelve a la última página y, en Android, Apple en Custom Tab (iOS 1.0.5
+ *   build 8, Android 1.0.7 código 7).
  */
 import type { OAuthProvider } from "@/lib/auth-providers";
 
@@ -64,7 +66,8 @@ export function pushEnabled(ua: string): boolean {
 }
 
 /** En la app (build 3+), Google y Discord vuelven por /auth/app-callback para salir de ASWebAuthenticationSession. */
-export function usesAuthSession(build: number | null, provider: OAuthProvider): boolean {
+export function usesAuthSession(build: number | null, provider: OAuthProvider, platform: AppPlatform | null = null): boolean {
+  if (provider === "apple") return platform === "android" && build !== null && build >= ANDROID_APPLE_TAB_BUILD;
   return build !== null && build >= 3 && AUTH_SESSION_PROVIDERS.includes(provider);
 }
 

@@ -32,6 +32,13 @@
   <script>
     (function () {
       var APP_URL = "https://www.ritmya.com/app";
+      // La app (protocolo 7) pasa la última página de la web que cargó bien: al reintentar se vuelve ahí, no al inicio.
+      window.ritmyaResume = function (url) {
+        if (typeof url === "string" && url.indexOf("https://www.ritmya.com/") === 0) {
+          APP_URL = url;
+          document.getElementById("retry").href = url;
+        }
+      };
       var KEY = "ritmya-retries";
       var MAX = 3;
       var now = Date.now();
