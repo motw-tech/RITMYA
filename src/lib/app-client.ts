@@ -11,6 +11,8 @@
  * - Build 4+: notificaciones push (src/lib/push, PushRegistration).
  * - Build 5+: StatusBar, SplashScreen y Haptics nativos (src/lib/native.ts) y la primera build de Android (push por
  *   FCM). En Android el user agent es el de su WebView («Android … wv»), con el mismo «RitmyaApp/<build>» al final.
+ * - Build 6+: permisos de micrófono y de guardar en fotos en iOS. Es el número del protocolo con la web, no el del
+ *   binario (iOS 1.0.4 build 7, Android 1.0.6 código 6).
  */
 import type { OAuthProvider } from "@/lib/auth-providers";
 

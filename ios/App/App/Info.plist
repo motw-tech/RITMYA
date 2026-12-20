@@ -39,6 +39,10 @@
 	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>Ritmya usa la cámara para que puedas hacer una foto al subir la portada de una campaña, tu foto de perfil o una factura.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Ritmya usa el micrófono si grabas un vídeo con sonido al subir las estadísticas de una publicación.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Ritmya guarda en tus fotos las imágenes y archivos que decidas descargar.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Ritmya accede a tus fotos para que elijas la portada de una campaña, tu foto de perfil o una factura.</string>
 	<key>UIApplicationSceneManifest</key>
