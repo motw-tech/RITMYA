@@ -66,7 +66,8 @@ export function AppAccountMenu({ org, role, orgs, viewing, referralPct = null, u
         </span>
         <Icon name="chevron" size={16} className="-rotate-90" />
       </Link>
-      {/* Macroinfluencers está «Pronto» (auditoría de Joan, 05/12/2026: A8): fuera del menú hasta que se active, como en Crear. */}
+      {/* Macroinfluencers, activo desde el bloque 6a (20/12/2026). */}
+      <Rows rows={[{ href: "/app/artista/macroinfluencers", label: "Macroinfluencers", hint: "Perfiles grandes con precio fijo", icon: "sparkles" }]} />
       {EVENTS_ENABLED && <Rows rows={[{ href: "/app/artista/eventos", label: "Eventos", icon: "ticket" }]} />}
       <Rows
         quiet

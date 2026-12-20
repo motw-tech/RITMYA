@@ -1443,6 +1443,7 @@ export type Database = {
       creators: {
         Row: {
           accepts_ugc: boolean
+          admin_invited: boolean
           audience_country: string
           audience_factor: number
           avatar_url: string | null
@@ -1454,6 +1455,7 @@ export type Database = {
           display_name: string | null
           favorite_artists: string[]
           fiscal: Json | null
+          fixed_price_cents: number | null
           gender: string | null
           invited_via: string | null
           macro: boolean
@@ -1469,8 +1471,10 @@ export type Database = {
           referred_at: string | null
           referred_by: string | null
           rejected_final: boolean
+          requested_price_cents: number | null
           review_note: string | null
           review_status: Database["public"]["Enums"]["review_status"]
+          signup_code: string | null
           suggested_computed_cents: number | null
           suggested_override_cents: number | null
           suggested_price_cents: number | null
@@ -1481,6 +1485,7 @@ export type Database = {
         }
         Insert: {
           accepts_ugc?: boolean
+          admin_invited?: boolean
           audience_country?: string
           audience_factor?: number
           avatar_url?: string | null
@@ -1492,6 +1497,7 @@ export type Database = {
           display_name?: string | null
           favorite_artists?: string[]
           fiscal?: Json | null
+          fixed_price_cents?: number | null
           gender?: string | null
           invited_via?: string | null
           macro?: boolean
@@ -1507,8 +1513,10 @@ export type Database = {
           referred_at?: string | null
           referred_by?: string | null
           rejected_final?: boolean
+          requested_price_cents?: number | null
           review_note?: string | null
           review_status?: Database["public"]["Enums"]["review_status"]
+          signup_code?: string | null
           suggested_computed_cents?: number | null
           suggested_override_cents?: number | null
           suggested_price_cents?: number | null
@@ -1519,6 +1527,7 @@ export type Database = {
         }
         Update: {
           accepts_ugc?: boolean
+          admin_invited?: boolean
           audience_country?: string
           audience_factor?: number
           avatar_url?: string | null
@@ -1530,6 +1539,7 @@ export type Database = {
           display_name?: string | null
           favorite_artists?: string[]
           fiscal?: Json | null
+          fixed_price_cents?: number | null
           gender?: string | null
           invited_via?: string | null
           macro?: boolean
@@ -1545,8 +1555,10 @@ export type Database = {
           referred_at?: string | null
           referred_by?: string | null
           rejected_final?: boolean
+          requested_price_cents?: number | null
           review_note?: string | null
           review_status?: Database["public"]["Enums"]["review_status"]
+          signup_code?: string | null
           suggested_computed_cents?: number | null
           suggested_override_cents?: number | null
           suggested_price_cents?: number | null

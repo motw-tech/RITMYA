@@ -21,6 +21,9 @@ const TABS: Format[] = ["dance_trend", "lipsync", "photo_trend"];
  * Cobras Y €» (lo que le llega; sin nombrar el porcentaje de comisión). El deslizador es solo un ejemplo: no se guarda. Al aceptar se guarda el
  * perfil como antes (saveProfileAndPrice, con el precio de referencia dentro de sus límites) y pasa a revisión.
  */
+/** Bloque 6a: alta invitada por Ritmya (no la frena el mínimo), precio fijo y alta con código (dice cuánto cobra). */
+export type RitmyaOnboarding = { invited: boolean; fixedCents: number | null; code: "macro" | "music" | null; requestedCents: number | null };
+
 export function StepPrice({
   pending,
   error,
@@ -36,7 +39,9 @@ export function StepPrice({
   feePct,
   contactHref,
   onFinished,
+  ritmya,
 }: StepProps & {
+  ritmya?: RitmyaOnboarding;
   accounts: CreatorAccount[];
   setAccounts: (fn: (xs: CreatorAccount[]) => CreatorAccount[]) => void;
   params: PricingParams;
@@ -80,7 +85,14 @@ export function StepPrice({
   // El servidor lo vuelve a comprobar.
   const minimumStatus = creatorMinimumStatus(accounts, minimum).status;
   const reachesMinimum = minimumStatus === "ok";
-  const canSubmit = canSubmitProfile(minimumStatus);
+  const invited = !!ritmya?.invited;
+  const fixedCents = ritmya?.fixedCents ?? null;
+  const code = ritmya?.code ?? null;
+  const [requested, setRequested] = useState<string>(ritmya?.requestedCents ? String(ritmya.requestedCents / 100) : "");
+  const requestedEur = Number(requested.replace(",", "."));
+  const requestedOk = !code || (Number.isFinite(requestedEur) && requestedEur >= 1 && requestedEur <= 100_000);
+  // Invitado por Ritmya: sigue adelante salga lo que salga en sus cifras (bloque 6a).
+  const canSubmit = (invited || canSubmitProfile(minimumStatus)) && requestedOk;
 
   return (
     <div className="space-y-6">
@@ -100,7 +112,7 @@ export function StepPrice({
       {/* Web ancha: el precio a la izquierda; mínimo y botones a la derecha. En la app, en columna. */}
       <div className="grid gap-6 @3xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] @3xl:items-start @3xl:gap-5">
         <div className="space-y-6 @3xl:space-y-4">
-          {ranges && (
+          {ranges && fixedCents == null && (
             <div role="tablist" aria-label="Tipo de vídeo" className="grid grid-cols-3 gap-2">
               {TABS.map((f) => {
                 const on = f === tab;
@@ -126,7 +138,22 @@ export function StepPrice({
           )}
 
           <div id={`${id}-panel`} role={ranges ? "tabpanel" : undefined} className="au-panel rounded-2xl border border-brand/40 bg-black/30 p-5 sm:p-6" aria-live="polite">
-            {calculating ? (
+            {fixedCents != null ? (
+              <>
+                <p className="au-fg font-mono text-xs uppercase tracking-[0.15em] text-white/80">Tu precio por vídeo</p>
+                <div className="mt-5 flex items-start justify-between gap-3">
+                  <div>
+                    <p className="au-muted text-sm text-white/60">Precio</p>
+                    <p className="font-display text-6xl font-extrabold leading-none tracking-tight">{formatEur(fixedCents)}</p>
+                  </div>
+                  <div className="text-right">
+                    <p className="au-muted text-sm text-white/60">Cobras</p>
+                    <p className="font-display text-3xl font-extrabold text-brand">{formatMoney(creatorGetsCents(fixedCents, feePct))}</p>
+                  </div>
+                </div>
+                <p className="au-muted mt-6 text-sm text-white/70">Lo ha fijado Ritmya contigo: es el mismo en todos los formatos y en todas las campañas.</p>
+              </>
+            ) : calculating ? (
               <>
                 <p className="au-muted text-sm text-white/70">Calculando tu precio…</p>
                 <p className="mt-3 h-12 w-40 animate-pulse rounded-lg bg-white/10 au-skeleton" aria-hidden="true" />
@@ -164,10 +191,19 @@ export function StepPrice({
 
         <div className="space-y-6 @3xl:space-y-5">
           <p className="au-muted text-base text-white/70">
-            Por cada vídeo aprobado cobras un precio fijo: lo que ves en «Cobras». Si tu vídeo rinde por encima de lo esperado, entras en la <strong className="au-fg text-white">bolsa de premios</strong>. Tu rango cambia si tu perfil sube o baja.
+            Por cada vídeo aprobado cobras un precio fijo: lo que ves en «Cobras». Si tu vídeo rinde por encima de lo esperado, entras en la <strong className="au-fg text-white">bolsa de premios</strong>. {fixedCents == null && "Tu rango cambia si tu perfil sube o baja."}
           </p>
 
-          {!reachesMinimum && (
+          {code && (
+            <div>
+              <label className="label au-fg text-white" htmlFor={`${id}-requested`}>¿Cuánto cobras por vídeo? (€)</label>
+              <input id={`${id}-requested`} className="vz-auth-input" type="number" inputMode="decimal" min={1} max={100000} step="1" value={requested} onChange={(e) => setRequested(e.target.value)} placeholder="Por ejemplo, 500" aria-describedby={`${id}-requested-help`} />
+              <p id={`${id}-requested-help`} className="au-muted mt-1 text-sm text-white/60">
+                {code === "macro" ? "Has entrado como macroinfluencer" : "Has entrado como creador de contenido de música"}: dinos tu precio y lo revisamos contigo antes de que te vean los artistas.
+              </p>
+            </div>
+          )}
+          {!reachesMinimum && !invited && (
             <MinimumPanel accounts={accounts} minimum={minimum} run={run} pending={pending} scrapingEnabled={scrapingEnabled} onMeasured={(acc) => setAccounts((xs) => [...xs.filter((x) => x.platform !== acc.platform), acc])} />
           )}
           <StepError error={error} />
@@ -176,7 +212,7 @@ export function StepPrice({
             type="button"
             className="vz-auth-primary au-lg flex items-center justify-center gap-2 !py-4 text-lg"
             disabled={pending || !canSubmit}
-            onClick={() => run(() => savePrice({ price_eur: profilePrice }), () => (onFinished ? onFinished() : router.replace("/app/creador/campanas")))}
+            onClick={() => run(() => savePrice({ price_eur: fixedCents != null ? fixedCents / 100 : profilePrice, requested_eur: code ? requestedEur : null }), () => (onFinished ? onFinished() : router.replace("/app/creador/campanas")))}
           >
             {pending ? "Guardando…" : (<>Aceptar y entrar <Icon name="chevron" size={18} /></>)}
           </button>

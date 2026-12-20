@@ -6,7 +6,7 @@ import type { CreatorMinimum } from "@/lib/creator/minimum";
 import { StepBasics } from "./StepBasics";
 import { StepAccounts } from "./StepAccounts";
 import { StepArtists, StepSounds, type NicheValue } from "./StepNiche";
-import { StepPrice } from "./StepPrice";
+import { StepPrice, type RitmyaOnboarding } from "./StepPrice";
 import { Intro } from "./Intro";
 import { HowItWorks, OnboardingDone } from "./AppScreens";
 import type { StepProps } from "./StepShared";
@@ -32,7 +32,7 @@ const STEPS = ["Tú", "TikTok", "Sonidos", "Artistas", "Tu precio"];
  * Asistente de alta (#238): cada paso es su propio componente. Desde el 16/11/2026 son 5 pantallas para 4 pasos guardados
  * (onboarding_step): «Sonidos» y «Artistas» se guardan juntos al salir de «Artistas»; el paso 4 guardado es «Lo que cobras».
  */
-export function Wizard({ initialStep, termsPending: initialTermsPending = false, creator, accounts: initialAccounts, params, minimum, scrapingEnabled, feePct = 10, contactHref = null, introVideoUrl = null, inApp = false, logo }: { initialStep: number; termsPending?: boolean; creator: CreatorInput; accounts: CreatorAccount[]; params: PricingParams; minimum: CreatorMinimum; scrapingEnabled: boolean; feePct?: number; contactHref?: string | null; introVideoUrl?: string | null; /** App de iOS: «Así funciona RITMYA» al empezar y «Listo» con las notificaciones al acabar (especificación). */ inApp?: boolean; /** Web: logo de la barra superior. */ logo?: LogoImage }) {
+export function Wizard({ initialStep, termsPending: initialTermsPending = false, creator, accounts: initialAccounts, params, minimum, scrapingEnabled, feePct = 10, contactHref = null, introVideoUrl = null, inApp = false, logo, ritmya }: { initialStep: number; /** Bloque 6a: invitado por Ritmya, precio fijo y alta con código. */ ritmya?: RitmyaOnboarding; termsPending?: boolean; creator: CreatorInput; accounts: CreatorAccount[]; params: PricingParams; minimum: CreatorMinimum; scrapingEnabled: boolean; feePct?: number; contactHref?: string | null; introVideoUrl?: string | null; /** App de iOS: «Así funciona RITMYA» al empezar y «Listo» con las notificaciones al acabar (especificación). */ inApp?: boolean; /** Web: logo de la barra superior. */ logo?: LogoImage }) {
   const [step, setStep] = useState(initialStep >= 4 ? 5 : Math.max(1, initialStep));
   const [how, setHow] = useState(inApp && initialStep <= 1);
   const [done, setDone] = useState(false);
@@ -73,7 +73,7 @@ export function Wizard({ initialStep, termsPending: initialTermsPending = false,
       {step === 2 && <StepAccounts {...shared} accounts={accounts} setAccounts={setAccounts} scrapingEnabled={scrapingEnabled} minimum={minimum} />}
       {step === 3 && <StepSounds go={go} value={niche} onChange={setNiche} />}
       {step === 4 && <StepArtists {...shared} value={niche} onSaved={setNiche} />}
-      {step === 5 && <StepPrice {...shared} accounts={accounts} setAccounts={setAccounts} params={params} minimum={minimum} scrapingEnabled={scrapingEnabled} audience={audience} initialPriceCents={creator.price_cents} feePct={feePct} contactHref={contactHref} onFinished={inApp ? () => setDone(true) : undefined} />}
+      {step === 5 && <StepPrice {...shared} accounts={accounts} setAccounts={setAccounts} params={params} minimum={minimum} scrapingEnabled={scrapingEnabled} audience={audience} initialPriceCents={creator.price_cents} ritmya={ritmya} feePct={feePct} contactHref={contactHref} onFinished={inApp ? () => setDone(true) : undefined} />}
     </>
   );
 

@@ -109,12 +109,20 @@ export function NewCreatorForm({ scrapingPlatforms }: { scrapingPlatforms: strin
         <FieldError state={state} name="price_eur" />
       </div>
       <div>
+        <label className="label" htmlFor="nc-fixed_price_eur">Precio fijo por vídeo (€, lo que cobra)</label>
+        <input className="input" {...f("fixed_price_eur")} type="number" min={1} max={100000} step="1" inputMode="numeric" placeholder="Vacío = según sus views" />
+        <p className="help">El mismo en todos los formatos y en todas las campañas, sin depender de sus views: no se negocia. Pide «Ajustar dinero».</p>
+        <FieldError state={state} name="fixed_price_eur" />
+      </div>
+      <div>
         <label className="label" htmlFor="nc-status">Estado</label>
         <select className="input" {...f("status")} defaultValue="pending">
           <option value="pending">Pendiente de revisión</option>
           <option value="approved">Aprobado (visible para artistas)</option>
+          <option value="onboarding">Que haga el alta él (sin revisión)</option>
         </select>
-        <p className="help">Apruébalo cuando hayas comprobado su cuenta.</p>
+        <p className="help">«Que haga el alta él»: le llega la invitación, completa el alta (datos, cuentas, edad) y sigue adelante salga lo que salga en sus cifras. Al terminarla queda aprobado.</p>
+        <FieldError state={state} name="status" />
       </div>
       <label className="flex items-center gap-2 text-sm" htmlFor="nc-ugc">
         <input id="nc-ugc" type="checkbox" name="accepts_ugc" defaultChecked />
