@@ -259,7 +259,7 @@ export const DEFAULT_STEPS: StepsContent = {
     { title: "Pon tu precio", text: "Propón tu precio dentro de tu rango y ve desde el principio cuánto vas a recibir. Si el artista te hace una contraoferta, tienes {plazo_respuesta} h para responder.", visual: "earnings" },
     { title: "Publica tu TikTok", text: "Cuando te aceptan, tienes {plazo_publicar} h para publicar el vídeo con la canción y pegar el enlace en tu panel.", visual: "none" },
     { title: "Cobra al aprobarse", text: "El artista tiene {plazo_revision} h para aprobarlo y el dinero pasa a tu saldo. Si tu vídeo es de los que más rinden, te llevas un premio de la bolsa de premios.", visual: "payment" },
-    { title: "Retira cuando quieras", text: "Sin comisión cuando tu saldo cumple {plazo_cobro} días o con un {comision_retirada} % si lo adelantas. A Revolut, gratis; a otro banco, {comision_banco}.", visual: "none" },
+    { title: "Retira cuando quieras", text: "Entero a los {plazo_cobro} días o con un {comision_retirada} % si lo quieres antes. A Revolut, gratis.", visual: "none" },
   ],
   earnings: {
     creator_name: "Tu creador",
@@ -350,10 +350,10 @@ export type FaqContent = z.infer<typeof faqSchema>;
  * {minimo_views} (mínimo para entrar como creador, de Parámetros).
  */
 export const DEFAULT_FAQ_ITEMS: FaqItem[] = [
-  { q: "¿Necesito muchos seguidores?", a: "Buscamos cuentas reales, con cara y vídeos recientes. Para entrar pedimos {minimo_seguidores} seguidores y una media de {minimo_views} views por vídeo en los últimos 30 días. ¿Te falta poco? Solicita igualmente: revisamos cada perfil." },
+  { q: "¿Necesito muchos seguidores?", a: "Buscamos cuentas reales, con cara y vídeos recientes. ¿Tienes menos de {minimo_seguidores} seguidores o views? Solicita igualmente: revisamos cada perfil." },
   { q: "¿Cuánto cobro?", a: "Lo que tú propones y el artista acepta, según tu alcance. Antes de enviar tu propuesta ves cuánto vas a recibir. Si tu vídeo es de los que más rinden, te llevas un premio." },
   { q: "¿Qué tipo de contenido puedo crear?", a: "Trend de baile, lip sync o fotos, con la canción de la campaña y tu cara. El brief te dice qué busca el artista." },
-  { q: "¿Tendré que pagar algo?", a: "Registrarte es gratis. Ves lo que recibes antes de proponer. Retirar no tiene comisión cuando tu saldo cumple {plazo_cobro} días desde que te llega; si lo adelantas, un {comision_retirada} % solo de la parte que aún no los tiene. A Revolut, gratis; a otro banco, {comision_banco}." },
+  { q: "¿Tendré que pagar algo?", a: "Registrarte es gratis. Ves lo que recibes antes de proponer. Retirar es gratis a los {plazo_cobro} días; antes, un {comision_retirada} % de esa parte. A Revolut, gratis; a otro banco, {comision_banco}." },
   { q: "¿Puedo participar desde cualquier país?", a: "Trabajamos con influencers de España y Europa. Para cobrar necesitas una cuenta con IBAN europeo." },
   { q: "¿Qué pasa si mi vídeo no cumple el brief?", a: "El artista lo aprueba o te pide cambios. Si borras o archivas el vídeo, no podrás retirar ese dinero hasta que lo vuelvas a publicar." },
   { q: "¿Cómo sé lo que pago?", a: "Tú decides a qué influencer pagas y cuánto, y solo se descuenta cada vídeo que apruebas. CPM máximo estimado de {cpm_maximo}." },
