@@ -1,7 +1,8 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { siteUrl } from "@/lib/env";
-import { logActivity } from "@/lib/db";
+import { logActivity, reportError } from "@/lib/db";
+import { signupCodeOf } from "@/lib/signup-codes";
 
 export const REF_RE = /^[a-z0-9]{6,12}$/i;
 
@@ -80,6 +81,28 @@ export async function applyReferral(userId: string, code: string | null | undefi
   const { error } = await admin.from("creators").update({ referred_by: referrer.user_id, referred_at: new Date().toISOString() }).eq("user_id", userId).is("referred_by", null);
   if (error) return false;
   await logActivity(userId, "referral.joined", "creator", referrer.user_id, { referred: userId, code, source });
+  return true;
+}
+
+/**
+ * Código de tipo de alta (RitmyaMacro / RitmyaMusica, bloque 6a): marca creators.signup_code. Mismas reglas que un
+ * referido: solo en el alta de un creador (cuenta de menos de 10 minutos) y una sola vez. Lo usan el registro con email
+ * y la vuelta del alta con Apple, Google o Discord (antes, con redes el código se perdía). true si era un código de tipo
+ * (aunque no se aplique), para no tratarlo después como referido.
+ */
+export async function applySignupCode(userId: string, raw: string | null | undefined, source: "signup" | "oauth"): Promise<boolean> {
+  const code = signupCodeOf(raw);
+  if (!code) return false;
+  const admin = createAdminClient();
+  const [{ data: me }, { data: profile }] = await Promise.all([
+    admin.from("creators").select("signup_code").eq("user_id", userId).maybeSingle(),
+    admin.from("profiles").select("created_at, role").eq("id", userId).maybeSingle(),
+  ]);
+  if (!me || me.signup_code || !profile || profile.role !== "creator") return true;
+  if (Date.now() - new Date(profile.created_at).getTime() > MAX_ACCOUNT_AGE_MIN * 60_000) return true;
+  const { error } = await admin.from("creators").update({ signup_code: code }).eq("user_id", userId).is("signup_code", null);
+  if (error) reportError("applySignupCode", error, { user: userId, code });
+  else await logActivity(userId, "creator.signup_code", "creator", userId, { code, source });
   return true;
 }
 
