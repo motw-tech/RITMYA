@@ -11,9 +11,10 @@ import { orgBillingStatus } from "@/lib/campaign-publish-rules";
 import { reportError } from "@/lib/db";
 
 /** Tipos de campaña de la pantalla «Crear» de la app (especificación de RITMYA, A_Crear). */
-const TYPES: { key: string; title: string; text: string; tag?: string; soon?: boolean }[] = [
+const TYPES: { key: string; title: string; text: string; tag?: string; soon?: boolean; href?: string }[] = [
   { key: "mediano", title: "Influencers de mediano alcance", text: "Muchas cuentas a la vez. Ellos te proponen precio. Tú aceptas o contraofertas.", tag: "Más usada" },
-  { key: "macro", title: "Macroinfluencers", text: "Perfiles grandes con precio fijo por vídeo.", soon: true },
+  // Activado en el bloque 6a (20/12/2026): Ritmya ya da de alta macroinfluencers con precio fijo.
+  { key: "macro", title: "Macroinfluencers", text: "Perfiles grandes con precio fijo por vídeo.", href: "/app/artista/macroinfluencers" },
   { key: "musica", title: "Creadores de contenido de música", text: "Cuentas que hablan de música y recomiendan canciones.", soon: true },
   { key: "eventos", title: "Eventos", text: "Crea contenido con influencers para promocionar tu canción o tu concierto.", soon: true },
 ];
@@ -33,11 +34,10 @@ export default async function NewOrgCampaign({ searchParams }: { searchParams: P
     );
   }
   // Primero se elige el tipo (en la app, el botón central del menú abre aquí; en la web, «+ Crear campaña», desde el
-  // 26/11/2026). «Influencers de mediano alcance» abre el formulario. Macroinfluencers sale como «Pronto» en la web y en
-  // la app mientras no haya perfiles dados de alta (auditoría de Joan, 05/12/2026); su página sigue en
-  // /app/artista/macroinfluencers para cuando se active.
+  // 26/11/2026). «Influencers de mediano alcance» abre el formulario; «Macroinfluencers», su apartado
+  // (/app/artista/macroinfluencers, activo desde el bloque 6a); el resto sigue «Pronto».
   if ((await searchParams).tipo !== "mediano") {
-    const types = TYPES.map((t) => ({ ...t, href: `/app/artista/campanas/nueva?tipo=${t.key}` }));
+    const types = TYPES.map((t) => ({ ...t, href: t.href ?? `/app/artista/campanas/nueva?tipo=${t.key}` }));
     return (
       <>
         <PageTitle title="Crear campaña" subtitle="¿Qué tipo de campaña quieres lanzar?" subtitleInApp />

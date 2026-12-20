@@ -173,7 +173,7 @@ export async function saveNiche(input: { niches: string[]; content_language: str
 }
 
 /** Último paso: audiencia y precio, validados juntos, y el perfil pasa a revisión (#29, #112, #115). */
-export async function savePrice(input: { price_eur: number; audience_country?: string }): Promise<ActionResult> {
+export async function savePrice(input: { price_eur: number; audience_country?: string; requested_eur?: number | null }): Promise<ActionResult> {
   const s = await requireRole("creator");
   const st = await onboardingState(s.userId);
   if ("error" in st) return fail(st.error);
@@ -188,7 +188,7 @@ export async function savePrice(input: { price_eur: number; audience_country?: s
   if (!me || missingDemographics(me)) return fail("Completa tu ciudad, fecha de nacimiento y género en el paso 1 antes de enviar tu perfil.");
   const ageProblem = birthDateError(me.birth_date!);
   if (ageProblem) return fail(ageProblem);
-  const r = await saveProfileAndPrice(s, { audience_country: input.audience_country, price_eur: input.price_eur }, { onboarding: true });
+  const r = await saveProfileAndPrice(s, { audience_country: input.audience_country, price_eur: input.price_eur, requested_eur: input.requested_eur ?? null }, { onboarding: true });
   if (!r.ok) return fail(r.error ?? "No se ha podido guardar.", r.field);
   revalidatePath("/app/creador", "layout");
   revalidatePath("/app/admin");

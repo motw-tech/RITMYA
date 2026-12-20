@@ -42,8 +42,8 @@ export function RegisterForm({ auth, refCode, invitedBy, artistOnly = false, ini
   // (auditoría 01/12/2026: debajo se perdía al registrarse con ellos). Fuera del <form>, va unida a él con `form`.
   const inviteBox = !refCode && (
     <div className="au-invite rounded-[14px] border border-brand/40 bg-brand/10 p-4">
-      <label className="au-label block text-sm font-bold" htmlFor="signup-ref">¿Te ha invitado alguien?</label>
-      <input className="vz-auth-input mt-2" id="signup-ref" name="ref" form="signup-form" placeholder="Código de invitación (opcional)" autoCapitalize="none" autoCorrect="off" spellCheck={false} maxLength={20} value={typedRef} onChange={(e) => setTypedRef(e.target.value.trim().toLowerCase())} />
+      <label className="au-label block text-sm font-bold" htmlFor="signup-ref">¿Te ha invitado alguien o tienes un código?</label>
+      <input className="vz-auth-input mt-2" id="signup-ref" name="ref" form="signup-form" placeholder="Código (opcional)" autoCapitalize="none" autoCorrect="off" spellCheck={false} maxLength={20} value={typedRef} onChange={(e) => setTypedRef(e.target.value.trim().toLowerCase())} />
     </div>
   );
 

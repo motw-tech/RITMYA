@@ -18,6 +18,7 @@ import { getTermsVersion } from "@/lib/terms";
 import { sendEmail, simpleMail } from "@/lib/email";
 import { siteUrl } from "@/lib/env";
 import { logActivity, reportError } from "@/lib/db";
+import { signupCodeOf } from "@/lib/signup-codes";
 import { markPasswordSet } from "@/lib/admin-users";
 import { forgetPushDevices } from "@/lib/push/cookie";
 
@@ -90,6 +91,12 @@ export async function signUp(_prev: AuthState, formData: FormData): Promise<Auth
     if (artist) {
       await createPendingArtist(data.user.id, d.email, d.full_name, d.org_name ?? d.full_name);
       if (d.ref) await applyArtistInviteLink(data.user.id, d.ref);
+    } else if (signupCodeOf(d.ref)) {
+      // Código de tipo (RitmyaMacro / RitmyaMusica): no es un referido; queda marcado para que Ritmya lo revise.
+      const code = signupCodeOf(d.ref);
+      const { error: codeError } = await admin.from("creators").update({ signup_code: code }).eq("user_id", data.user.id);
+      if (codeError) reportError("signUp: código de tipo", codeError, { user: data.user.id, code });
+      else await logActivity(data.user.id, "creator.signup_code", "creator", data.user.id, { code });
     } else if (d.ref) await applyReferral(data.user.id, d.ref, "signup");
   }
 

@@ -9,7 +9,7 @@ const KNOWN_ACTIONS = [
   // creadores y cuentas
   "creator.approved", "creator.changes", "creator.rejected", "creator.suspended", "creator.hidden", "creator.pending", "creator.update", "creator.email_changed",
   "creator.email_change_denied", "creator.create_manual", "creator.delete", "creator.delete_snapshot", "creator.anonymized", "creator.account_update",
-  "creator.account_delete", "creator.refresh_metrics", "creator.fiscal", "creator.resubmit", "creator.submitted", "creator.iban_changed",
+  "creator.account_delete", "creator.refresh_metrics", "creator.fiscal", "creator.resubmit", "creator.submitted", "creator.onboarded_by_invite", "creator.signup_code", "creator.fixed_price", "creator.iban_changed",
   "account.active", "account.suspended", "account.blocked", "account.reactivated", "account.linked", "account.rejected", "account.pending", "account.unlinked",
   "account.link_requested", "account.email_changed",
   // seguridad y admin

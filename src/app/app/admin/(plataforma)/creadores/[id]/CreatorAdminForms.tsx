@@ -289,14 +289,28 @@ export function DeletedCreatorPayoutForm({ creatorId, availableLabel, hasFiscal,
  * Macroinfluencer (16/11/2026): precio fijo por vídeo (lo que cobra el creador en sus colaboraciones macro, aparte de
  * las campañas normales) y comisión especial opcional. Los artistas lo ven en su apartado «Macroinfluencers».
  */
-export function CreatorMacroForm({ creatorId, v, generalFeePct, readOnly = false }: { creatorId: string; v: { macro: boolean; price_eur: number | null; fee_pct: number | null; content_creator?: boolean }; generalFeePct: number; readOnly?: boolean }) {
+export function CreatorMacroForm({ creatorId, v, generalFeePct, readOnly = false }: { creatorId: string; v: { macro: boolean; price_eur: number | null; fee_pct: number | null; content_creator?: boolean; fixed_eur?: number | null; signup_code?: "macro" | "music" | null; requested_eur?: number | null; admin_invited?: boolean }; generalFeePct: number; readOnly?: boolean }) {
   const [state, action, pending] = useActionState(setCreatorMacro, {} as ActionState);
-  const [on, setOn] = useState(v.macro);
+  // Alta con RitmyaMacro: se propone marcarlo con el precio que pidió (Ritmya lo valida al guardar).
+  const [on, setOn] = useState(v.macro || (v.signup_code === "macro" && v.price_eur == null));
   const f = (name: string) => ({ id: `cm-${name}`, name, ...fieldA11y(state, name) });
   return (
     <form onSubmit={keepOnSubmit(action)} className="grid gap-3 sm:grid-cols-2">
       <input type="hidden" name="id" value={creatorId} />
+      {v.signup_code && (
+        <p className="rounded-lg border border-brand/40 bg-brand/10 p-3 text-sm sm:col-span-2">
+          Se registró con el código de <strong>{v.signup_code === "macro" ? "macroinfluencer (RitmyaMacro)" : "creador de contenido de música (RitmyaMusica)"}</strong>
+          {v.requested_eur != null ? <> y dice que cobra <strong>{v.requested_eur.toLocaleString("es-ES")} € por vídeo</strong></> : null}. Revísalo y guarda la marca con el precio que acordéis.
+        </p>
+      )}
+      {v.admin_invited && <p className="text-xs text-muted sm:col-span-2">Lo dio de alta Ritmya: hace el alta él y queda aprobado al terminarla, sin revisión.</p>}
       <fieldset disabled={readOnly} className="contents">
+        <div className="sm:col-span-2">
+          <label className="label" htmlFor="cm-fixed_price_eur">Precio fijo en las campañas (€ por vídeo, lo que cobra)</label>
+          <input {...f("fixed_price_eur")} type="number" step="1" min={1} max={100000} className="input" defaultValue={v.fixed_eur ?? ""} placeholder="Vacío = según sus views" />
+          <p className="help">El mismo en todos los formatos y en todas las campañas, sin depender de sus views: el artista no puede negociarlo. Cambiarlo pide «Ajustar dinero»; vale para las propuestas nuevas.</p>
+          <FieldError state={state} name="fixed_price_eur" />
+        </div>
         <label className="flex items-start gap-2 text-sm sm:col-span-2">
           <input type="checkbox" name="macro" className="mt-0.5" checked={on} onChange={(e) => setOn(e.target.checked)} />
           <span>
@@ -305,7 +319,7 @@ export function CreatorMacroForm({ creatorId, v, generalFeePct, readOnly = false
           </span>
         </label>
         <label className="flex items-start gap-2 text-sm sm:col-span-2">
-          <input type="checkbox" name="content_creator" className="mt-0.5" defaultChecked={v.content_creator ?? false} />
+          <input type="checkbox" name="content_creator" className="mt-0.5" defaultChecked={v.content_creator || v.signup_code === "music"} />
           <span>
             <span className="font-medium">Es creador de contenido</span>
             <span className="block text-xs text-muted">Habla de música (no hace trends). Queda marcado para las campañas de «Creadores de contenido», que los artistas ven como «Pronto» hasta que se activen.</span>
@@ -315,7 +329,7 @@ export function CreatorMacroForm({ creatorId, v, generalFeePct, readOnly = false
           <>
             <div>
               <label className="label" htmlFor="cm-macro_price_eur">Precio fijo por vídeo (€, lo que cobra el creador)</label>
-              <input {...f("macro_price_eur")} type="number" step="1" min={1} className="input" defaultValue={v.price_eur ?? ""} required />
+              <input {...f("macro_price_eur")} type="number" step="1" min={1} className="input" defaultValue={v.price_eur ?? (v.signup_code === "macro" ? (v.requested_eur ?? "") : "")} required />
               <FieldError state={state} name="macro_price_eur" />
             </div>
             <div>
