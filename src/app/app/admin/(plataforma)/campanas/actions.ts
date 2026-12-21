@@ -742,6 +742,45 @@ export async function proposeForCreatorAdmin(_prev: ActionState, formData: FormD
   return { ok: true, info: `Propuesta de ${creator.name} enviada. La verá como enviada por Ritmya.` };
 }
 
+/**
+ * Plazo y formato de un creador dentro (21/12/2026: desde admin no se bloquea nada para siempre). El admin pone el plazo
+ * para entregar el vídeo que quiera (cuantas veces quiera, también si ya venció: vuelve a estar en plazo y la salida
+ * automática cuenta desde el nuevo) y cambia su formato a otro de la campaña (p. ej. de lip sync a fotos, para que
+ * pueda pegar el enlace de su publicación de fotos). No cambia el precio acordado.
+ */
+export async function adjustApplicationAdmin(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const s = await requireRole("admin");
+  const denied = permissionError(s.profile, "platform.manage");
+  if (denied) return { error: denied };
+  const p = z.object({
+    id: uuid(),
+    campaign_id: uuid(),
+    deadline: z.string().trim().max(20).optional(),
+    format: z.preprocess((v) => (v === "" || v == null ? undefined : v), z.enum(FORMATS).optional()),
+  }).safeParse(Object.fromEntries(formData));
+  if (!p.success) return invalid(p.error, { deadline: "Plazo", format: "Formato" });
+  const admin = createAdminClient();
+  const { data: app } = await admin.from("campaign_applications").select("id, campaign_id, creator_id, status, deadline_at, format").eq("id", p.data.id).maybeSingle();
+  if (!app || app.campaign_id !== p.data.campaign_id) return { error: "Ese creador no está en esta campaña." };
+  if (app.status !== "accepted") return { error: "Solo se cambia el plazo o el formato de un creador que está dentro." };
+  const { madridLocalToIso } = await import("@/lib/events");
+  const deadline = p.data.deadline ? madridLocalToIso(p.data.deadline) : null;
+  if (p.data.deadline && !deadline) return { error: "Escribe una fecha y hora válidas.", fieldErrors: { deadline: "No válida." } };
+  if (deadline && new Date(deadline) <= new Date()) return { error: "El nuevo plazo tiene que ser posterior a ahora.", fieldErrors: { deadline: "Ya ha pasado." } };
+  const patch: { deadline_at?: string; deadline_extended_at?: null; format?: Format } = {};
+  // Sin marcar «ya se le dio más tiempo»: si vuelve a vencer, el artista aún puede darle su prórroga.
+  if (deadline && deadline !== app.deadline_at) Object.assign(patch, { deadline_at: deadline, deadline_extended_at: null });
+  if (p.data.format && p.data.format !== app.format) patch.format = p.data.format;
+  if (!Object.keys(patch).length) return { error: "No has cambiado nada." };
+  const { error } = await admin.from("campaign_applications").update(patch).eq("id", app.id).eq("status", "accepted");
+  if (error) return { error: dbErrorMessage(error) };
+  await audit(s.userId, "application.adjusted_by_admin", "campaign", app.campaign_id, { application_id: app.id, creator_id: app.creator_id, from: { deadline_at: app.deadline_at, format: app.format }, to: patch });
+  revalidatePath(`/app/admin/campanas/${app.campaign_id}`);
+  revalidatePath("/app/artista", "layout");
+  revalidatePath("/app/creador", "layout");
+  return { ok: true, info: "Guardado. El creador ya lo ve en su campaña." };
+}
+
 /** Envía el enlace del vídeo publicado de un creador en su nombre (queda marcado «Enviado por Ritmya en tu nombre»). */
 export async function sendVideoLinkAdmin(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");

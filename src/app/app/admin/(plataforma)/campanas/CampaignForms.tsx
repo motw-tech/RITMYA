@@ -4,7 +4,7 @@ import { keepOnSubmit } from "@/lib/keep-form";
 import Link from "next/link";
 import { useActionState, useId, useRef, useState, useTransition } from "react";
 import type { Campaign, CampaignStatus } from "@/lib/database.types";
-import { createCampaign, decideApplicationAdmin, deleteCampaign, duplicateCampaign, removeCreatorAdmin, reviewVideoAdmin, setCampaignStatus, strikeAdmin, updateCampaign } from "./actions";
+import { adjustApplicationAdmin, createCampaign, decideApplicationAdmin, deleteCampaign, duplicateCampaign, removeCreatorAdmin, reviewVideoAdmin, setCampaignStatus, strikeAdmin, updateCampaign } from "./actions";
 import { Icon } from "@/components/app/icons";
 import { clampEur, PriceSlider } from "@/components/app/creator/PriceSlider";
 import { CampaignFields } from "@/components/app/campaign/CampaignFields";
@@ -340,6 +340,35 @@ export function RemoveCreatorAdmin({ id, campaignId }: { id: string; campaignId:
       <input id={`rm-${id}`} name="reason" className="input max-w-64 text-xs" placeholder="Motivo (lo verá el creador)" required minLength={3} maxLength={500} />
       <button className="btn-secondary px-3 text-xs text-danger" disabled={pending}>Confirmar baja</button>
       <button type="button" className="btn-ghost px-2 text-xs" onClick={() => setOpen(false)}>Cancelar</button>
+      <FormMsg state={state} className="w-full" />
+    </form>
+  );
+}
+
+/** Plazo y formato de un creador dentro (adjustApplicationAdmin): sin límite de veces, también si ya está fuera de plazo. */
+export function AdjustApplicationAdmin({ id, campaignId, deadlineLocal, format, formats }: { id: string; campaignId: string; deadlineLocal: string; format: string | null; formats: { value: string; label: string }[] }) {
+  const [state, action, pending] = useActionState(adjustApplicationAdmin, {} as CampaignState);
+  const [open, setOpen] = useState(false);
+  if (!open) return <button type="button" className="btn-ghost px-2 text-xs" onClick={() => setOpen(true)}>Cambiar plazo o formato</button>;
+  return (
+    <form action={action} className="flex w-full flex-wrap items-end gap-2 rounded-lg border border-border bg-background p-2">
+      <input type="hidden" name="id" value={id} />
+      <input type="hidden" name="campaign_id" value={campaignId} />
+      <div>
+        <label className="label text-xs" htmlFor={`dl-${id}`}>Plazo para entregar (hora de Madrid)</label>
+        <input id={`dl-${id}`} name="deadline" type="datetime-local" className="input text-xs" defaultValue={deadlineLocal} />
+      </div>
+      {formats.length > 1 && (
+        <div>
+          <label className="label text-xs" htmlFor={`fmt-${id}`}>Formato</label>
+          <select id={`fmt-${id}`} name="format" className="input text-xs" defaultValue={format ?? ""}>
+            {!format && <option value="">—</option>}
+            {formats.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
+          </select>
+        </div>
+      )}
+      <button className="btn-secondary px-3 text-xs" disabled={pending}>Guardar</button>
+      <button type="button" className="btn-ghost px-2 text-xs" onClick={() => setOpen(false)}>Cerrar</button>
       <FormMsg state={state} className="w-full" />
     </form>
   );

@@ -14,7 +14,7 @@ import { primaryAccount } from "@/lib/creators";
 import { PrivateFileLink } from "../../dinero/AdminMoneyForms";
 import { CampaignPerformance } from "@/components/app/CampaignPerformance";
 import { PublicationPanel } from "@/components/app/PublicationPanel";
-import { ApplicationDecision, DeleteCampaignButton, EditCampaignForm, ReleaseCommitmentAdmin, RemoveCreatorAdmin, StatusButtons, StrikeAdmin, VideoReview } from "../CampaignForms";
+import { AdjustApplicationAdmin, ApplicationDecision, DeleteCampaignButton, EditCampaignForm, ReleaseCommitmentAdmin, RemoveCreatorAdmin, StatusButtons, StrikeAdmin, VideoReview } from "../CampaignForms";
 import { budgetUsedCents, canRequestChanges, isOverdue } from "@/lib/campaign-rules";
 import { BudgetRequestButtons, CampaignReviewButtons, ChangeRequestButtons } from "../RevisionButtons";
 import { FIELD_LABEL, MIN_BRIEF, type ChangeField } from "@/lib/campaign-form";
@@ -36,6 +36,7 @@ import { campaignServices, contentTypeInfo, SERVICE_INFO, SERVICE_KEYS } from "@
 import { CampaignServiceBadges, CampaignFormatBadges } from "@/components/app/campaign/CampaignTypeBadge";
 import { campaignFormats, cpmsForFormats, defaultFormatCpms, FORMAT_INFO, formatLabel, parseCpmByFormat, rangeText, usesFormatCpm } from "@/lib/campaign-formats";
 import { MIN_PRICE_CENTS } from "@/lib/cpm-tiers";
+import { isoToMadridLocal } from "@/lib/events";
 import { getPricingParams } from "@/lib/config";
 
 // Pegar el enlace en nombre del creador lee el vídeo y abre enlaces cortos: más que el límite por defecto.
@@ -253,6 +254,7 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
                       {(a.status === "removed" || a.status === "rejected") && a.counter_note && <p className="mt-1 text-xs text-danger">Motivo: {a.counter_note}</p>}
                       {canManage && <div className="mt-2 flex flex-wrap items-center gap-2">
                         <ApplicationDecision id={a.id} campaignId={c.id} status={a.status} expectedCents={a.status === "countered" ? a.counter_cents : a.proposed_cents} priceLabel={gp(a.status === "countered" ? a.counter_cents : a.proposed_cents)} minCents={toOrgPrice(Math.max(MIN_PRICE_CENTS, a.band_min_cents ?? MIN_PRICE_CENTS), svc)} floorCents={toOrgPrice(flow.block_below_range && a.band_min_cents != null ? Math.max(MIN_PRICE_CENTS, a.band_min_cents) : MIN_PRICE_CENTS, svc)} maxCents={a.band_max_cents != null ? toOrgPrice(a.band_max_cents, svc) : null} startCents={toOrgPrice(a.proposed_cents, svc)} />
+                        {a.status === "accepted" && <AdjustApplicationAdmin id={a.id} campaignId={c.id} deadlineLocal={isoToMadridLocal(a.deadline_at)} format={a.format} formats={[...new Set([...campaignFormats(c), ...(a.format ? [a.format] : [])])].map((f) => ({ value: f, label: formatLabel(f) }))} />}
                         {a.status === "accepted" && <RemoveCreatorAdmin id={a.id} campaignId={c.id} />}
                         {a.status === "accepted" && <StrikeAdmin creatorId={a.creator_id} campaignId={c.id} canPenalize={canMoney} />}
                       </div>}
