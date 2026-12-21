@@ -146,11 +146,13 @@ export function StatusButtons({ id, status, orgPaused = false }: { id: string; s
 /**
  * `minCents`/`maxCents` (en bruto, como lo ve el artista): rango del creador guardado al proponer. Con él, la
  * contraoferta se elige con una barra entre el mínimo y el máximo, como en el panel del artista (Joan, 18/12/2026).
+ * `floorCents`: lo menos que se puede escribir. Es su mínimo si en Parámetros está «No dejar bajar del mínimo del rango
+ * del creador»; si no, 1 € para el creador (B7). La barra va de céntimo en céntimo para llegar a los extremos con céntimos.
  */
-export function ApplicationDecision({ id, campaignId, status, expectedCents = null, priceLabel = "", minCents = null, maxCents = null, startCents = null }: { id: string; campaignId: string; status: string; expectedCents?: number | null; priceLabel?: string; minCents?: number | null; maxCents?: number | null; startCents?: number | null }) {
+export function ApplicationDecision({ id, campaignId, status, expectedCents = null, priceLabel = "", minCents = null, floorCents = null, maxCents = null, startCents = null }: { id: string; campaignId: string; status: string; expectedCents?: number | null; priceLabel?: string; minCents?: number | null; floorCents?: number | null; maxCents?: number | null; startCents?: number | null }) {
   const [state, action, pending] = useActionState(decideApplicationAdmin, {} as CampaignState);
   const [counter, setCounter] = useState(false);
-  const bar = minCents != null && maxCents != null && maxCents > minCents ? { min: minCents / 100, max: maxCents / 100 } : null;
+  const bar = minCents != null && maxCents != null && maxCents > minCents ? { min: minCents / 100, max: maxCents / 100, floor: Math.min(floorCents ?? minCents, minCents) / 100 } : null;
   const [counterEur, setCounterEur] = useState<number>(() => (bar ? clampEur((startCents ?? maxCents ?? 0) / 100, bar.min, bar.max) : Number.NaN));
   const uid = useId();
   if (status !== "requested" && status !== "countered") return state.error || state.ok ? <FormMsg state={state} /> : null;
@@ -173,9 +175,9 @@ export function ApplicationDecision({ id, campaignId, status, expectedCents = nu
         <>
           {bar ? (
             <div className="w-full max-w-sm">
-              <label className="text-xs text-muted" htmlFor={`${uid}-counter`}>Contraoferta por vídeo (para el artista), entre su mínimo y su máximo</label>
-              <PriceSlider id={`${uid}-counter`} label="Contraoferta en euros por vídeo" value={counterEur} onChange={setCounterEur} min={bar.min} max={bar.max} />
-              <input type="hidden" name="counter_eur" value={Number.isFinite(counterEur) ? String(clampEur(counterEur, bar.min, bar.max)) : ""} />
+              <label className="text-xs text-muted" htmlFor={`${uid}-counter`}>Contraoferta por vídeo (para el artista), entre su mínimo y su máximo{bar.floor < bar.min ? " (escribiendo, puede ser menos)" : ""}</label>
+              <PriceSlider id={`${uid}-counter`} label="Contraoferta en euros por vídeo" value={counterEur} onChange={setCounterEur} min={bar.min} max={bar.max} step={0.01} inputMin={bar.floor} />
+              <input type="hidden" name="counter_eur" value={Number.isFinite(counterEur) ? String(clampEur(counterEur, bar.floor, bar.max)) : ""} />
             </div>
           ) : (
             <>

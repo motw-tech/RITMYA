@@ -250,7 +250,7 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
                       )}
                       {(a.status === "removed" || a.status === "rejected") && a.counter_note && <p className="mt-1 text-xs text-danger">Motivo: {a.counter_note}</p>}
                       {canManage && <div className="mt-2 flex flex-wrap items-center gap-2">
-                        <ApplicationDecision id={a.id} campaignId={c.id} status={a.status} expectedCents={a.status === "countered" ? a.counter_cents : a.proposed_cents} priceLabel={gp(a.status === "countered" ? a.counter_cents : a.proposed_cents)} minCents={toOrgPrice(Math.max(MIN_PRICE_CENTS, a.band_min_cents ?? MIN_PRICE_CENTS), svc)} maxCents={a.band_max_cents != null ? toOrgPrice(a.band_max_cents, svc) : null} startCents={toOrgPrice(a.proposed_cents, svc)} />
+                        <ApplicationDecision id={a.id} campaignId={c.id} status={a.status} expectedCents={a.status === "countered" ? a.counter_cents : a.proposed_cents} priceLabel={gp(a.status === "countered" ? a.counter_cents : a.proposed_cents)} minCents={toOrgPrice(Math.max(MIN_PRICE_CENTS, a.band_min_cents ?? MIN_PRICE_CENTS), svc)} floorCents={toOrgPrice(flow.block_below_range && a.band_min_cents != null ? Math.max(MIN_PRICE_CENTS, a.band_min_cents) : MIN_PRICE_CENTS, svc)} maxCents={a.band_max_cents != null ? toOrgPrice(a.band_max_cents, svc) : null} startCents={toOrgPrice(a.proposed_cents, svc)} />
                         {a.status === "accepted" && <RemoveCreatorAdmin id={a.id} campaignId={c.id} />}
                         {a.status === "accepted" && <StrikeAdmin creatorId={a.creator_id} campaignId={c.id} canPenalize={canMoney} />}
                       </div>}

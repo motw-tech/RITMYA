@@ -152,7 +152,7 @@ const ownPath = (kind: UploadKind, userId: string, path: string) => {
 export async function removeUpload(kind: UploadKind, userId: string, path: string | null | undefined) {
   if (!path || !ownPath(kind, userId, path)) return;
   const admin = createAdminClient();
-  // Nunca se borra un archivo que ya justifica algo (un vídeo enviado, una factura o una grabación registrada).
+  // Nunca se borra un archivo que ya justifica algo (un vídeo o borrador enviado, una factura o una grabación registrada).
   const used =
     kind === "video"
       ? await admin.from("campaign_videos").select("id").eq("file_path", path).limit(1)
@@ -162,6 +162,11 @@ export async function removeUpload(kind: UploadKind, userId: string, path: strin
           ? await admin.from("stats_uploads").select("id").eq("video_path", path).limit(1)
           : await admin.from("creators").select("user_id").like("avatar_url", `%/${path}`).limit(1);
   if (used.error || used.data?.length) return;
+  // Un vídeo también puede ser el borrador de una colaboración ya enviado (collab_steps): tampoco se borra.
+  if (kind === "video") {
+    const draft = await admin.from("collab_steps").select("id").eq("file_path", path).limit(1);
+    if (draft.error || draft.data?.length) return;
+  }
   const { error } = await admin.storage.from(UPLOAD_RULES[kind].bucket).remove([path]);
   if (error) reportError("removeUpload", error, { path });
 }

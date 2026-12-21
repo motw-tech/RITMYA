@@ -108,6 +108,9 @@ describe("reglas de estado", () => {
     expect(canWithdrawFromEvent("accepted", published.starts_at, now)).toBeNull();
     expect(canWithdrawFromEvent("rejected", published.starts_at, now)).not.toBeNull();
     expect(canWithdrawFromEvent("pending", "2026-11-05T11:00:00Z", now)).toMatch(/empezado/);
+    // B3: en un evento cancelado no se cancela la plaza (la organización recibía un aviso falso de plaza libre).
+    expect(canWithdrawFromEvent("accepted", published.starts_at, now, "cancelled")).toMatch(/cancelado/);
+    expect(canWithdrawFromEvent("accepted", published.starts_at, now, "closed")).toBeNull();
   });
   it("fase de un evento publicado", () => {
     expect(eventPhase(published, now).label).toBe("Publicado");

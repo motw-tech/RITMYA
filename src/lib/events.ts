@@ -241,8 +241,9 @@ export function canApplyToEvent(e: EventLike, accepted: number, mine: EventAppli
   return eventOpenForApplications(e, accepted, now);
 }
 
-/** Cancelar su solicitud: pendiente o aceptada y antes de que empiece el evento. */
-export function canWithdrawFromEvent(mine: EventApplicationStatus | null, startsAt: string, now = new Date()): No {
+/** Cancelar su solicitud: pendiente o aceptada, con el evento sin cancelar (B3) y antes de que empiece (igual que event_withdraw). */
+export function canWithdrawFromEvent(mine: EventApplicationStatus | null, startsAt: string, now = new Date(), status?: EventLike["status"]): No {
+  if (status === "cancelled") return "El evento está cancelado: no hace falta cancelar la plaza.";
   if (mine !== "pending" && mine !== "accepted") return "No tienes una solicitud activa en este evento.";
   if (new Date(startsAt) <= now) return "El evento ya ha empezado.";
   return null;
