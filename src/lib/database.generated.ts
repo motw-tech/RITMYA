@@ -3895,11 +3895,7 @@ export type Database = {
         Returns: Json
       }
       admin_reopen_video: {
-        Args: {
-          p_actor: string
-          p_reason: string
-          p_video: string
-        }
+        Args: { p_actor: string; p_reason: string; p_video: string }
         Returns: Json
       }
       admin_request_payout: {
@@ -3907,11 +3903,7 @@ export type Database = {
         Returns: Json
       }
       admin_reverse_video: {
-        Args: {
-          p_actor: string
-          p_reason: string
-          p_video: string
-        }
+        Args: { p_actor: string; p_reason: string; p_video: string }
         Returns: Json
       }
       admin_set_campaign_budget: {
