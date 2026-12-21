@@ -176,7 +176,7 @@ export default async function AdminOutreach({ searchParams }: { searchParams: Pr
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead className="text-left text-xs uppercase tracking-wide text-muted"><tr><th className="py-2">Creador</th><th className="py-2">Email</th><th className="py-2 text-right">Seguidores</th><th className="py-2 text-right">Views medias</th><th className="py-2">Estado</th><th className="py-2" /></tr></thead>
+              <thead className="text-left text-xs uppercase tracking-wide text-muted"><tr><th className="py-2">Creador</th><th className="py-2">Email</th><th className="py-2 text-right">Seguidores</th><th className="py-2 text-right">Mediana de views</th><th className="py-2">Estado</th><th className="py-2" /></tr></thead>
               <tbody className="divide-y divide-border">
                 {rows.map((l) => {
                   const st = STATUS[l.status] ?? { label: l.status, tone: "" };

@@ -97,7 +97,7 @@ export function StatsReviewForm({ id, status, adminNote, audience, prefillFrom, 
         </label>
         {apply && (
           <div className="mt-2 max-w-xs">
-            <label className="label" htmlFor={`${uid}-account_median`}>Views medias por vídeo (ahora {accountMedian != null ? formatNumber(accountMedian) : "sin dato"})</label>
+            <label className="label" htmlFor={`${uid}-account_median`}>Mediana de views por vídeo (ahora {accountMedian != null ? formatNumber(accountMedian) : "sin dato"})</label>
             <input {...f("account_median")} type="number" min={0} step={1} className="input" value={median} onChange={(e) => setMedian(e.target.value)} required aria-invalid={localErr || state.fieldErrors?.account_median ? true : undefined} />
             <FieldError state={state} name="account_median" />
             {localErr && <p role="alert" className="mt-1 text-xs text-danger">{localErr}</p>}
