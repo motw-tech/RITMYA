@@ -37,7 +37,7 @@ export function CampaignFlowForm({ initial, version: initialVersion, readers }: 
             <option value="approval">Al aprobar el vídeo</option>
             <option value="publication">Al verificar la publicación</option>
           </select>
-          <p className="help">Por defecto, al aprobar el vídeo (lo que aprueba el artista se paga en ese momento). Con «al verificar», el precio queda comprometido en el presupuesto al aprobar y se carga al verificar el enlace. Solo afecta a los vídeos que se aprueben a partir del cambio.</p>
+          <p className="help">Al aprobar, o al verificar el enlace. Vale para los vídeos que se aprueben desde el cambio.</p>
         </div>
         <div className="sm:col-span-2">
           <p className="text-sm font-semibold">Reglas de campaña y precio</p>
@@ -47,7 +47,7 @@ export function CampaignFlowForm({ initial, version: initialVersion, readers }: 
           <label className="label" htmlFor="flow-prize_min_ratio">Mínimo para entrar en el ranking de premios (× la media)</label>
           <input id="flow-prize_min_ratio" type="text" inputMode="decimal" className="input" value={ratio} onChange={(e) => setRatio(e.target.value)} aria-invalid={errors.prize_min_ratio ? true : undefined} aria-describedby={errors.prize_min_ratio ? "flow-prize_min_ratio-err" : undefined} />
           {errors.prize_min_ratio && <p id="flow-prize_min_ratio-err" role="alert" className="mt-1 text-xs text-danger">{errors.prize_min_ratio}</p>}
-          <p className="help">Solo puntúan los vídeos con al menos este múltiplo de la mediana de views del creador (1,1 = un 10 % más). Lo que no se adjudica vuelve a la organización. De {PRIZE_RATIO_LIMITS[0]} a {PRIZE_RATIO_LIMITS[1]}.</p>
+          <p className="help">Múltiplo de su mediana para puntuar (1,1 = +10 %). De {PRIZE_RATIO_LIMITS[0]} a {PRIZE_RATIO_LIMITS[1]}.</p>
         </div>
         {num("prize_settle_days", "Días tras el cierre para repartir los premios", "El ranking se cierra y se paga estos días después de terminar la campaña, con las views de cada vídeo en ese momento.")}
         {num("stats_refresh_days", "Días entre lecturas de las cifras del creador", "Las cifras de cada cuenta se vuelven a leer solas con esta frecuencia, y el creador solo puede pulsar «Actualizar cifras» una vez en este plazo.")}
@@ -57,11 +57,11 @@ export function CampaignFlowForm({ initial, version: initialVersion, readers }: 
             <input type="checkbox" checked={v.block_below_range} onChange={(e) => set({ block_below_range: e.target.checked })} />
             No dejar bajar del mínimo del rango del creador
           </label>
-          <p className="help">El rango se guarda al proponer. Con la casilla marcada, ni la propuesta, ni la contraoferta, ni la aceptación pueden quedar por debajo de su mínimo (sin ella, desde 1 €). Por encima de su máximo no se puede nunca.</p>
+          <p className="help">Marcado: nada por debajo de su mínimo. Por encima del máximo, nunca.</p>
         </div>
         <div className="sm:col-span-2">
           <p className="text-sm font-semibold">Plazos automáticos</p>
-          <p className="help">Los revisa una tarea cada hora. No corren con la campaña o la organización en pausa, ni en las propuestas a macroinfluencers.</p>
+          <p className="help">Se revisan cada hora; no corren en pausa ni con macroinfluencers.</p>
         </div>
         {num("counter_hours", "Horas para responder a una contraoferta", `El creador la acepta o la rechaza en este tiempo${counterWarnText(nums.counter_warn_hours)}. Si no responde, sale de la campaña.`)}
         {num("counter_warn_hours", "Aviso antes de que caduque una contraoferta (horas)", "Cuántas horas antes de que caduque una contraoferta avisamos al creador. 0 = sin aviso.")}
@@ -77,7 +77,7 @@ export function CampaignFlowForm({ initial, version: initialVersion, readers }: 
             <input type="checkbox" checked={v.auto_verify} onChange={(e) => set({ auto_verify: e.target.checked })} />
             Comprobar los enlaces automáticamente (TikTok con Chartex; Instagram y YouTube con Apify)
           </label>
-          <p className="help">{readers.tiktok || readers.others ? "Comprueba que es público, de la cuenta vinculada (por el id de la cuenta si lo tenemos) y con el formato de su propuesta (fotos o vídeo). Lo que el artista ya aprobó queda aprobado: las dudas te llegan como nota interna en la bandeja. Lo demás que no se pueda comprobar pasa a revisión manual." : "No hay clave de Chartex ni APIFY_TOKEN: todos los enlaces se revisan a mano."}{readers.tiktok !== readers.others ? (readers.tiktok ? " Sin APIFY_TOKEN, los de Instagram y YouTube se revisan a mano." : " Sin la clave de Chartex, los de TikTok se revisan a mano.") : ""}</p>
+          <p className="help">{readers.tiktok || readers.others ? "Comprueba que es público, de su cuenta y del formato pedido. Lo dudoso pasa a revisión manual." : "Sin Chartex ni APIFY_TOKEN: todos se revisan a mano."}{readers.tiktok !== readers.others ? (readers.tiktok ? " Instagram y YouTube, a mano (sin APIFY_TOKEN)." : " TikTok, a mano (sin Chartex).") : ""}</p>
         </div>
         <div>
           <label className="label">Antes de cada cobro</label>
@@ -85,7 +85,7 @@ export function CampaignFlowForm({ initial, version: initialVersion, readers }: 
             <input type="checkbox" checked={v.payout_check_publications} onChange={(e) => set({ payout_check_publications: e.target.checked })} />
             Comprobar que los vídeos que se cobran siguen publicados
           </label>
-          <p className="help">Al pedir un cobro se vuelven a leer sus vídeos. Lo de un vídeo borrado o archivado no se paga hasta que lo vuelva a publicar: «Esta campaña no la puedes cobrar porque has borrado o archivado el vídeo».</p>
+          <p className="help">Al pedir un cobro se releen sus vídeos: lo borrado o archivado no se paga.</p>
         </div>
       </div>
       <div className="mt-4 flex flex-wrap items-center gap-3">

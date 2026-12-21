@@ -24,10 +24,7 @@ export function ProposalActions({ id, link, email, name, status, expired, canMan
           <a className="btn-secondary" href={link} target="_blank" rel="noreferrer">Ver</a>
           <a className="btn-secondary" href={whatsapp} target="_blank" rel="noreferrer">WhatsApp</a>
         </div>
-        <p className="help">
-          El cliente la ve cuando está «Enviada» (en borrador solo la ves tú). Para aceptarla tiene que escribir el email del
-          destinatario: sin email solo puede escribirnos. Desde ahí se guarda en PDF.
-        </p>
+        <p className="help">El cliente la ve cuando está «Enviada». Para aceptarla escribe el email del destinatario.</p>
       </div>
 
       {canManage && (
@@ -51,7 +48,7 @@ export function ProposalActions({ id, link, email, name, status, expired, canMan
             ) : status === "accepted" ? (
               <p className="help">Ya está aceptada: no hace falta volver a enviarla.</p>
             ) : (
-              <p className="help">Añade su email en el formulario y guarda para enviarla desde aquí. También puedes copiar el enlace.</p>
+              <p className="help">Añade su email y guarda para enviarla, o copia el enlace.</p>
             )}
           </div>
 
@@ -62,7 +59,7 @@ export function ProposalActions({ id, link, email, name, status, expired, canMan
               <option value="sent">Enviada</option>
               <option value="accepted">Aceptada</option>
             </select>
-            <p className="help">Cámbialo a mano si la enviaste por otro lado o la aceptaron por teléfono. «Caducada» sale sola al pasar la fecha.</p>
+            <p className="help">Para cuando la enviaste por otro lado. «Caducada» sale sola.</p>
           </div>
 
           <FormMsg state={state} okText="Hecho." />

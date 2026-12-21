@@ -13,7 +13,7 @@ export default async function Page() {
   const unavailable = [...off].map((t) => (t.startsWith("/") ? t : `/#${t}`));
   return (
     <>
-      <PageTitle title="Menú (header y footer)" intro="Los enlaces de arriba y de abajo de la web pública y los datos de contacto. Los enlaces a secciones ocultas o vacías no se muestran hasta que tengan contenido." />
+      <PageTitle title="Menú (header y footer)" intro="Enlaces del menú y del pie, y datos de contacto." />
       <NavForm initial={nav} hasDraft={drafts.has("public.nav")} version={drafts.version("public.nav")} unavailable={unavailable} />
       <History sectionKey="public.nav" />
     </>

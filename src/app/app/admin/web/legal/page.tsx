@@ -10,7 +10,7 @@ export default async function Page() {
   const [legal, drafts] = await Promise.all([getLegal("editor"), getDraftKeys()]);
   return (
     <>
-      <PageTitle title="Legal" intro="Aviso legal, privacidad, cookies y términos de /legal. Los porcentajes de comisión se leen de Parámetros." />
+      <PageTitle title="Legal" intro="Aviso legal, privacidad, cookies y términos." />
       <LegalForm initial={legal} hasDraft={drafts.has("public.legal")} version={drafts.version("public.legal")} defaults={LEGAL_DEFAULTS} />
       <History sectionKey="public.legal" />
     </>

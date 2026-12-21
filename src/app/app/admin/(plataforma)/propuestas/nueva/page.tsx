@@ -12,7 +12,7 @@ export default async function NewProposal() {
   const [prices, commissions] = await Promise.all([getServicePrices(), getCommissions()]);
   return (
     <>
-      <PageTitle title="Nueva propuesta" back={{ href: "/app/admin/propuestas", label: "Propuestas" }} intro="El total se calcula mientras escribes. Al crearla tendrás el enlace para compartirla o enviarla por correo." />
+      <PageTitle title="Nueva propuesta" back={{ href: "/app/admin/propuestas", label: "Propuestas" }} intro="El total se calcula mientras escribes." />
       <ProposalForm
         initial={{ recipient_name: "", recipient_company: "", recipient_email: "", notes: "", valid_until: addDays(todayMadrid(), 30), draft: { budget_eur: 1000, budget_discount: null, service: "none", service_discount: null, extras: [], discount: null } }}
         prices={prices}

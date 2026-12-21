@@ -37,7 +37,7 @@ export function MinimumForm({ initial, version: initialVersion }: { initial: Cre
           </div>
         ))}
       </div>
-      <p className="help mt-3">Solo cuenta TikTok: Instagram y YouTube ni suman ni bloquean. Sin llegar, el creador no puede enviar su perfil a revisión; aprobarlo igualmente pide el motivo y queda registrado. Los creadores ya aprobados no cambian.</p>
+      <p className="help mt-3">Solo cuenta TikTok. Sin llegar, no puede enviar su perfil a revisión.</p>
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <button type="button" className="btn-primary" onClick={save} disabled={pending}>{pending ? "Guardando…" : "Guardar mínimo"}</button>
         <FormMsg state={state} okText="Guardado." />

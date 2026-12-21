@@ -89,7 +89,7 @@ export function VideoManager({
               <Field label="Comentarios">{(p) => <input {...p} className="input" maxLength={20} value={row.comments ?? ""} onChange={(e) => upd(i, { comments: e.target.value })} placeholder="20" />}</Field>
               <Field label="Compartidos">{(p) => <input {...p} className="input" maxLength={20} value={row.shares ?? ""} onChange={(e) => upd(i, { shares: e.target.value })} placeholder="175" />}</Field>
             </div>
-            <p className="help sm:col-span-2">Pon las cifras reales del vídeo publicado (o déjalas vacías).</p>
+            <p className="help sm:col-span-2">Cifras reales del vídeo, o vacías.</p>
             <RowTools i={i} n={rows.length} onMove={(d) => ed.set((xs) => moveItem(xs, i, d))} onRemove={() => ed.set((xs) => xs.filter((_, k) => k !== i))} />
           </div>
         </fieldset>
@@ -98,7 +98,7 @@ export function VideoManager({
         + Añadir vídeo
       </button>
       <SaveBar ed={ed} previewPath={configKey === "public.auth_videos" ? "/entrar" : "/"} busy={busy > 0} publishLabel={saveLabel} />
-      <p className="help">Consejo: clips de 6–10 segundos, en vertical, sin texto importante en los bordes. El orden de aquí es el orden en la web.</p>
+      <p className="help">Clips de 6–10 s en vertical. Este orden es el de la web.</p>
     </div>
   );
 }

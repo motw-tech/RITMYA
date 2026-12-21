@@ -60,7 +60,7 @@ export function OutreachConfigForm({ initial, version, canEdit }: { initial: Out
         </span>
       </label>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Field label="Correos al día" help="Primeros correos + recordatorios. Empieza en 20–40 y sube poco a poco: un dominio nuevo que manda 200 el primer día acaba en spam." error={err("daily_limit")}>{(id) => <input id={id} type="number" className="input" value={v.daily_limit} onChange={(e) => set({ daily_limit: e.target.value })} />}</Field>
+        <Field label="Correos al día" help="Empieza en 20–40 y sube poco a poco para no caer en spam." error={err("daily_limit")}>{(id) => <input id={id} type="number" className="input" value={v.daily_limit} onChange={(e) => set({ daily_limit: e.target.value })} />}</Field>
         <Field label="Recordatorio a los (días)" help="Si no se registra ni se da de baja. 0 = sin recordatorio." error={err("follow_up_days")}>{(id) => <input id={id} type="number" className="input" value={v.follow_up_days} onChange={(e) => set({ follow_up_days: e.target.value })} />}</Field>
         <Field label="Seguidores mínimos" help="Por debajo no se guarda el contacto." error={err("min_followers")}>{(id) => <input id={id} type="number" className="input" value={v.min_followers} onChange={(e) => set({ min_followers: e.target.value })} />}</Field>
         <Field label="Seguidores máximos" help="Por encima tampoco (ya tienen agencia)." error={err("max_followers")}>{(id) => <input id={id} type="number" className="input" value={v.max_followers} onChange={(e) => set({ max_followers: e.target.value })} />}</Field>
@@ -77,7 +77,7 @@ export function OutreachConfigForm({ initial, version, canEdit }: { initial: Out
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={v.expand_hashtags} onChange={(e) => set({ expand_hashtags: e.target.checked })} /> Sus hashtags más usados pasan a ser búsquedas</label>
           <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" checked={v.auto_seed_signups} onChange={(e) => set({ auto_seed_signups: e.target.checked })} /> Bola de nieve: cada contacto que se registra pasa a ser semilla</label>
         </div>
-        <p className="help">Las menciones en sus vídeos se exploran siempre. Cada semilla se vuelve a explorar cada 14 días.</p>
+        <p className="help">Cada semilla se vuelve a explorar cada 14 días.</p>
       </div>
       <div className="grid gap-5 lg:grid-cols-2">
         <div className="space-y-4">

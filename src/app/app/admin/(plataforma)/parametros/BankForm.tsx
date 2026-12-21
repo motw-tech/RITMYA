@@ -38,14 +38,14 @@ export function BankForm({ initial, version: initialVersion, readOnly }: { initi
           </div>
         ))}
       </div>
-      <p className="help mt-3">Salen en cada factura como «Forma de pago: transferencia bancaria». Se copian al emitirla: cambiarlos no toca las ya emitidas. Sin IBAN, la factura sale sin ese apartado.</p>
+      <p className="help mt-3">Salen en cada factura nueva; las emitidas no cambian.</p>
       {!readOnly && (
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <button type="button" className="btn-primary" onClick={save} disabled={pending}>{pending ? "Guardando…" : "Guardar datos bancarios"}</button>
           <FormMsg state={state} okText="Guardado." />
         </div>
       )}
-      {readOnly && <p className="help mt-2">Cambiarlos exige el permiso «Mover dinero».</p>}
+      {readOnly && <p className="help mt-2">Cambiarlos pide «Mover dinero».</p>}
     </div>
   );
 }

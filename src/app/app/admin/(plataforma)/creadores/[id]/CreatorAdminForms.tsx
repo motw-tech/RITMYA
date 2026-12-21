@@ -88,7 +88,6 @@ interface ProfileInput {
  */
 export function CreatorProfileForm({ creatorId, v, readOnly = false, canEditEmail = true }: { creatorId: string; v: ProfileInput; readOnly?: boolean; canEditEmail?: boolean }) {
   const [state, action, pending] = useActionState(updateCreatorProfile, {} as ActionState);
-  const [override, setOverride] = useState(v.suggested_override_eur != null ? String(v.suggested_override_eur) : "");
   const f = (name: string) => ({ id: `cp-${name}`, name, ...fieldA11y(state, name) });
   return (
     <form onSubmit={keepOnSubmit(action)} className="grid gap-3 sm:grid-cols-2">
@@ -103,11 +102,11 @@ export function CreatorProfileForm({ creatorId, v, readOnly = false, canEditEmai
         <label className="label" htmlFor="cp-email">Email</label>
         {/* Sin el permiso el campo va en solo lectura (no deshabilitado): así se envía el email actual y no cuenta como cambio. */}
         <input {...f("email")} type="email" className="input" defaultValue={v.email} required readOnly={!canEditEmail} />
-        {!canEditEmail && !readOnly && <p className="help">Solo puedes consultar el email: cambiarlo exige el permiso «Cambiar el email de una cuenta».</p>}
+        {!canEditEmail && !readOnly && <p className="help">Cambiarlo pide «Cambiar el email de una cuenta».</p>}
         <FieldError state={state} name="email" />
       </div>
       <div>
-        <label className="label" htmlFor="cp-country">País del creador</label>
+        <label className="label" htmlFor="cp-country">País</label>
         <select {...f("country")} className="input" defaultValue={v.country}>
           {COUNTRIES.map(([c, l]) => (<option key={c} value={c}>{l}</option>))}
         </select>
@@ -124,31 +123,19 @@ export function CreatorProfileForm({ creatorId, v, readOnly = false, canEditEmai
         <select {...f("audience_country")} className="input" defaultValue={v.audience_country}>
           {AUDIENCE_COUNTRIES.map(([c, l]) => (<option key={c} value={c}>{l}</option>))}
         </select>
-        <p className="help">Informativa para los artistas: no cambia el precio.</p>
       </div>
       <div>
         <label className="label" htmlFor="cp-birth_date">Fecha de nacimiento</label>
         <input {...f("birth_date")} type="date" className="input" defaultValue={v.birth_date} min="1900-01-01" />
-        <p className="help">Sin ella, o con menos de 18 años, no se le puede aprobar ni apuntar a campañas.</p>
         <FieldError state={state} name="birth_date" />
       </div>
       <div>
-        <label className="label" htmlFor="cp-niches">Tipo de sonidos (separado por comas)</label>
+        <label className="label" htmlFor="cp-niches">Tipo de sonidos</label>
         <input {...f("niches")} className="input" defaultValue={v.niches.join(", ")} placeholder={NICHES.map(([k]) => k).join(", ")} />
-        <p className="help">Valores posibles: {NICHES.map(([k]) => k).join(", ")}.</p>
       </div>
       <div>
-        <label className="label" htmlFor="cp-suggested_override_eur">Precio sugerido manual (€)</label>
-        <div className="flex gap-2">
-          <input {...f("suggested_override_eur")} type="number" step="0.01" min={0} className="input min-w-0" value={override} onChange={(e) => setOverride(e.target.value)} placeholder="Vacío = el calculado" />
-          {override !== "" && <button type="button" className="btn-ghost shrink-0 px-2 text-xs" onClick={() => setOverride("")}>Volver al calculado</button>}
-        </div>
-        <p className="help">Calculado: {formatEur(v.suggested_computed_cents)} ({v.suggested_pricing_label}). Si pones un valor, se usa ese y no cambia al revisar estadísticas o cuentas.</p>
-        <FieldError state={state} name="suggested_override_eur" />
-      </div>
-      <div>
-        <label className="label" htmlFor="cp-price_eur">Precio fijado (€)</label>
-        <input {...f("price_eur")} type="number" step="1" className="input" defaultValue={v.price_eur ?? ""} min={1} max={10000} placeholder="Vacío = sin precio" />
+        <label className="label" htmlFor="cp-price_eur">Precio por vídeo (€)</label>
+        <input {...f("price_eur")} type="number" step="1" className="input" defaultValue={v.price_eur ?? ""} min={1} max={10000} placeholder="—" />
         <FieldError state={state} name="price_eur" />
       </div>
       <div>
@@ -159,7 +146,7 @@ export function CreatorProfileForm({ creatorId, v, readOnly = false, canEditEmai
         </select>
       </div>
       <div>
-        <label className="label" htmlFor="cp-internal_note">Nota interna (no la ve el creador)</label>
+        <label className="label" htmlFor="cp-internal_note">Nota interna</label>
         <input {...f("internal_note")} className="input" defaultValue={v.internal_note} />
       </div>
       </fieldset>
@@ -242,7 +229,7 @@ export function CreatorAccountStatusForm({ creatorId, status }: { creatorId: str
       <input type="hidden" name="id" value={creatorId} />
       {status === "active" ? (
         <>
-          <p className="help">Bloquear impide entrar en la plataforma (también cierra su sesión). Para que solo deje de verlo la gente de los artistas, usa «Ocultar a artistas» en Revisión.</p>
+          <p className="help">No podrá entrar. Para ocultarlo solo a los artistas, usa «Ocultar a artistas».</p>
           <label className="label" htmlFor="block-reason">Motivo (lo recibe por correo)</label>
           <input id="block-reason" name="reason" className="input" {...fieldA11y(state, "reason")} />
           <FieldError state={state} name="reason" />
@@ -286,7 +273,7 @@ export function DeletedCreatorPayoutForm({ creatorId, availableLabel, hasFiscal,
 
 
 /**
- * Macroinfluencer (16/11/2026): precio fijo por vídeo (lo que cobra el creador en sus colaboraciones macro, aparte de
+ * Macroinfluencer (16/11/2026; sin el precio fijo en campañas desde el 21/12/2026): precio por vídeo (lo que cobra el creador en sus colaboraciones macro, aparte de
  * las campañas normales) y comisión especial opcional. Los artistas lo ven en su apartado «Macroinfluencers».
  */
 export function CreatorMacroForm({ creatorId, v, generalFeePct, readOnly = false }: { creatorId: string; v: { macro: boolean; price_eur: number | null; fee_pct: number | null; content_creator?: boolean; fixed_eur?: number | null; signup_code?: "macro" | "music" | null; requested_eur?: number | null; admin_invited?: boolean }; generalFeePct: number; readOnly?: boolean }) {
@@ -303,39 +290,32 @@ export function CreatorMacroForm({ creatorId, v, generalFeePct, readOnly = false
           {v.requested_eur != null ? <> y dice que cobra <strong>{v.requested_eur.toLocaleString("es-ES")} € por vídeo</strong></> : null}. Revísalo y guarda la marca con el precio que acordéis.
         </p>
       )}
-      {v.admin_invited && <p className="text-xs text-muted sm:col-span-2">Lo dio de alta Ritmya: hace el alta él y queda aprobado al terminarla, sin revisión.</p>}
+      {v.admin_invited && <p className="text-xs text-muted sm:col-span-2">Alta de Ritmya: queda aprobado al terminarla.</p>}
       <fieldset disabled={readOnly} className="contents">
-        <div className="sm:col-span-2">
-          <label className="label" htmlFor="cm-fixed_price_eur">Precio fijo en las campañas (€ por vídeo, lo que cobra)</label>
-          <input {...f("fixed_price_eur")} type="number" step="1" min={1} max={100000} className="input" defaultValue={v.fixed_eur ?? ""} placeholder="Vacío = según sus views" />
-          <p className="help">El mismo en todos los formatos y en todas las campañas, sin depender de sus views: el artista no puede negociarlo. Cambiarlo pide «Ajustar dinero»; vale para las propuestas nuevas.</p>
-          <FieldError state={state} name="fixed_price_eur" />
-        </div>
         <label className="flex items-start gap-2 text-sm sm:col-span-2">
           <input type="checkbox" name="macro" className="mt-0.5" checked={on} onChange={(e) => setOn(e.target.checked)} />
           <span>
             <span className="font-medium">Es macroinfluencer</span>
-            <span className="block text-xs text-muted">Los artistas lo ven en «Macroinfluencers» y le proponen colaboraciones aparte de las campañas normales (sin premios ni negociación) a este precio fijo por vídeo; él las acepta o las rechaza. El artista lo ve con su servicio dentro (÷ 0,80 con el 20 % por defecto: 100 € → 125 €). En las campañas normales sigue con su precio normal.</span>
+            <span className="block text-xs text-muted">Colaboraciones aparte de las campañas, a su precio macro.</span>
           </span>
         </label>
         <label className="flex items-start gap-2 text-sm sm:col-span-2">
           <input type="checkbox" name="content_creator" className="mt-0.5" defaultChecked={v.content_creator || v.signup_code === "music"} />
           <span>
             <span className="font-medium">Es creador de contenido</span>
-            <span className="block text-xs text-muted">Habla de música (no hace trends). Queda marcado para las campañas de «Creadores de contenido», que los artistas ven como «Pronto» hasta que se activen.</span>
+            <span className="block text-xs text-muted">Habla de música; no hace trends.</span>
           </span>
         </label>
         {on && (
           <>
             <div>
-              <label className="label" htmlFor="cm-macro_price_eur">Precio fijo por vídeo (€, lo que cobra el creador)</label>
+              <label className="label" htmlFor="cm-macro_price_eur">Precio macro por vídeo (€)</label>
               <input {...f("macro_price_eur")} type="number" step="1" min={1} className="input" defaultValue={v.price_eur ?? (v.signup_code === "macro" ? (v.requested_eur ?? "") : "")} required />
               <FieldError state={state} name="macro_price_eur" />
             </div>
             <div>
-              <label className="label" htmlFor="cm-macro_fee_pct">Comisión especial (%)</label>
+              <label className="label" htmlFor="cm-macro_fee_pct">Comisión macro (%)</label>
               <input {...f("macro_fee_pct")} type="number" step="0.5" min={0} max={50} className="input" defaultValue={v.fee_pct ?? ""} placeholder={`Vacío = la general (${generalFeePct} %)`} />
-              <p className="help">Lo que se le descuenta de cada vídeo de sus colaboraciones macro. Vale para las propuestas nuevas.</p>
               <FieldError state={state} name="macro_fee_pct" />
             </div>
           </>

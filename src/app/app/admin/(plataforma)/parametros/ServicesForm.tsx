@@ -46,7 +46,7 @@ export function ServicesForm({ initial, version: initialVersion }: { initial: Se
           </div>
         ))}
       </div>
-      <p className="help mt-3">Se suman al presupuesto (no salen de él). El artista los ve al crear la campaña; la cuota se fija al enviarla y se cobra a su saldo cuando Ritmya publica la campaña, una sola vez.</p>
+      <p className="help mt-3">Se suman al presupuesto y se cobran una vez, al publicar la campaña.</p>
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <button type="button" className="btn-primary" onClick={save} disabled={pending}>{pending ? "Guardando…" : "Guardar servicios"}</button>
         <FormMsg state={state} okText="Guardado." />

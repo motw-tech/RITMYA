@@ -142,7 +142,7 @@ export function ProposalForm({ id, initial, prices, prizePct, servicePct, savedL
             <div>
               <label className="label" htmlFor={`${uid}-budget`}>Presupuesto (€)</label>
               <input id={`${uid}-budget`} className="input" inputMode="decimal" value={budget} onChange={(ev) => setBudget(ev.target.value)} placeholder="1000" aria-invalid={e.budget_eur ? true : undefined} />
-              {e.budget_eur ? <p className="mt-1 text-xs text-danger">{e.budget_eur}</p> : <p className="help">Lo que paga el artista por la campaña, con nuestro servicio dentro. El {formatNumber(prizePct)} % va a premios para los mejores creadores.</p>}
+              {e.budget_eur ? <p className="mt-1 text-xs text-danger">{e.budget_eur}</p> : <p className="help">Lo que paga el artista, servicio incluido. El {formatNumber(prizePct)} % va a premios.</p>}
             </div>
             <DiscountInput id={`${uid}-budget-d`} label="Descuento" value={budgetDiscount} onChange={setBudgetDiscount} />
           </div>
@@ -150,7 +150,7 @@ export function ProposalForm({ id, initial, prices, prizePct, servicePct, savedL
 
         <section className="rounded-[var(--radius-card)] border border-border bg-surface p-5">
           <h2 className="mb-1 text-sm font-semibold">Servicio de Ritmya</h2>
-          <p className="help mb-4">Se cobra aparte del presupuesto. Precios de Ajustes → Precios y comisiones.</p>
+          <p className="help mb-4">Aparte del presupuesto.</p>
           <div className="grid gap-4 sm:grid-cols-[1fr_auto]">
             <fieldset className="space-y-2">
               <legend className="sr-only">Servicio</legend>
@@ -173,7 +173,6 @@ export function ProposalForm({ id, initial, prices, prizePct, servicePct, savedL
 
         <section className="rounded-[var(--radius-card)] border border-border bg-surface p-5">
           <h2 className="mb-1 text-sm font-semibold">Otros conceptos</h2>
-          <p className="help mb-4">Cualquier otra cosa que quieras ofrecer, con su precio.</p>
           <div className="space-y-4">
             {extras.map((x, i) => (
               <div key={x.key} className="grid items-end gap-3 border-b border-border pb-4 sm:grid-cols-[1fr_110px_70px_auto_auto]">

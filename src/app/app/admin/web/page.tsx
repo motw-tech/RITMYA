@@ -28,7 +28,7 @@ export default async function WebAdminHome() {
     <>
       <PageTitle
         title="Web"
-        intro="La home sección por sección, las cabeceras y el SEO de las páginas, los textos legales, el menú y el diseño. Puedes guardar un borrador y verlo en la web real con la vista previa antes de publicarlo; cada sección guarda su historial. Las cifras de precios y comisiones salen de Parámetros."
+        intro="Secciones de la home, páginas, legal, menú y diseño."
         actions={<a href="/" target="_blank" rel="noreferrer" className="btn-secondary">Ver la web ↗</a>}
       />
       {legalPending && (
@@ -48,9 +48,7 @@ export default async function WebAdminHome() {
         ))}
       </div>
       <Card title="Archivos sin usar" className="mt-8">
-        <p className="help mb-3">
-          Al guardar se borran los archivos que una sección deja de usar. Aquí puedes borrar además las subidas que nunca se guardaron (más de 24 horas sin usarse en ninguna sección).
-        </p>
+        <p className="help mb-3">Borra las subidas sin usar en ninguna sección desde hace más de 24 horas.</p>
         <CleanupButton />
       </Card>
     </>

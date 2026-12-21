@@ -48,7 +48,7 @@ export default async function MovementsPage({ searchParams }: { searchParams: Pr
 
   return (
     <>
-      <PageTitle title="Movimientos de creadores" intro="Los de vídeo se crean al aprobar vídeos de campaña; los bonus y ajustes, desde Cobros y movimientos o desde la ficha de cada creador. Las comisiones de referido se generan solas." actions={<Link href="/app/admin/dinero" className="btn-ghost">← Cobros</Link>} />
+      <PageTitle title="Movimientos de creadores" intro="Pagos por vídeo, bonus, ajustes y comisiones de referido." actions={<Link href="/app/admin/dinero" className="btn-ghost">← Cobros</Link>} />
       <Card className="mb-4">
         <form className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-6" aria-label="Filtros">
           {f.creador && <input type="hidden" name="creador" value={f.creador} />}

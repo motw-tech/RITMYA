@@ -106,7 +106,7 @@ export default async function AdminCampaigns({ searchParams }: { searchParams: P
 
   return (
     <>
-      <PageTitle title="Campañas" intro="Las proponen las organizaciones desde su panel (o las creas tú para una); las revisas y las publicas, y los creadores se apuntan desde el suyo." actions={canManage ? <Link href="/app/admin/campanas/nueva" className="btn-primary">+ Nueva campaña</Link> : undefined} />
+      <PageTitle title="Campañas" intro="Las revisas, las publicas y sigues cómo van." actions={canManage ? <Link href="/app/admin/campanas/nueva" className="btn-primary">+ Nueva campaña</Link> : undefined} />
       <div className="mb-4 space-y-2">
         {f.pendiente && (
           <p className="text-sm">

@@ -42,7 +42,7 @@ export default async function AdminProposals({ searchParams }: { searchParams: P
     <>
       <PageTitle
         title="Propuestas comerciales"
-        intro="Prepara una propuesta con precios y descuentos para un artista, sello o distribuidora y compártela con un enlace: la pueden ver, guardar en PDF y aceptar."
+        intro="Propuestas con precios para compartir por enlace."
         actions={canManage ? <Link href="/app/admin/propuestas/nueva" className="btn-primary">+ Nueva propuesta</Link> : undefined}
       />
       <div className="mb-4 flex flex-wrap items-center gap-2">

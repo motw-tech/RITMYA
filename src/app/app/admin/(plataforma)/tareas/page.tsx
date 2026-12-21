@@ -20,7 +20,7 @@ export default async function AdminTasksPage() {
   ]);
   return (
     <>
-      <PageTitle title="Tareas" intro="Apunta lo que hay que hacer y muévelo de columna arrastrando la tarjeta (o con «Mover a…»)." />
+      <PageTitle title="Tareas" intro="Arrastra cada tarjeta a su columna." />
       <TaskBoard initial={tasks as AdminTask[]} admins={admins.map((a) => ({ id: a.id, name: a.full_name || "Admin" }))} me={s.userId} readOnly={!hasPermission(s.profile, "platform.manage")} />
     </>
   );

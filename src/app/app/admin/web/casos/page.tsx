@@ -9,7 +9,7 @@ export default async function Page() {
   const [cases, drafts] = await Promise.all([getCases("editor"), getDraftKeys()]);
   return (
     <>
-      <PageTitle title="Casos de éxito" intro="Las fichas de la página /casos: artista, canción y resultados de cada campaña real. Con al menos un caso, /casos se indexa y aparece en el menú y el footer." />
+      <PageTitle title="Casos de éxito" intro="Casos reales de la página /casos." />
       <CasesForm initial={cases} hasDraft={drafts.has("public.cases")} version={drafts.version("public.cases")} />
       <History sectionKey="public.cases" />
     </>

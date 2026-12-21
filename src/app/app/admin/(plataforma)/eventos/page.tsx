@@ -46,7 +46,7 @@ export default async function AdminEvents({ searchParams }: { searchParams: Prom
 
   return (
     <>
-      <PageTitle title="Eventos" intro="Grabaciones, conciertos y experiencias que proponen las organizaciones. Los revisas y los publicas como las campañas." />
+      <PageTitle title="Eventos" intro="Eventos que proponen las organizaciones." />
       {inReview.length > 0 && (
         <Card title={`Para revisar y publicar (${inReview.length})`} className="mb-6">
           <ul className="divide-y divide-border text-sm">

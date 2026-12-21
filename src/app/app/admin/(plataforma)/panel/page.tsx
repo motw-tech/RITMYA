@@ -28,7 +28,7 @@ export default async function AdminPanelContent() {
   const wrong = [...new Set(texts.flatMap((t) => mismatchedPercents(t.replaceAll("{fee_pct}", ""), com.early_payout_pct)))];
   return (
     <>
-      <PageTitle title="Panel de creador" intro="Lo que ven los creadores dentro de su panel: enlace a la comunidad, textos de cobros y estadísticas, y el centro de ayuda (normas, preguntas y guías)." />
+      <PageTitle title="Panel de creador" intro="Textos y ayuda del panel de los creadores." />
       <p className="mb-4 text-xs text-muted">
         En los textos de cobros puedes usar <code>{"{fee_pct}"}</code> (% de cobro anticipado, ahora {com.early_payout_pct} %), <code>{"{payout_wait}"}</code> (días para cobrar sin comisión), <code>{"{payout_min}"}</code> (mínimo de cobro), <code>{"{early_min}"}</code> (mínimo del cobro anticipado, ahora {com.early_payout_min_eur} €), <code>{"{bank_fee}"}</code> (€ por cobro a un banco que no es Revolut, ahora {com.bank_transfer_fee_eur} €) y <code>{"{payout_days}"}</code> («cuando quieras»); en la ayuda, también <code>{"{pay_when}"}</code> (cuándo pasa el precio del vídeo al saldo), <code>{"{publish_days}"}</code> (días para publicar), <code>{"{expire_days}"}</code> (días de margen antes de que caduque un aprobado sin pagar) y <code>{"{bonus_day}"}</code> (día del bonus): se sustituyen solos con los valores de Parámetros.
         {wrong.length ? <strong className="ml-1 text-warn">Ojo: hay textos de cobros con un porcentaje escrito a mano ({wrong.join(" %, ")} %) distinto del {com.early_payout_pct} % configurado. Cámbialo por {"{fee_pct}"}.</strong> : null}

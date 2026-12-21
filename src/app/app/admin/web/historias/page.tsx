@@ -11,7 +11,7 @@ export default async function Page() {
   const [stories, drafts, links] = await Promise.all([getStories("editor"), getDraftKeys(), navLinksTo("#historias")]);
   return (
     <>
-      <PageTitle title="5 · Historias" intro="Carrusel de resultados de campañas reales y reseñas de creadores, tras los pasos. Para opiniones en texto sin cifras usa 6 · Testimonios." />
+      <PageTitle title="5 · Historias" intro="Resultados de campañas reales, tras los pasos." />
       <StoriesManager initial={stories} hasDraft={drafts.has("public.stories")} version={drafts.version("public.stories")} navLinks={links} />
       <History sectionKey="public.stories" />
       <Card title="Vista previa (lo guardado)" className="mt-8 overflow-hidden">

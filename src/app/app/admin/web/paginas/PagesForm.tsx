@@ -22,7 +22,7 @@ export function PagesForm({ initial, hasDraft, version, pages }: { initial: Page
   const set = (slug: PageSlug, k: keyof PageMeta, value: string) => ed.set((x) => ({ ...x, [slug]: { ...x[slug], [k]: value } }));
   return (
     <div className="space-y-4">
-      <p className="help">Los campos vacíos usan el texto por defecto de cada página. El título SEO aparece en la pestaña y en Google (se añade “· nombre del sitio”); la descripción, bajo el título en Google y al compartir.</p>
+      <p className="help">Vacío = el texto por defecto.</p>
       {pages.map((pg) => {
         const m = ed.value[pg.slug];
         return (

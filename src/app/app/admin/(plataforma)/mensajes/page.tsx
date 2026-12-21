@@ -49,7 +49,7 @@ export default async function AdminMessages({ searchParams }: { searchParams: Pr
 
   return (
     <>
-      <PageTitle title="Mensajes de contacto" intro="Responde desde aquí: la respuesta se guarda y el mensaje queda respondido, con quién y cuándo. Las incidencias que abren los creadores desde su panel ven la respuesta allí (Ayuda → Tus incidencias)." />
+      <PageTitle title="Mensajes de contacto" intro="Mensajes e incidencias. Responde desde aquí." />
       <div className="mb-4 space-y-2">
         <FilterPills base="/app/admin/mensajes" params={params} name="estado" value={f.estado} options={[["pendientes", "Pendientes"], ["gestionados", "Gestionados"], ["todos", "Todos"]]} label="Estado de los mensajes" />
         <form className="flex flex-wrap gap-2" role="search">

@@ -4,7 +4,7 @@ import { DEFAULT_THEME, derivedBrand, isHex, themeContrastChecks, type ThemeCont
 import { Field, MediaPicker, numText, numValue, SaveBar, useSectionEditor } from "../_shared/editor";
 
 const COLORS: { key: keyof ThemeContent & string; label: string; help: string }[] = [
-  { key: "brand", label: "Color principal", help: "Botones, titulares destacados, corazón del móvil. Para textos pequeños se usa automáticamente una versión más oscura con contraste suficiente." },
+  { key: "brand", label: "Color principal", help: "Botones y titulares destacados." },
   { key: "brand_strong", label: "Principal oscuro", help: "Hover de algunos elementos." },
   { key: "brand_soft", label: "Principal suave", help: "Fondos de iconos y etiquetas." },
   { key: "accent", label: "Acento", help: "Detalles puntuales." },
@@ -47,7 +47,6 @@ export function ThemeEditor({ initial, hasDraft, version }: { initial: ThemeCont
       <div className="space-y-6">
         <fieldset className="card">
           <legend className="font-semibold">Colores</legend>
-          <p className="help mb-4">Haz clic en el cuadrado para elegir o escribe el código #rrggbb.</p>
           <div className="grid gap-3 sm:grid-cols-2">
             {COLORS.map((c) => {
               const v = String(t[c.key] ?? "");
@@ -78,7 +77,7 @@ export function ThemeEditor({ initial, hasDraft, version }: { initial: ThemeCont
 
         <fieldset className="card">
           <legend className="font-semibold">Logo del header y footer</legend>
-          <p className="help mb-3">Sin logo se muestra el nombre del sitio en texto. Mejor png con fondo transparente (no se admite svg).</p>
+          <p className="help mb-3">Png con fondo transparente.</p>
           <div className="flex flex-wrap items-center gap-4">
             <div className="flex h-16 min-w-40 items-center justify-center rounded-xl border border-border bg-background px-4">
               {t.logo_url ? (
@@ -94,7 +93,7 @@ export function ThemeEditor({ initial, hasDraft, version }: { initial: ThemeCont
             <Field label="Altura del logo en el header (px)">
               {(p) => <input {...p} type="number" min={16} max={80} className="input" value={numText(t.logo_height)} onChange={(e) => patch({ logo_height: numValue(e.target.value) })} />}
             </Field>
-            <Field label="Nombre del sitio" help="Texto del logo si no hay imagen, texto alternativo del logo, copyright del footer y título de las páginas.">
+            <Field label="Nombre del sitio" help="Logo en texto, copyright y título de las páginas.">
               {(p) => <input {...p} className="input" maxLength={60} value={t.site_name} onChange={(e) => patch({ site_name: e.target.value })} />}
             </Field>
           </div>
@@ -102,7 +101,7 @@ export function ThemeEditor({ initial, hasDraft, version }: { initial: ThemeCont
 
         <fieldset className="card">
           <legend className="font-semibold">Favicon</legend>
-          <p className="help mb-3">El icono de la pestaña del navegador: png cuadrado de 512×512 o ico. El icono de iPhone se genera solo con el color principal.</p>
+          <p className="help mb-3">Png de 512×512 o ico.</p>
           <MediaPicker label="Archivo del favicon" folder="brand" kind="icon" value={t.favicon_url} previewClass="h-8 w-8 rounded object-contain" emptyLabel="Subir favicon" onChange={(url) => patch({ favicon_url: url })} onError={err} onBusy={track} />
         </fieldset>
 
@@ -150,7 +149,7 @@ export function ThemeEditor({ initial, hasDraft, version }: { initial: ThemeCont
             <span className="mt-3 inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold" style={{ background: t.accent, color: t.foreground }}>Acento</span>
           </div>
         </div>
-        <p className="help mt-2">Para verlo en la web real, guarda un borrador y abre la vista previa.</p>
+        <p className="help mt-2">Guarda un borrador y abre la vista previa.</p>
       </aside>
     </div>
   );

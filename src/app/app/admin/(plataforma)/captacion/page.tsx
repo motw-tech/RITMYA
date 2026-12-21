@@ -75,7 +75,7 @@ export default async function AdminOutreach({ searchParams }: { searchParams: Pr
     <>
       <PageTitle
         title="Captación de creadores"
-        intro="Un agente parte de creadores semilla (a quién siguen, a quién mencionan, vídeos relacionados y sus hashtags) y de búsquedas en TikTok, guarda a los que publican un email de contacto y les escribe cada mañana hasta el límite del día, con un recordatorio y enlace de baja."
+        intro="Creadores encontrados en TikTok y los correos que les escribimos."
         meta={[
           { label: "Agente", value: outreach.enabled ? <span className="text-ok">Encendido</span> : <span className="text-muted">Apagado</span> },
           { label: "Hoy", value: `${today} / ${outreach.daily_limit} correos` },

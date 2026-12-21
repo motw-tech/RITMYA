@@ -35,7 +35,7 @@ export default async function AdminParams() {
   }
   return (
     <>
-      <PageTitle title="Precios y comisiones" intro="Reglas del marketplace: el sugerido de referencia de los creadores, la calculadora de la web, las comisiones y el reparto de cada campaña. El rango de precio de cada creador en las campañas sale de la tabla de tramos (views y formato), no de aquí. Cada cambio queda en Actividad con el valor anterior." />
+      <PageTitle title="Precios y comisiones" intro="Comisiones, servicios, mínimos y reglas de las campañas." />
       {!canEdit && <p role="status" className="mb-4 rounded-lg border border-border bg-surface px-4 py-3 text-sm text-muted">Solo puedes consultar: no tienes el permiso «Cambiar parámetros».</p>}
       <fieldset disabled={!canEdit} className="contents">
       <div className="grid gap-6 lg:grid-cols-2">
@@ -90,7 +90,7 @@ export default async function AdminParams() {
             <dt className="text-muted">Domicilio</dt><dd>{issuer.address || "—"}</dd>
             <dt className="text-muted">Email</dt><dd>{issuer.email || "—"}</dd>
           </dl>
-          <p className="help mt-3">Son los datos del titular del aviso legal: se cambian en <Link href="/app/admin/web/legal" className="underline">Web → Legal</Link>. Las facturas se numeran 2026-R01, 2026-R02… con IVA del 21 %.</p>
+          <p className="help mt-3">Se cambian en <Link href="/app/admin/web/legal" className="underline">Web → Legal</Link>.</p>
           <h3 className="mb-2 mt-5 text-sm font-semibold">Datos bancarios (forma de pago)</h3>
           {bank.ok ? (
             <BankForm initial={bank.bank} version={bank.updatedAt} readOnly={!hasPermission(s.profile, "money.adjust")} />

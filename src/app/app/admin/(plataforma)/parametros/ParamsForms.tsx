@@ -57,11 +57,11 @@ export function PricingForm({ initial, version }: { initial: PricingParams; vers
         <strong>Desde el 19/11</strong>, lo que puede pedir un creador en una campaña <strong>no sale de aquí</strong>: sale de su mediana de views (30 días) y del formato, con la tabla de tramos (lip sync, un 10 % más barato que baile; fotos, un 20 %). El artista negocia dentro de ese rango y del presupuesto se descuenta lo acordado. Estos valores solo dan el <strong>sugerido de referencia</strong>: el que se ve en la ficha de cada creador y en su perfil, el de las campañas antiguas sin CPM y el de la calculadora de la web.
       </p>
       <div className="grid gap-4 sm:grid-cols-2">
-        <NumberField v={v} k="cpm_eur" label="CPM del sugerido de referencia (€ por 1.000 views)" help="Mediana de views / 1.000 × este valor = sugerido de referencia. No mueve los rangos de las campañas." step="0.5" set={set} error={e.cpm_eur} />
+        <NumberField v={v} k="cpm_eur" label="CPM del sugerido de referencia (€ por 1.000 views)" help="Mediana / 1.000 × este valor. No mueve los rangos." step="0.5" set={set} error={e.cpm_eur} />
         <NumberField v={v} k="round_to_eur" label="Redondear el sugerido a (€)" help="Por ejemplo 5: 123 € → 125 €." set={set} error={e.round_to_eur} />
         <NumberField v={v} k="min_eur" label="Sugerido mínimo por vídeo (€)" help="El sugerido de referencia nunca baja de aquí." set={set} error={e.min_eur} />
         <NumberField v={v} k="max_eur" label="Sugerido máximo por vídeo (€)" help="El sugerido de referencia nunca pasa de aquí." set={set} error={e.max_eur} />
-        <NumberField v={v} k="min_videos" label="Vídeos mínimos en 30 días" help="Para la media (vídeos con canción y sin publicidad). Con menos, se usan los últimos N publicados; si no hay, queda «sin verificar». También cuenta para los rangos por tramos." set={set} error={e.min_videos} />
+        <NumberField v={v} k="min_videos" label="Vídeos mínimos en 30 días" help="Vídeos con canción y sin publicidad que cuentan para la mediana." set={set} error={e.min_videos} />
         <div className="grid grid-cols-2 gap-3">
           <NumberField v={v} k="creator_min_pct" label="El creador puede bajar hasta (%)" help="Solo campañas antiguas sin CPM: 40 = el 40 % de su sugerido." set={set} error={e.creator_min_pct} />
           <NumberField v={v} k="creator_max_pct" label="y subir hasta (%)" help="Solo campañas antiguas sin CPM: 140 = el 140 % de su sugerido." set={set} error={e.creator_max_pct} />
@@ -69,7 +69,7 @@ export function PricingForm({ initial, version }: { initial: PricingParams; vers
       </div>
       <fieldset className="mt-5">
         <legend className="label">CPM por formato (€ por 1.000 views)</legend>
-        <p className="help mb-3">Se guardan en cada campaña al publicarla (Ritmya los puede cambiar en cada una) y marcan qué formatos admite. Desde el 19/11 <strong>ya no cambian el precio</strong>: el rango del creador sale de la tabla de tramos de su formato, igual en todas las campañas. El artista no los ve.</p>
+        <p className="help mb-3">Marcan qué formatos admite cada campaña. No cambian el precio: eso va por los tramos.</p>
         <div className="grid gap-4 sm:grid-cols-3">
           <NumberField v={v} k="cpm_photo_trend" label="Fotos" help="Por defecto 0,70." step="0.01" set={set} error={e.cpm_photo_trend} />
           <NumberField v={v} k="cpm_lipsync" label="Lip sync" help="Por defecto 0,80." step="0.01" set={set} error={e.cpm_lipsync} />
@@ -79,7 +79,7 @@ export function PricingForm({ initial, version }: { initial: PricingParams; vers
       <p className="mt-4 rounded-lg bg-brand-soft/60 px-3 py-2 text-sm">
         Ejemplo con estos valores: un creador con una media de <strong>100.000 views</strong> tendría un sugerido de referencia de <strong>{example} €</strong> por vídeo (en las campañas, su rango sale de la tabla de tramos).
       </p>
-      <p className="help">Cambiar «bajar hasta» y «subir hasta» afecta a quienes ya tienen un precio fijado en su perfil: la vista previa de abajo dice cuántos quedarían fuera.</p>
+      <p className="help">Abajo ves a cuántos precios ya fijados afecta el cambio.</p>
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <button type="button" className="btn-primary" onClick={() => save(fromDraft(v))} disabled={pending}>{pending ? "Guardando…" : "Guardar precios"}</button>
         <FormMsg state={state} okText="Guardado." />
@@ -102,24 +102,24 @@ export function CommissionsForm({ initial, version }: { initial: Commissions; ve
   return (
     <div>
       <div className="grid gap-4 sm:grid-cols-2">
-        <NumberField v={v} k="artist_pct" label="Servicio al artista (% del total)" help="% del total que pone el artista (1.000 € → 200 € para Ritmya); se descuenta de cada ingreso. El artista ve los precios por vídeo con este % dentro, igual que su saldo (el creador propone 100 € → el artista ve 125 € con un 20 %). Valor por defecto para organizaciones nuevas; cada una tiene el suyo en su ficha." step="any" set={set} error={e.artist_pct} />
-        <NumberField v={v} k="creator_fee_pct" label="Comisión al creador (%)" help="Se descuenta de lo que cobra el creador: propone 100 €, el presupuesto paga 100 € y le llegan 90 €. Vale para las propuestas nuevas (cada una conserva la suya)." step="0.5" set={set} error={e.creator_fee_pct} />
-        <NumberField v={v} k="creator_markup_pct" label="Sobreprecio sobre el precio del creador (%)" help="Sistema anterior (06/11): el presupuesto paga lo que pide el creador + este %. Desde el 11/11 es 0 y se usa la comisión al creador: déjalo en 0. Vale para las propuestas nuevas." step="0.5" set={set} error={e.creator_markup_pct} />
+        <NumberField v={v} k="artist_pct" label="Servicio al artista (% del total)" help="% de cada ingreso del artista (1.000 € → 200 €). Sus precios lo llevan dentro." step="any" set={set} error={e.artist_pct} />
+        <NumberField v={v} k="creator_fee_pct" label="Comisión al creador (%)" help="Se descuenta al creador: propone 100 €, le llegan 90 €." step="0.5" set={set} error={e.creator_fee_pct} />
+        <NumberField v={v} k="creator_markup_pct" label="Sobreprecio sobre el precio del creador (%)" help="Sistema anterior: déjalo en 0." step="0.5" set={set} error={e.creator_markup_pct} />
         <NumberField v={v} k="payout_wait_days" label="Días para cobrar sin comisión" help="El dinero de un vídeo se cobra entero cuando lleva estos días en el saldo del creador." step="1" set={set} error={e.payout_wait_days} />
-        <NumberField v={v} k="early_payout_pct" label="Cobro anticipado (%)" help="Si el creador cobra antes de esos días, se descuenta este % solo de lo que aún no los ha cumplido." step="0.5" set={set} error={e.early_payout_pct} />
-        <NumberField v={v} k="early_payout_min_eur" label="Mínimo del cobro anticipado (€)" help="El cobro anticipado solo se puede pedir con al menos estos euros (17/11: 100 €). El cobro sin comisión sigue con el mínimo de Admin → Panel de creador." step="1" set={set} error={e.early_payout_min_eur} />
-        <NumberField v={v} k="bank_transfer_fee_eur" label="Transferencia a otro banco (€)" help="Se descuenta de cada cobro que se paga a un IBAN que no es de Revolut (17/11: 2,5 €). A Revolut, gratis. PayPal, próximamente." step="0.5" set={set} error={e.bank_transfer_fee_eur} />
-        <NumberField v={v} k="prize_pool_pct" label="Bolsa de premios (%)" help="% del presupuesto total de cada campaña (lo que paga el artista, con el servicio dentro) reservado para premiar al top 3 del ranking (views al terminar la campaña frente a la media de cada creador). El resto paga los vídeos. 0 = sin premios. Vale para las campañas que se creen desde ahora." step="0.5" set={set} error={e.prize_pool_pct} />
-        <NumberField v={v} k="prize_pool_max_eur" label="Tope de la bolsa de premios (€)" help="Como mucho estos euros de premios por campaña, aunque el % dé más (5 % de 5.000 € = 250 € → 150 €). El reparto mantiene su proporción (75 / 45 / 30 €). 0 = sin tope. Se aplica también al cambiar el presupuesto de una campaña sin repartir." step="1" set={set} error={e.prize_pool_max_eur} />
+        <NumberField v={v} k="early_payout_pct" label="Cobro anticipado (%)" help="Solo sobre lo que aún no ha cumplido el plazo." step="0.5" set={set} error={e.early_payout_pct} />
+        <NumberField v={v} k="early_payout_min_eur" label="Mínimo del cobro anticipado (€)" help="Mínimo para pedir un cobro anticipado." step="1" set={set} error={e.early_payout_min_eur} />
+        <NumberField v={v} k="bank_transfer_fee_eur" label="Transferencia a otro banco (€)" help="Por cobro a un IBAN que no es de Revolut." step="0.5" set={set} error={e.bank_transfer_fee_eur} />
+        <NumberField v={v} k="prize_pool_pct" label="Bolsa de premios (%)" help="% del presupuesto para el top 3 de la campaña. 0 = sin premios." step="0.5" set={set} error={e.prize_pool_pct} />
+        <NumberField v={v} k="prize_pool_max_eur" label="Tope de la bolsa de premios (€)" help="Tope de premios por campaña. 0 = sin tope." step="1" set={set} error={e.prize_pool_max_eur} />
         <NumberField v={v} k="prize_first_pct" label="Premio del 1.º (% del total)" help="Del presupuesto total de la campaña. 1.º + 2.º + 3.º = bolsa de premios." step="0.5" set={set} error={e.prize_first_pct} />
         <NumberField v={v} k="prize_second_pct" label="Premio del 2.º (% del total)" help="No puede ser mayor que el del 1.º." step="0.5" set={set} error={e.prize_second_pct} />
         <NumberField v={v} k="prize_third_pct" label="Premio del 3.º (% del total)" help="No puede ser mayor que el del 2.º. 0 = solo premian los dos primeros." step="0.5" set={set} error={e.prize_third_pct} />
-        <NumberField v={v} k="referral_creator_pct" label="Referidos de creadores (%)" help="Lo que cobra quien invita sobre lo que cobra cada invitado (neto, tras su comisión) en sus primeras campañas, para sus primeros invitados. Lo paga Ritmya, no el creador." step="0.5" set={set} error={e.referral_creator_pct} />
+        <NumberField v={v} k="referral_creator_pct" label="Referidos de creadores (%)" help="Sobre lo que cobra cada invitado. Lo paga Ritmya." step="0.5" set={set} error={e.referral_creator_pct} />
         <NumberField v={v} k="referral_creator_first_n" label="Referidos de creadores: invitados con ese %" help="Los primeros invitados (por fecha de alta). 12/11: 5." step="1" set={set} error={e.referral_creator_first_n} />
         <NumberField v={v} k="referral_creator_campaigns" label="Referidos de creadores: campañas de cada invitado" help="Sus primeras campañas en las que cobra. 12/11: 3. 0 = sin límite." step="1" set={set} error={e.referral_creator_campaigns} />
         <NumberField v={v} k="referral_creator_top_pct" label="Referidos de creadores, a partir del siguiente invitado (%)" help="Del invitado n.º 6 en adelante (con 5 arriba): % de lo que cobren. 12/11: 5 %." step="0.5" set={set} error={e.referral_creator_top_pct} />
         <NumberField v={v} k="referral_creator_top_campaigns" label="…y en cuántas campañas suyas" help="Sus primeras campañas en las que cobra. 12/11: 3. 0 = sin límite." step="1" set={set} error={e.referral_creator_top_campaigns} />
-        <NumberField v={v} k="referral_artist_pct_1" label="Referidos de artistas: primer tramo (%)" help="% de cada ingreso de la cuenta de artista invitada, abonado al saldo de quien la trajo. 12/11: 10 % los meses 1–3." step="0.5" set={set} error={e.referral_artist_pct_1} />
+        <NumberField v={v} k="referral_artist_pct_1" label="Referidos de artistas: primer tramo (%)" help="% de cada ingreso del artista invitado, al saldo de quien lo trajo." step="0.5" set={set} error={e.referral_artist_pct_1} />
         <NumberField v={v} k="referral_artist_months_1" label="…hasta el mes" help="Desde su alta. 12/11: 3." step="1" set={set} error={e.referral_artist_months_1} />
         <NumberField v={v} k="referral_artist_pct_2" label="Referidos de artistas: segundo tramo (%)" help="12/11: 5 % los meses 4–6." step="0.5" set={set} error={e.referral_artist_pct_2} />
         <NumberField v={v} k="referral_artist_months_2" label="…hasta el mes" help="12/11: 6." step="1" set={set} error={e.referral_artist_months_2} />

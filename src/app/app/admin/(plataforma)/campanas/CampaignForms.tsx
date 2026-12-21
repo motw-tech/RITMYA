@@ -61,7 +61,7 @@ function Fields({ v, orgs, lockOrg, lockReason, money, state, budgetLocked, form
             <option value="pending_approval">Enviar a la organización para que la apruebe</option>
             <option value="draft">Guardar como borrador</option>
           </select>
-          <p className="help">«Enviar» avisa por email al equipo de la organización. Después, el estado se cambia con los botones de la ficha.</p>
+          <p className="help">«Enviar» avisa por email a su equipo.</p>
         </div>
       )}
     </>

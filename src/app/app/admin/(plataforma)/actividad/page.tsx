@@ -34,7 +34,7 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
 
   return (
     <>
-      <PageTitle title="Actividad" intro="Quién hizo qué y cuándo: aprobaciones, cobros, cambios de comisiones, enlaces de acceso, consultas de documentos privados… Cada ficha tiene además su propio historial." />
+      <PageTitle title="Actividad" intro="Quién hizo qué y cuándo." />
       <Card className="mb-6">
         <form className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-6" aria-label="Filtros">
           <div>

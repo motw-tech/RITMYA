@@ -50,7 +50,7 @@ export default async function AdminStats({ searchParams }: { searchParams: Promi
 
   return (
     <>
-      <PageTitle title="Estadísticas de creadores" intro="Grabaciones de Análisis de TikTok (últimos 30 días). Las cifras llegan prerrellenadas con la última revisión y su cuenta: compáralas con el vídeo, corrige lo que cambie y marca como revisado." />
+      <PageTitle title="Estadísticas de creadores" intro="Grabaciones de Análisis de TikTok para revisar." />
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <FilterPills base="/app/admin/estadisticas" params={params} name="estado" value={f.id ? "" : f.estado} options={[["pending", "Pendientes"], ["reviewed", "Revisadas"], ["rejected", "Rechazadas"], ["all", "Todas"]]} label="Estado de las grabaciones" />
         {f.id && <Link href={`/app/admin/estadisticas?estado=${f.estado}`} className="badge bg-brand-soft text-brand">Una grabación ✕<span className="sr-only"> (ver todas)</span></Link>}
