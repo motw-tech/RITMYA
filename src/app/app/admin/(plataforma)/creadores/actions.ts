@@ -29,7 +29,7 @@ const LABELS: Record<string, string> = {
   content_language: "Idioma",
   audience_country: "Audiencia principal",
   birth_date: "Fecha de nacimiento",
-  suggested_override_eur: "Precio sugerido manual",
+  suggested_override_eur: "Precio de partida fijado a mano",
   price_eur: "Precio fijado",
   internal_rating: "Valoración interna",
   internal_note: "Nota interna",
@@ -287,7 +287,8 @@ export async function updateCreatorProfile(_prev: ActionState, formData: FormDat
   const s = await requireRole("admin");
   const deniedManage = permissionError(s.profile, "platform.manage");
   if (deniedManage) return { error: deniedManage };
-  const parsed = profileSchema.safeParse(Object.fromEntries(formData));
+  // Tipo de sonidos: casillas (antes, texto libre que perdía sin avisar lo que no reconocía).
+  const parsed = profileSchema.safeParse({ ...Object.fromEntries(formData), niches: formData.getAll("niches").map(String).join(",") });
   if (!parsed.success) return invalid(parsed.error, LABELS);
   const d = parsed.data;
   const gone = (await deletedCreatorError(d.id)) ?? (await notCreatorError(d.id));
@@ -338,8 +339,8 @@ export async function updateCreatorProfile(_prev: ActionState, formData: FormDat
     ...(d.birth_date ? { birth_date: d.birth_date } : {}),
     niches: cleanNiches(d.niches),
     price_cents: d.price_eur == null ? null : Math.round(d.price_eur * 100),
-    // Vacío = sin valor manual: se usa el calculado (#166).
-    suggested_override_cents: d.suggested_override_eur == null ? null : Math.round(d.suggested_override_eur * 100),
+    // Vacío = sin valor manual: se usa el calculado (#166). Sin el campo en el formulario (ya no se muestra) se conserva.
+    ...(formData.has("suggested_override_eur") ? { suggested_override_cents: d.suggested_override_eur == null ? null : Math.round(d.suggested_override_eur * 100) } : {}),
   };
   const { error } = await admin.from("creators").update(patch).eq("user_id", d.id);
   if (error) return { error: dbErrorMessage(error) };
@@ -613,7 +614,7 @@ const macroSchema = z.object({
   content_creator: z.enum(["on"]).optional(),
   macro_price_eur: optionalNumber(z.number().min(1, "Mínimo 1 €.").max(100_000, "Ese precio es demasiado alto.")),
   macro_fee_pct: optionalNumber(z.number().min(0, "Entre 0 y 50 %.").max(50, "Entre 0 y 50 %.")),
-  // Bloque 6a: precio fijo en las campañas normales (igual en todos los formatos); vacío = según sus views.
+  // Creador de contenido de música: precio de sus colaboraciones directas (no cambia sus rangos en campañas).
   fixed_price_eur: optionalNumber(z.number().min(1, "Mínimo 1 €.").max(100_000, "Ese precio es demasiado alto.")),
 });
 
@@ -627,7 +628,7 @@ export async function setCreatorMacro(_prev: ActionState, formData: FormData): P
   const denied = permissionError(s.profile, "platform.manage");
   if (denied) return { error: denied };
   const parsed = macroSchema.safeParse(Object.fromEntries(formData));
-  if (!parsed.success) return invalid(parsed.error, { macro_price_eur: "Precio fijo", macro_fee_pct: "Comisión especial", fixed_price_eur: "Precio fijo en las campañas" });
+  if (!parsed.success) return invalid(parsed.error, { macro_price_eur: "Precio fijo", macro_fee_pct: "Comisión especial", fixed_price_eur: "Precio de colaboración de contenido" });
   const d = parsed.data;
   const on = d.macro === "on";
   if (on && d.macro_price_eur == null) return { error: "Indica el precio fijo por vídeo.", fieldErrors: { macro_price_eur: "Obligatorio para un macroinfluencer." } };
@@ -639,16 +640,17 @@ export async function setCreatorMacro(_prev: ActionState, formData: FormData): P
   if (!before) return { error: "Creador no encontrado." };
   // Creador de contenido (auditoría de Joan, 05/12/2026: A8): se marca aquí, con el tipo de perfil.
   const content = d.content_creator === "on";
-  // Bloque 6a: precio fijo en las campañas normales (sustituye a su rango por views; vacío = vuelve a ir por views).
-  const fixedCents = d.fixed_price_eur != null ? Math.round(d.fixed_price_eur * 100) : null;
+  // Su precio de colaboración (auditoría final, 21/12/2026): obligatorio para marcarlo; sin el campo en el formulario
+  // (no es creador de contenido) se conserva el que tenía, nunca se borra por omisión.
+  if (content && d.fixed_price_eur == null) return { error: "Indica su precio de colaboración.", fieldErrors: { fixed_price_eur: "Obligatorio para un creador de contenido." } };
+  const fixedCents = formData.has("fixed_price_eur") && d.fixed_price_eur != null ? Math.round(d.fixed_price_eur * 100) : before.fixed_price_cents;
   const patch: TablesUpdate<"creators"> = on
     ? { macro: true, macro_price_cents: Math.round(d.macro_price_eur! * 100), macro_fee_pct: d.macro_fee_pct ?? null, content_creator: content, fixed_price_cents: fixedCents }
     : { macro: false, macro_price_cents: null, macro_fee_pct: null, content_creator: content, fixed_price_cents: fixedCents };
-  if (fixedCents != null && fixedCents !== before.fixed_price_cents) patch.price_cents = fixedCents;
   // SEC-5: el precio fijo y la comisión de macro son dinero: cambiarlos pide «Ajustar dinero».
   if (patch.macro_price_cents !== before.macro_price_cents || patch.macro_fee_pct !== before.macro_fee_pct || patch.fixed_price_cents !== before.fixed_price_cents) {
     const deniedMoney = permissionError(s.profile, "money.adjust");
-    if (deniedMoney) return { error: `Cambiar un precio fijo o la comisión de un macroinfluencer: ${deniedMoney.charAt(0).toLowerCase()}${deniedMoney.slice(1)}` };
+    if (deniedMoney) return { error: `Cambiar el precio de un macroinfluencer o de un creador de contenido, o su comisión: ${deniedMoney.charAt(0).toLowerCase()}${deniedMoney.slice(1)}` };
   }
   const { error } = await admin.from("creators").update(patch).eq("user_id", d.id);
   if (error) return { error: dbErrorMessage(error) };
@@ -658,6 +660,6 @@ export async function setCreatorMacro(_prev: ActionState, formData: FormData): P
   revalidatePath("/app/admin/creadores");
   revalidatePath(`/app/admin/creadores/${d.id}`);
   revalidatePath("/app/artista/macroinfluencers");
-  const contentText = (content ? " Marcado como creador de contenido." : "") + (fixedCents != null ? ` Precio fijo en las campañas: ${formatMoney(fixedCents)} por vídeo.` : "");
+  const contentText = (content ? " Marcado como creador de contenido." : "") + (content && fixedCents != null ? ` Precio de colaboración: ${formatMoney(fixedCents)} por vídeo.` : "");
   return { ok: true, info: (on ? `Macroinfluencer: ${formatMoney(patch.macro_price_cents!)} por vídeo.` : before.macro ? "Ya no es macroinfluencer." : "Guardado.") + contentText };
 }

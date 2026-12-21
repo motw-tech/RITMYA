@@ -15,7 +15,7 @@ import { AUDIENCE_COUNTRIES } from "@/lib/pricing";
 import { invalid, optionalInt, optionalNumber, z } from "@/lib/validation";
 import type { ActionState } from "@/lib/action-state";
 
-const LABELS = { full_name: "Nombre", email: "Email", birth_date: "Fecha de nacimiento", country: "País", content_language: "Idioma", audience_country: "Audiencia principal", platform: "Plataforma", handle: "Usuario", followers: "Seguidores", median_views: "Views habituales", price_eur: "Precio por vídeo", status: "Estado", internal_note: "Nota interna" };
+const LABELS = { full_name: "Nombre", email: "Email", birth_date: "Fecha de nacimiento", country: "País", content_language: "Idioma", audience_country: "Audiencia principal", platform: "Plataforma", handle: "Usuario", followers: "Seguidores", median_views: "Mediana de views", price_eur: "Precio por vídeo", fixed_price_eur: "Precio de colaboración de contenido", macro_price_eur: "Precio macro", macro_fee_pct: "Comisión macro", status: "Estado", internal_note: "Nota interna" };
 
 /** Mismos campos y valores que la ficha (#168): selectores de país, idioma y audiencia; cifras con coma decimal. */
 const schema = z.object({
@@ -48,6 +48,8 @@ const schema = z.object({
   macro: z.string().optional(),
   content_creator: z.string().optional(),
   macro_price_eur: optionalNumber(z.number().min(1, "Mínimo 1 €.").max(100_000, "Ese precio es demasiado alto.")),
+  // Creador de contenido de música: lo que cobra por vídeo en las colaboraciones directas (no cambia sus rangos).
+  fixed_price_eur: optionalNumber(z.number().min(1, "Mínimo 1 €.").max(100_000, "Ese precio es demasiado alto.")),
   macro_fee_pct: optionalNumber(z.number().min(0, "Entre 0 y 50 %.").max(50, "Entre 0 y 50 %.")),
 });
 
@@ -59,15 +61,18 @@ export async function createCreator(_prev: ActionState, formData: FormData): Pro
   const parsed = schema.safeParse(raw);
   if (!parsed.success) return invalid(parsed.error, LABELS);
   // SEC-5: el precio fijo y la comisión de un macroinfluencer son dinero: piden «Ajustar dinero».
-  if (parsed.data.macro === "on") {
+  if (parsed.data.macro === "on" || parsed.data.content_creator === "on") {
     const deniedMoney = permissionError(s.profile, "money.adjust");
-    if (deniedMoney) return { error: `Dar de alta un macroinfluencer con precio fijo: ${deniedMoney.charAt(0).toLowerCase()}${deniedMoney.slice(1)}` };
+    if (deniedMoney) return { error: `Dar de alta un macroinfluencer o un creador de contenido con su precio: ${deniedMoney.charAt(0).toLowerCase()}${deniedMoney.slice(1)}` };
   }
   if (parsed.data.status === "onboarding" && parsed.data.invite !== "on") {
     return { error: "Para que haga el alta él tiene que recibir la invitación por email.", fieldErrors: { status: "Marca «Enviar invitación por email»." } };
   }
   if (parsed.data.macro === "on" && parsed.data.macro_price_eur == null) {
     return { error: "Indica el precio fijo por vídeo del macroinfluencer.", fieldErrors: { macro_price_eur: "Obligatorio para un macroinfluencer." } };
+  }
+  if (parsed.data.content_creator === "on" && parsed.data.fixed_price_eur == null) {
+    return { error: "Indica el precio de colaboración del creador de contenido.", fieldErrors: { fixed_price_eur: "Obligatorio para un creador de contenido." } };
   }
   if (parsed.data.status === "approved" && !parsed.data.birth_date) {
     return { error: "Para crearlo aprobado hace falta su fecha de nacimiento (18 años o más).", fieldErrors: { birth_date: "Obligatoria para crearlo aprobado." } };
@@ -121,7 +126,8 @@ export async function createCreator(_prev: ActionState, formData: FormData): Pro
       audience_country: d.audience_country,
       accepts_ugc: d.accepts_ugc === "on",
       content_creator: d.content_creator === "on",
-      // Un solo precio (21/12/2026): el precio fijo por vídeo ya no existe; lo que cobra va por los rangos de sus views.
+      ...(d.content_creator === "on" && d.fixed_price_eur != null ? { fixed_price_cents: Math.round(d.fixed_price_eur * 100) } : {}),
+      // Un solo precio en campañas (21/12/2026): lo que cobra va por los rangos de sus views.
       price_cents: d.price_eur != null ? Math.round(d.price_eur * 100) : null,
       // Que haga el alta él: empieza el asistente (sin pasar por revisión al final); si no, la ficha queda hecha.
       review_status: d.status === "onboarding" ? "incomplete" : d.status,
@@ -144,11 +150,12 @@ export async function createCreator(_prev: ActionState, formData: FormData): Pro
   } catch (e) {
     return partial("no se pudo calcular el precio sugerido", e instanceof Error ? e.message : "error");
   }
-  if (d.price_eur == null && suggested) {
+  // Si hace el alta él, sin precio puesto por Ritmya lo elige en el asistente (con los límites de siempre).
+  if (d.price_eur == null && suggested && d.status !== "onboarding") {
     const { error } = await admin.from("creators").update({ price_cents: suggested }).eq("user_id", userId);
     if (error) return partial("no se guardó el precio", dbErrorMessage(error));
   }
 
-  await audit(s.userId, "creator.create_manual", "creator", userId, { email: d.email, invite: d.invite === "on", platform: d.platform, handle: d.handle, status: d.status, macro_price_cents: d.macro === "on" ? Math.round(d.macro_price_eur! * 100) : null, price_cents: d.price_eur != null ? Math.round(d.price_eur * 100) : suggested });
+  await audit(s.userId, "creator.create_manual", "creator", userId, { email: d.email, invite: d.invite === "on", platform: d.platform, handle: d.handle, status: d.status, macro_price_cents: d.macro === "on" ? Math.round(d.macro_price_eur! * 100) : null, fixed_price_cents: d.content_creator === "on" && d.fixed_price_eur != null ? Math.round(d.fixed_price_eur * 100) : null, price_cents: d.price_eur != null ? Math.round(d.price_eur * 100) : suggested });
   redirect(`/app/admin/creadores/${userId}`);
 }

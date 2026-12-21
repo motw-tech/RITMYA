@@ -108,23 +108,24 @@ export async function orgBalanceView(orgId: string): Promise<{ balance: number; 
  * Saldo libre de la organización como lo ve el artista, con cada reserva pasada a bruto con el % de su campaña
  * (DIN-01 de Codex). Es lo que enseñan «Libre para campañas nuevas» (Saldo y facturas) y «Saldo libre» (crear y editar
  * campaña), así que las dos pantallas dan la misma cifra. Si el desglose por campaña no se puede leer (p. ej., la
- * migración aún no está en producción), como antes: todo lo reservado con el % del saldo ingresado.
+ * migración aún no está en producción), como antes: todo lo reservado con el % del saldo ingresado, y `exact` = false
+ * para que la pantalla diga que es aproximado (DIN-03 de la auditoría final).
  */
-export async function orgFreeShownCents(orgId: string, known?: { view?: { balance: number; paidInPct: number }; balanceNet?: number; freeNet?: number }): Promise<{ free: number; balance: number; paidInPct: number }> {
+export async function orgFreeShownCents(orgId: string, known?: { view?: { balance: number; paidInPct: number }; balanceNet?: number; freeNet?: number }): Promise<{ free: number; balance: number; paidInPct: number; exact: boolean }> {
   const admin = createAdminClient();
   const [view, reservedRes] = await Promise.all([known?.view ?? orgBalanceView(orgId), admin.rpc("org_reserved_by_campaign", { p_org: orgId })]);
   if (!reservedRes.error && reservedRes.data) {
     const rows = reservedRes.data.map((r) => ({ campaign_id: r.campaign_id, reserved_cents: Number(r.reserved_cents) }));
     const pct = await orgServicePct(orgId);
     const pcts = await campaignServicePcts(rows.filter((r) => r.reserved_cents > 0).map((r) => ({ id: r.campaign_id })), () => pct);
-    return { free: orgFreeShown(view.balance, rows, (id) => pcts.get(id), view.paidInPct), balance: view.balance, paidInPct: view.paidInPct };
+    return { free: orgFreeShown(view.balance, rows, (id) => pcts.get(id), view.paidInPct), balance: view.balance, paidInPct: view.paidInPct, exact: true };
   }
   reportError("org_reserved_by_campaign", reservedRes.error, { orgId });
   const [balanceNet, freeNet] = await Promise.all([
     known?.balanceNet ?? orgMoneySummary(orgId).then((m) => m.balance_cents),
     known?.freeNet ?? orgFreeBalance(orgId),
   ]);
-  return { free: view.balance - toOrgGross(balanceNet - freeNet, view.paidInPct), balance: view.balance, paidInPct: view.paidInPct };
+  return { free: view.balance - toOrgGross(balanceNet - freeNet, view.paidInPct), balance: view.balance, paidInPct: view.paidInPct, exact: false };
 }
 
 /**
@@ -691,7 +692,7 @@ export async function closeCampaign(actor: { id: string; name: string; email: st
   if (error) return { ok: false, error: dbErrorMessage(error) };
   // `inside`: los que estaban dentro (propuesta aceptada); el resto solo tenía una propuesta abierta (sin vídeos).
   const r = data as { creators: string[]; inside?: string[]; from: string };
-  const { data: c } = await admin.from("campaigns").select("name").eq("id", campaignId).maybeSingle();
+  const { data: c } = await admin.from("campaigns").select("name, org_id").eq("id", campaignId).maybeSingle();
   const name = c?.name ?? "la campaña";
   const inside = new Set(r.inside ?? r.creators ?? []);
   for (const id of r.creators ?? []) {
@@ -699,7 +700,10 @@ export async function closeCampaign(actor: { id: string; name: string; email: st
     const text = inside.has(id) ? `La campaña «${name}» se ha cancelado. Motivo: ${reason}. Tus vídeos ya aprobados se mantienen y cobras lo acordado; los pendientes se han cerrado.` : `La campaña «${name}» se ha cancelado y tu propuesta ya no sigue adelante. Motivo: ${reason}. Sigue atento: hay campañas nuevas cada semana.`;
     mailCreator(id, () => ({ subject: `Campaña cancelada · ${name}`, text, cta: { label: "Ver campañas", href: `${siteUrl()}/app/creador/campanas` } }), `campaign:${campaignId}`);
   }
-  mailAdmins("campaña cancelada", { name: actor.name, email: actor.email }, `«${name}» cancelada por la organización. Motivo: ${reason}. Creadores avisados: ${r.creators?.length ?? 0}.`, `/app/admin/campanas/${campaignId}`);
+  // Cancelada por Ritmya (B4 de la auditoría final): la organización también recibe el email, con el motivo; el aviso del
+  // panel ya lo crea campaigns_on_status.
+  if (by === "admin" && c?.org_id) await notifyOrg(c.org_id, `Campaña «${name}»: cancelada por Ritmya`, `Ritmya ha cancelado la campaña «${name}». Motivo: ${reason}. Lo que no se ha gastado vuelve a vuestro saldo libre; los vídeos ya aprobados se mantienen.`, `/app/artista/campanas/${campaignId}`, { kind: "campaign_status", panel: false }).catch((e) => reportError("closeCampaign: aviso a la organización", e, { campaignId }));
+  mailAdmins("campaña cancelada", { name: actor.name, email: actor.email }, `«${name}» cancelada por ${by === "admin" ? "Ritmya" : "la organización"}. Motivo: ${reason}. Creadores avisados: ${r.creators?.length ?? 0}.`, `/app/admin/campanas/${campaignId}`);
   return { ok: true, info: `Campaña cancelada. Hemos avisado a ${r.creators?.length ?? 0} creador(es) y a Ritmya.` };
 }
 
@@ -748,6 +752,10 @@ async function notifyCampaignFinished(r: Finished, by: "org" | "admin" | "system
     // Quien solo tenía una propuesta (ya cerrada) no ha enviado vídeos: recibe un texto sin ellos (como desde el admin).
     const text = inside.has(id) ? `La campaña «${r.name}» ha terminado. Los vídeos que ya enviaste se revisan igualmente; los aprobados se mantienen.` : `La campaña «${r.name}» ha terminado y tu propuesta ya no sigue adelante. Sigue atento: hay campañas nuevas cada semana.`;
     if (!(await tellCreator(id, { subject: `Campaña terminada · ${r.name}`, text, cta: { label: "Ver campañas", href: `${siteUrl()}/app/creador/campanas` } }, `campaign:${r.campaign_id}`, by === "system" ? `campaign-finished:${r.campaign_id}:${id}` : null))) done = false;
+  }
+  if (by === "admin") {
+    // Terminada por Ritmya (B4 de la auditoría final): la organización también recibe el email.
+    await notifyOrg(r.org_id, `Campaña «${r.name}»: terminada por Ritmya`, `Ritmya ha terminado la campaña «${r.name}». Aún podéis revisar los vídeos que estaban enviados; lo que no se ha gastado vuelve a vuestro saldo libre.`, `/app/artista/campanas/${r.campaign_id}`, { kind: "campaign_status", panel: false }).catch((e) => reportError("finishCampaign: aviso a la organización", e, { campaign: r.campaign_id }));
   }
   if (by === "system") {
     const org = await sendOnce(`campaign-finished:${r.campaign_id}:org`, async () => {

@@ -60,7 +60,7 @@ export default async function OnboardingPage() {
         contactHref={contactHref}
         introVideoUrl={panel.onboarding_video_url || null}
         inApp={inApp}
-        ritmya={{ invited: creator.admin_invited, fixedCents: creator.fixed_price_cents, code: creator.signup_code as "macro" | "music" | null, requestedCents: creator.requested_price_cents }}
+        ritmya={{ invited: creator.admin_invited, fixedCents: null, code: creator.signup_code as "macro" | "music" | null, requestedCents: creator.requested_price_cents }}
         logo={{ src: theme.logo_url, height: theme.logo_height, name: theme.site_name }}
       />
     </div>

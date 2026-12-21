@@ -37,7 +37,7 @@ export function MinimumForm({ initial, version: initialVersion }: { initial: Cre
           </div>
         ))}
       </div>
-      <p className="help mt-3">Solo cuenta TikTok. Sin llegar, no puede enviar su perfil a revisión.</p>
+      <p className="help mt-3">Solo cuenta TikTok. Sin llegar puede enviar su perfil igualmente: llega marcado para revisarlo a mano. Los ya aprobados no cambian.</p>
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <button type="button" className="btn-primary" onClick={save} disabled={pending}>{pending ? "Guardando…" : "Guardar mínimo"}</button>
         <FormMsg state={state} okText="Guardado." />

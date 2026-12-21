@@ -8,6 +8,7 @@ import { sendEachOnce, sendOnce } from "@/lib/cron/run";
 import { notifyOrg, userEmail } from "@/lib/notify";
 import { fetchAll } from "@/lib/paginate";
 import { placeLabel } from "@/lib/prizes";
+import { addCreatorNotice, pushCreatorNotice } from "@/lib/creator-notices";
 import { campaignMoney, orgMoney } from "@/lib/campaign-flow";
 
 /**
@@ -121,12 +122,17 @@ async function notifySettled(campaignId: string, r: SettleResult): Promise<boole
   for (const w of winners) {
     all = (await sendOnce(`prize:${campaignId}:${w.creator_id}`, async () => {
       const email = await userEmail(w.creator_id);
-      if (!email) return true;
-      return mailDone(
-        await sendEmail(
-          simpleMail(email, `¡Premio de la bolsa! ${placeLabel(w.rank)} puesto · ${name}`, `Tu mejor vídeo en «${name}» ha quedado ${placeLabel(w.rank)} en el ranking de la campaña (${formatNumber(w.views)} views al cerrar la campaña, frente a tu media). Tienes ${formatMoney(w.cents)} de premio disponibles en Mi cartera.`, { label: "Ver mi cartera", href: `${siteUrl()}/app/creador/dinero` }),
-        ),
-      );
+      const title = `¡Premio de la bolsa! ${placeLabel(w.rank)} puesto · ${name}`;
+      const body = `Tu mejor vídeo en «${name}» ha quedado ${placeLabel(w.rank)} en el ranking de la campaña (${formatNumber(w.views)} views al cerrar la campaña, frente a tu media). Tienes ${formatMoney(w.cents)} de premio disponibles en Mi cartera.`;
+      // Sin email válido también se entera (B6 de la auditoría final): aviso en su panel y en el móvil.
+      if (!email) {
+        await addCreatorNotice(w.creator_id, { title, body, href: "/app/creador/dinero" });
+        await pushCreatorNotice(w.creator_id, { title, body, href: "/app/creador/dinero" });
+        return true;
+      }
+      const done = mailDone(await sendEmail(simpleMail(email, title, body, { label: "Ver mi cartera", href: `${siteUrl()}/app/creador/dinero` })));
+      if (done) await addCreatorNotice(w.creator_id, { title, body, href: "/app/creador/dinero" });
+      return done;
     })) && all;
   }
   if (!r.org_id) return all;

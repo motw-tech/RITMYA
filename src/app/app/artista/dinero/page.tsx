@@ -74,7 +74,8 @@ export default async function ArtistMoney({ searchParams }: { searchParams: Prom
   const gross = (cents: number) => toOrgGross(cents, view.paidInPct);
   const balance = view.balance;
   // Cada reserva con el % de su campaña (DIN-01 de Codex), no todas con el del saldo.
-  const freeGross = (await orgFreeShownCents(bundle.org.id, { view, balanceNet: money.balance_cents, freeNet: free })).free;
+  const freeShown = await orgFreeShownCents(bundle.org.id, { view, balanceNet: money.balance_cents, freeNet: free });
+  const freeGross = freeShown.free;
   const pendingInv = (invoices ?? []).filter((i) => i.status === "pending").reduce((a, i) => a + i.amount_cents, 0);
   const cname = (id: string | null) => campaigns?.find((c) => c.id === id)?.name;
   // Tipo del movimiento del creador ligado a cada cargo (bonus o vídeo) para etiquetarlo bien (#352).
@@ -108,7 +109,7 @@ export default async function ArtistMoney({ searchParams }: { searchParams: Prom
       <div className={`grid gap-3 sm:grid-cols-2 ${pendingInv ? "lg:grid-cols-3" : ""}`}>
         <Tile icon="money" label="Tu saldo" value={formatMoney(balance)} hint={money.credit_limit_cents > 0 ? `Crédito permitido ${formatMoney(gross(money.credit_limit_cents))}` : "Lo que tienes para tus campañas"} tone={balance < 0 ? "danger" : "brand"} />
         {/* Lo mismo que «Saldo libre» al crear una campaña (#431): el saldo menos lo que aún pueden gastar las abiertas. */}
-        <Tile icon="sparkles" label="Libre para campañas nuevas" value={formatMoney(Math.max(freeGross, 0))} hint={balance - freeGross > 0 ? `${formatMoney(balance - freeGross)} reservados para tus campañas en marcha` : "Todo tu saldo está libre"} tone={free <= 0 ? "warn" : "ok"} />
+        <Tile icon="sparkles" label="Libre para campañas nuevas" value={formatMoney(Math.max(freeGross, 0))} hint={!freeShown.exact ? "Cifra aproximada ahora mismo: recarga en un momento para verla exacta." : balance - freeGross > 0 ? `${formatMoney(balance - freeGross)} reservados para tus campañas en marcha` : "Todo tu saldo está libre"} tone={free <= 0 ? "warn" : "ok"} />
         {pendingInv > 0 && <Tile icon="invoice" label="Facturas pendientes" value={formatMoney(pendingInv)} hint={`${(invoices ?? []).filter((i) => i.status === "pending").length} por pagar`} tone="warn" />}
       </div>
       {/* App de iOS (auditoría 14/11/2026): sin recarga. La pasarela se abriría en Safari sin la sesión (Redsys pierde el POST)

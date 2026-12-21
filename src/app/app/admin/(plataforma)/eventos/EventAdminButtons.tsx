@@ -21,13 +21,13 @@ function useRun() {
 }
 
 /** Publicar o devolver con nota un evento en revisión (como las campañas en revisión). */
-export function EventReviewButtons({ id }: { id: string }) {
+export function EventReviewButtons({ id, version }: { id: string; /** updated_at de lo que se está viendo. */ version: string }) {
   const { pending, run, out } = useRun();
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState("");
   return (
     <div className="flex flex-wrap items-center gap-1">
-      <button type="button" className="btn-primary px-3 text-xs" disabled={pending} onClick={() => run(() => publishEvent({ id }))}>Publicar</button>
+      <button type="button" className="btn-primary px-3 text-xs" disabled={pending} onClick={() => run(() => publishEvent({ id, version }))}>Publicar</button>
       {!open ? (
         <button type="button" className="btn-secondary px-3 text-xs" onClick={() => setOpen(true)}>Pedir cambios</button>
       ) : (

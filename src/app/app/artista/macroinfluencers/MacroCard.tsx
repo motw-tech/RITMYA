@@ -16,6 +16,10 @@ export interface MacroView {
   priceCents: number;
   /** Lo que baja el saldo libre por vídeo (como el saldo: neto ÷ (1 − %), docs/precios-y-comisiones.md §3). */
   reserveCents: number;
+  /** Lo que cobra el creador por vídeo y el % de servicio con que se ha calculado lo de arriba: la propuesta los
+   *  confirma, y si Ritmya los ha cambiado entretanto no se reserva nada (DIN-01, auditoría final). */
+  netCents: number;
+  servicePct: number;
   accounts: { platform: ProductPlatform; handle: string; followers: number | null; median: number | null }[];
 }
 
@@ -46,6 +50,8 @@ export function MacroCard({ orgId, macro, canPropose, type = "macro" }: { orgId:
         videos: Number(s("videos")),
         end_date: s("end_date"),
         type,
+        expected_unit_cents: macro.netCents,
+        expected_service_pct: macro.servicePct,
       });
       setResult(r);
       // La acción ya devuelve la pantalla al día (revalidatePath): sin router.refresh(), que la pedía otra vez (revisión de la app, 11/12/2026).

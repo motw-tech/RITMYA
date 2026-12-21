@@ -118,14 +118,18 @@ export function parseRedsysNotification(cfg: RedsysConfig, form: { Ds_SignatureV
   if (!order || !verifySignature(form.Ds_MerchantParameters, form.Ds_Signature, order, cfg.secretKey)) return null;
   if ((p.Ds_MerchantCode ?? cfg.merchantCode) !== cfg.merchantCode) return null;
   const code = Number.parseInt(p.Ds_Response ?? "", 10);
-  const ok = Number.isFinite(code) && code >= 0 && code <= 99;
+  // Solo euros (SEC-01 de la auditoría final): el pedido sale siempre en 978; otra moneda no se abona y queda el error
+  // en el pedido para revisarlo a mano.
+  const currency = String(p.Ds_Currency ?? p.DS_CURRENCY ?? "978").trim();
+  const wrongCurrency = currency !== "978";
+  const ok = Number.isFinite(code) && code >= 0 && code <= 99 && !wrongCurrency;
   const amount = Number.parseInt(p.Ds_Amount ?? "", 10);
   return {
     orderRef: order,
     ok,
     amountCents: Number.isFinite(amount) ? amount : null,
     providerRef: p.Ds_AuthorisationCode?.trim() || null,
-    error: ok ? null : `Pago no autorizado (código ${p.Ds_Response ?? "?"})`,
+    error: ok ? null : wrongCurrency ? `Pago en una moneda no esperada (código ${currency}): revísalo a mano en Redsys` : `Pago no autorizado (código ${p.Ds_Response ?? "?"})`,
     raw: p,
   };
 }

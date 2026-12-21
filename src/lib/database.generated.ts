@@ -4724,6 +4724,8 @@ export type Database = {
           p_brief: string
           p_creator: string
           p_end_date?: string
+          p_expected_pct?: number
+          p_expected_price?: number
           p_name: string
           p_note?: string
           p_org: string

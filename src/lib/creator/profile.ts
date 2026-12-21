@@ -44,7 +44,7 @@ export async function saveProfileAndPrice(
   const admin = createAdminClient();
   const [params, { data: creator, error: e1 }, { data: accounts }] = await Promise.all([
     getPricingParams(),
-    admin.from("creators").select("review_status, rejected_final, display_name, suggested_override_cents, audience_country, admin_invited, fixed_price_cents, signup_code").eq("user_id", s.userId).maybeSingle(),
+    admin.from("creators").select("review_status, rejected_final, display_name, suggested_override_cents, audience_country, admin_invited, fixed_price_cents, signup_code, price_cents").eq("user_id", s.userId).maybeSingle(),
     admin.from("creator_accounts").select("platform, median_views_30d, verified, link_status").eq("creator_id", s.userId).neq("link_status", "unlinked"),
   ]);
   if (e1 || !creator) return fail(toUserError(e1, "saveProfileAndPrice: leer"));
@@ -54,9 +54,12 @@ export async function saveProfileAndPrice(
 
   const pricing = creatorPricing(accounts ?? [], audience, params, creator.suggested_override_cents);
   const { min, max } = pricing.bounds;
-  // Bloque 6a: con precio fijo de Ritmya, ese es su precio; si lo invitó Ritmya, no le frenan los límites de sus cifras.
+  // Bloque 6a: si lo invitó Ritmya, no le frena el mínimo. Auditoría final (21/12/2026): su precio de colaboración de
+  // contenido (fixed_price_cents) ya no es su precio en campañas, y el precio que puso Ritmya al darlo de alta se
+  // conserva; si no puso ninguno, el suyo pasa por los mismos límites que el de cualquiera.
   const fixed = creator.fixed_price_cents;
   const invited = creator.admin_invited && opts.onboarding;
+  const adminPrice = invited ? creator.price_cents : null;
   // Alta con código (RitmyaMacro / RitmyaMusica): dice cuánto cobra por vídeo y Ritmya lo valida al revisarlo.
   let requestedCents: number | null = null;
   if (creator.signup_code && opts.onboarding) {
@@ -64,7 +67,7 @@ export async function saveProfileAndPrice(
     if (r == null || !Number.isFinite(r) || r < 1 || r > 100_000) return fail("Escribe cuánto cobras por vídeo (en euros).", "requested");
     requestedCents = Math.round(r * 100);
   }
-  if (fixed == null && !invited && (price < min || price > max)) {
+  if (adminPrice == null && (price < min || price > max)) {
     const basis = pricing.manual ? "según el precio sugerido que ha fijado Ritmya" : pricing.confirmed ? "según las views de tu cuenta vinculada" : pricing.estimated ? "según las views que hemos medido" : "mientras no tengamos tus views medidas";
     // Al creador solo se le dice el mínimo, nunca el tope (16/11/2026).
     return fail(price < min ? `Tu precio no puede bajar de ${min} € (${basis}).` : `Ese precio es más alto de lo que te podemos poner ${basis}: prueba con uno más bajo.`, "price");
@@ -92,7 +95,7 @@ export async function saveProfileAndPrice(
     ...(parsed.favorite_artists?.success ? { favorite_artists: parsed.favorite_artists.data } : {}),
     ...(parsed.content_language?.success ? { content_language: parsed.content_language.data } : {}),
     ...(givenAudience ? { audience_country: givenAudience } : {}),
-    price_cents: fixed ?? eurToCents(price),
+    price_cents: adminPrice ?? eurToCents(price),
     ...(requestedCents != null ? { requested_price_cents: requestedCents } : {}),
     // El sugerido manual del admin no se pisa al guardar el perfil (#430); el calculado va aparte.
     suggested_price_cents: pricing.manual ?? pricing.confirmed?.cents ?? null,
@@ -120,7 +123,7 @@ export async function saveProfileAndPrice(
     notifyLater("perfil enviado a revisión", async () => {
       await sendEmail(creatorSubmittedMail(s.email, name));
       const admins = await adminRecipients();
-      if (admins.length) await sendEmail(contactNotificationMail(admins, { name, email: s.email, kind: "creador para aprobar", message: `${name} ha ${from === "rejected" ? "reenviado" : "enviado"} su perfil (${formatEurInput(price)} €/vídeo).${belowMinimum ? " No llega al mínimo para entrar: revisa su cuenta a mano." : ""} Revísalo en Admin → Bandeja.` }, `/app/admin/creadores/${s.userId}`));
+      if (admins.length) await sendEmail(contactNotificationMail(admins, { name, email: s.email, kind: "creador para aprobar", message: `${name} ha ${from === "rejected" ? "reenviado" : "enviado"} su perfil (${requestedCents != null ? `pide ${formatEurInput(requestedCents / 100)} €/vídeo` : `${formatEurInput(price)} €/vídeo`}).${belowMinimum ? " No llega al mínimo para entrar: revisa su cuenta a mano." : ""} Revísalo en Admin → Bandeja.` }, `/app/admin/creadores/${s.userId}`));
     });
   }
   if (invited && from === "incomplete" && next === "approved") {
@@ -130,7 +133,7 @@ export async function saveProfileAndPrice(
     notifyLater("alta de invitado terminada", async () => {
       await sendEmail(creatorApprovedMail(s.email, name, (await getCampaignFlow()).pay_on));
       const admins = await adminRecipients();
-      if (admins.length) await sendEmail(contactNotificationMail(admins, { name, email: s.email, kind: "creador invitado por Ritmya", message: `${name} ha terminado el alta y ya está aprobado (lo invitó Ritmya${fixed != null ? `, precio fijo ${formatEurInput(fixed / 100)} €/vídeo` : ""}).` }, `/app/admin/creadores/${s.userId}`));
+      if (admins.length) await sendEmail(contactNotificationMail(admins, { name, email: s.email, kind: "creador invitado por Ritmya", message: `${name} ha terminado el alta y ya está aprobado (lo invitó Ritmya${fixed != null ? `, precio de colaboración ${formatEurInput(fixed / 100)} €/vídeo` : ""}).` }, `/app/admin/creadores/${s.userId}`));
     });
   }
   return ok({ submitted });

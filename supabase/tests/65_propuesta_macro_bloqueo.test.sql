@@ -57,7 +57,7 @@ select throws_like($$ select public.propose_macro_campaign('65aaaaaa-aaaa-aaaa-a
   'Este creador ya no está disponible%', 'un creador que no es macroinfluencer no recibe propuestas');
 
 -- ---------- Solo service_role ----------
-select ok(not has_function_privilege('authenticated', 'public.propose_macro_campaign(uuid, uuid, uuid, text, text, public.platform, integer, text, text, date, text, text)', 'execute'),
+select ok(not has_function_privilege('authenticated', 'public.propose_macro_campaign(uuid, uuid, uuid, text, text, public.platform, integer, text, text, date, text, text, integer, numeric)', 'execute'),
   'authenticated no puede llamarla');
 
 select * from finish();

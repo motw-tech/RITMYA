@@ -22,7 +22,7 @@ export async function EventReviewInbox() {
   const admin = createAdminClient();
   const res = await admin
     .from("events")
-    .select("id, title, kind, org_id, city, starts_at, submitted_at", { count: "exact" })
+    .select("id, title, kind, org_id, city, starts_at, submitted_at, updated_at", { count: "exact" })
     .eq("status", "pending_review")
     .is("review_note", null)
     .order("submitted_at", { ascending: true })
@@ -44,7 +44,7 @@ export async function EventReviewInbox() {
                 {e.submitted_at ? ` · enviado ${formatDateTimeEs(e.submitted_at)}` : ""}
               </p>
             </div>
-            {canManage && <EventReviewButtons id={e.id} />}
+            {canManage && <EventReviewButtons id={e.id} version={e.updated_at} />}
           </li>
         ))}
       </ul>

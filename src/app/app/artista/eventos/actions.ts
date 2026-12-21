@@ -6,7 +6,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { orgGuard, type OrgGuard } from "@/lib/orgs";
 import { adminEmails, contactNotificationMail, sendEmail } from "@/lib/email";
 import { siteUrl } from "@/lib/env";
-import { dbErrorMessage, logActivity } from "@/lib/db";
+import { dbErrorMessage, logActivity, reportError } from "@/lib/db";
 import { firstIssue } from "@/lib/campaign-form";
 import { formatMoney } from "@/lib/pricing";
 import { eventBriefProblem, eventContentText, eventKindLabel, formatEventDate, canCancelEvent, canCloseEvent, canEditEvent, canMessageEventAccepted, canRemoveAcceptedFromEvent, EVENT_LIMITS, eventReadyProblem, eventRow, eventSchema, MIN_EVENT_REASON } from "@/lib/events";
@@ -95,6 +95,11 @@ export async function saveEventOrg(_prev: EventFormState, formData: FormData): P
     if (!rows?.length) return { error: "El evento acaba de cambiar de estado. Recarga la página." };
     id = current.id;
   } else {
+    // Doble clic o reenvío del formulario (LOG-06 de la auditoría final): el mismo evento creado por la misma persona hace
+    // menos de 2 minutos no se crea otra vez; se abre el que ya existe.
+    const since = new Date(Date.now() - 2 * 60_000).toISOString();
+    const { data: dup } = await admin.from("events").select("id, status").eq("org_id", orgId).eq("created_by", g.s.userId).eq("title", row.title).eq("starts_at", row.starts_at).gte("created_at", since).limit(1).maybeSingle();
+    if (dup) redirect(`/app/artista/eventos/${dup.id}?creado=${dup.status === "pending_review" ? "revision" : "borrador"}`);
     const { data, error } = await admin.from("events").insert({ ...row, org_id: orgId, status, created_by: g.s.userId, ...review }).select("id").single();
     if (error || !data) return { error: dbErrorMessage(error, "No se pudo crear el evento.") };
     id = data.id;
@@ -102,7 +107,9 @@ export async function saveEventOrg(_prev: EventFormState, formData: FormData): P
   await logActivity(g.s.userId, current ? "event.org_update" : "event.org_create", "event", id, { org_id: orgId, status });
   if (submit) {
     const { data: org } = await admin.from("organizations").select("name").eq("id", orgId).maybeSingle();
-    await mailAdmins("evento propuesto", { name: g.s.profile.full_name ?? g.s.email, email: g.s.email }, `${org?.name ?? "Una organización"} envía el evento «${row.title}»: ${eventKindLabel(row.kind)} en ${row.city}, el ${formatEventDate(row.starts_at)}. Busca ${eventContentText(row.content_types) || "contenido sin indicar"} con un presupuesto de ${row.budget_cents != null ? formatMoney(row.budget_cents) : "sin indicar"}. Revísalo y decide cómo activarlo.\n\n${siteUrl()}/app/admin/eventos/${id}`);
+    const sent = await mailAdmins("evento propuesto", { name: g.s.profile.full_name ?? g.s.email, email: g.s.email }, `${org?.name ?? "Una organización"} envía el evento «${row.title}»: ${eventKindLabel(row.kind)} en ${row.city}, el ${formatEventDate(row.starts_at)}. Busca ${eventContentText(row.content_types) || "contenido sin indicar"} con un presupuesto de ${row.budget_cents != null ? formatMoney(row.budget_cents) : "sin indicar"}. Revísalo y decide cómo activarlo.\n\n${siteUrl()}/app/admin/eventos/${id}`).catch((e) => ({ ok: false, error: e }));
+    // Si el correo no sale, el evento sigue en la bandeja del admin; queda registrado para revisarlo.
+    if (!sent.ok) reportError("evento propuesto: aviso al equipo", "error" in sent ? sent.error : new Error("sin destinatarios o envío fallido"), { event: id });
   }
   refresh(id);
   if (!current) redirect(`/app/artista/eventos/${id}?creado=${submit ? "revision" : "borrador"}`);

@@ -95,7 +95,7 @@ export function StepAccounts({ pending, error, run, go, accounts, setAccounts, s
               <div>
                 <label className="au-label mb-1.5 block text-sm font-semibold" htmlFor={`${id}-views`}>Views habituales por vídeo</label>
                 <input id={`${id}-views`} className="vz-auth-input" inputMode="numeric" value={medianViews} onChange={(e) => setMedianViews(e.target.value.replace(/\D/g, "").slice(0, 10))} placeholder="18000" aria-describedby={`${id}-views-help`} />
-                <p id={`${id}-views-help`} className="au-muted mt-1 text-xs text-dim">Lo normal, no tu mejor vídeo. Las cifras escritas a mano no dan precio sugerido: lo calculamos cuando midamos tu cuenta vinculada.</p>
+                <p id={`${id}-views-help`} className="au-muted mt-1 text-xs text-dim">Lo normal, no tu mejor vídeo. Con las cifras escritas a mano tu rango es orientativo: lo confirmamos cuando midamos tu cuenta vinculada.</p>
               </div>
             </div>
           )}

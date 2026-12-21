@@ -35,6 +35,9 @@ const schema = z.object({
   end_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha no válida.").optional().or(z.literal("")),
   // Bloque 6b: macroinfluencer (borrador → publicar) o creador de contenido de música (guion → borrador → publicar).
   type: z.enum(["macro", "music"]).default("macro"),
+  // DIN-01 (auditoría final): el precio por vídeo (neto) y el % de servicio que vio la organización al confirmar.
+  expected_unit_cents: z.number().int().min(1).optional(),
+  expected_service_pct: z.number().min(0).max(100).optional(),
 });
 export type MacroProposalInput = z.input<typeof schema>;
 
@@ -77,6 +80,8 @@ export async function proposeToMacro(input: MacroProposalInput): Promise<MacroRe
   const unit = (music ? cr.fixed_price_cents : cr.macro_price_cents) as number;
   const total = unit * d.videos;
   const pct = Number(org.service_pct) || 0;
+  const PRICE_CHANGED = "El precio de este creador ha cambiado: recarga la página para ver el nuevo antes de enviar la propuesta.";
+  if ((d.expected_unit_cents != null && d.expected_unit_cents !== unit) || (d.expected_service_pct != null && Math.abs(d.expected_service_pct - pct) > 0.001)) return fail(PRICE_CHANGED);
   let free: number;
   try {
     free = await orgFreeBalance(org.id);
@@ -103,12 +108,15 @@ export async function proposeToMacro(input: MacroProposalInput): Promise<MacroRe
     p_end_date: d.end_date || undefined,
     p_note: note,
     p_type: d.type,
+    p_expected_price: d.expected_unit_cents ?? unit,
+    p_expected_pct: d.expected_service_pct ?? pct,
   });
   if (pe || !newId) {
     if (pe?.hint === "insufficient_balance") {
       const nowFree = await orgFreeBalance(org.id).catch(() => free);
       return fail(`No tienes saldo libre suficiente: te faltan ${formatMoney(toOrgGross(total - Math.max(Math.min(nowFree, total), 0), pct))}. Añade saldo en «Saldo y facturas» y vuelve a enviarla.`);
     }
+    if (pe?.hint === "price_changed") return fail(PRICE_CHANGED);
     return fail(pe ? dbErrorMessage(pe) : "No se ha podido crear la propuesta.");
   }
   const { data: c } = await admin.from("campaigns").select("id, name, end_date").eq("id", newId).single();
