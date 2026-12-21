@@ -36,7 +36,9 @@ const KNOWN_ACTIONS = [
   "application.proposed", "application.accepted_by_org", "application.countered_by_admin", "application.rejected_by_org", "application.removed_by_admin",
   "application.counter_accepted", "application.left", "application.withdrawn",
   "video.submitted", "video.approved_by_org", "video.changes_requested", "video.rejected", "video.publication_submitted", "video.publication_verified_by_admin",
-  "video.publication_failed_by_org", "video.removed_detected", "video.reversed_by_org", "video.views_manual", "video.author_mismatch_cleared",
+  "video.publication_failed_by_org", "video.removed_detected", "video.reversed_by_org", "video.reversed_by_admin", "video.reopened_by_admin",
+  "application.readmitted_by_admin", "application.adjusted_by_admin", "campaign.reopened_by_admin", "campaign.end_changed_by_admin",
+  "collab.stage_set_by_admin", "collab.step_decided_by_admin", "video.views_manual", "video.author_mismatch_cleared",
   // otros
   "stats.upload", "stats.reviewed", "stats.rejected", "stats.pending",
   "config.update", "config.recompute_started", "config.recompute_done", "config.recompute_failed",
