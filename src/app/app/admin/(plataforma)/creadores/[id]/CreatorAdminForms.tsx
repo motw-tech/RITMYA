@@ -214,6 +214,15 @@ export function CreatorAccountRow({ creatorId, account, scrapingEnabled, readOnl
             <button className="btn-ghost px-2 text-xs" disabled={rPending}>{rPending ? "Leyendo…" : `· Releer con ${account.platform === "tiktok" ? "Chartex" : "Apify"}`}</button>
           </form>
         )}
+        {account.median_manual_at && <span className="font-medium text-foreground">· Mediana puesta a mano el {formatDateTimeEs(account.median_manual_at)}: las lecturas automáticas no la cambian</span>}
+        {account.median_manual_at && scrapingEnabled && !readOnly && (
+          <form action={rAction} className="inline">
+            <input type="hidden" name="id" value={creatorId} />
+            <input type="hidden" name="account_id" value={account.id} />
+            <input type="hidden" name="auto" value="1" />
+            <button className="btn-ghost px-2 text-xs" disabled={rPending}>· Volver a la lectura automática</button>
+          </form>
+        )}
         {!readOnly && (
           <form action={dAction} className="inline-flex">
             <input type="hidden" name="id" value={creatorId} />

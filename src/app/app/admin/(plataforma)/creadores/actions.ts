@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { measureAndStoreAccount, recomputeCreatorPrice, scrapeErrorMessage } from "@/lib/metrics";
+import { manualMedianMark } from "@/lib/manual-median";
 import { approvalChecklist } from "@/lib/creator-review";
 import type { ReviewStatus, TablesUpdate } from "@/lib/database.types";
 import { accountBlockedMail, accountReactivatedMail, adminEmails, creatorApprovedMail, creatorChangesMail, creatorRejectedMail, creatorSuspendedMail, mailInfo, sendEmail, simpleMail } from "@/lib/email";
@@ -196,16 +197,18 @@ export async function refreshMetrics(_prev: ActionState, formData: FormData): Pr
   const s = await requireRole("admin");
   const denied = permissionError(s.profile, "platform.manage");
   if (denied) return { error: denied };
-  const parsed = z.object({ id: uuid(), account_id: uuid() }).safeParse(Object.fromEntries(formData));
+  // `auto`: deja de respetar la mediana puesta a mano y guarda la que se lea.
+  const parsed = z.object({ id: uuid(), account_id: uuid(), auto: z.literal("1").optional() }).safeParse(Object.fromEntries(formData));
   if (!parsed.success) return invalid(parsed.error);
   const own = await ownedAccount(parsed.data.id, parsed.data.account_id);
   if (!own.account) return { error: own.error };
   const acc = own.account;
+  const releaseManual = parsed.data.auto === "1";
   try {
-    await measureAndStoreAccount(acc.creator_id, acc.platform, acc.handle);
-    await audit(s.userId, "creator.refresh_metrics", "creator", acc.creator_id, { platform: acc.platform, handle: acc.handle, before: { followers: acc.followers, median_views_30d: acc.median_views_30d } });
+    await measureAndStoreAccount(acc.creator_id, acc.platform, acc.handle, { releaseManual });
+    await audit(s.userId, "creator.refresh_metrics", "creator", acc.creator_id, { platform: acc.platform, handle: acc.handle, before: { followers: acc.followers, median_views_30d: acc.median_views_30d }, ...(releaseManual ? { manual_median_released: true } : {}) });
     revalidatePath(`/app/admin/creadores/${acc.creator_id}`);
-    return { ok: true };
+    return { ok: true, info: acc.median_manual_at && !releaseManual ? "Leída. La mediana sigue siendo la que pusisteis a mano." : undefined };
   } catch (e) {
     return { error: scrapeErrorMessage(e) };
   }
@@ -388,7 +391,8 @@ export async function updateAccountAdmin(_prev: ActionState, formData: FormData)
   if (!own.account) return { error: own.error };
   const admin = createAdminClient();
   const after = { handle: d.handle.replace(/^@/, ""), followers: d.followers ?? null, median_views_30d: d.median_views ?? null, verified: d.verified === "1" };
-  const { error } = await admin.from("creator_accounts").update({ ...after, measured_at: new Date().toISOString() }).eq("id", d.account_id).eq("creator_id", d.id);
+  const now = new Date().toISOString();
+  const { error } = await admin.from("creator_accounts").update({ ...after, measured_at: now, median_manual_at: manualMedianMark(own.account, after, now) }).eq("id", d.account_id).eq("creator_id", d.id);
   if (error) return { error: dbErrorMessage(error) };
   try {
     await recomputeCreatorPrice(d.id);
