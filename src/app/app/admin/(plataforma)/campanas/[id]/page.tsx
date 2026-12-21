@@ -15,7 +15,8 @@ import { PrivateFileLink } from "../../dinero/AdminMoneyForms";
 import { CampaignPerformance } from "@/components/app/CampaignPerformance";
 import { PublicationPanel } from "@/components/app/PublicationPanel";
 import { AdjustApplicationAdmin, ApplicationDecision, DeleteCampaignButton, EditCampaignForm, ReleaseCommitmentAdmin, RemoveCreatorAdmin, StatusButtons, StrikeAdmin, VideoReview } from "../CampaignForms";
-import { budgetUsedCents, canRequestChanges, isOverdue } from "@/lib/campaign-rules";
+import { budgetUsedCents, canRequestChanges, isOverdue, overdueExit } from "@/lib/campaign-rules";
+import { ClientTabs, TabLink, TabPanel } from "@/components/app/ClientTabs";
 import { BudgetRequestButtons, CampaignReviewButtons, ChangeRequestButtons } from "../RevisionButtons";
 import { FIELD_LABEL, MIN_BRIEF, type ChangeField } from "@/lib/campaign-form";
 import { platformLabel } from "@/lib/platforms";
@@ -42,14 +43,21 @@ import { getPricingParams } from "@/lib/config";
 // Pegar el enlace en nombre del creador lee el vídeo y abre enlaces cortos: más que el límite por defecto.
 export const maxDuration = 60;
 
-export default async function AdminCampaignDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ aviso?: string }> }) {
+type AdminTab = "propuestas" | "creadores" | "videos";
+const ADMIN_TABS: { key: AdminTab; label: string }[] = [
+  { key: "propuestas", label: "Propuestas" },
+  { key: "creadores", label: "Creadores dentro" },
+  { key: "videos", label: "Vídeos" },
+];
+
+export default async function AdminCampaignDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ aviso?: string; t?: string }> }) {
   const s = await requireRole("admin");
   // Sin «Gestionar campañas…» el admin solo consulta; la bolsa se cambia con «Mover dinero».
   const canManage = hasPermission(s.profile, "platform.manage");
   const canMoney = hasPermission(s.profile, "money.adjust");
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
-  const { aviso } = await searchParams;
+  const { aviso, t: tabParam } = await searchParams;
   const admin = createAdminClient();
   // Todas las filas (paginando, #auditoría I9): PostgREST corta a 1000 sin avisar. Desempate por id.
   // También las propuestas de cambio y de ampliación pendientes (las mismas que en la bandeja).
@@ -127,6 +135,76 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
     return t.length > 140 ? `${t.slice(0, 140)}…` : t;
   };
 
+
+  // Pestañas como en el panel del artista (21/12/2026).
+  const pendingApps = apps.filter((a) => a.status === "requested" || a.status === "countered");
+  const acceptedApps = apps.filter((a) => a.status === "accepted");
+  const closedApps = apps.filter((a) => a.status !== "requested" && a.status !== "countered" && a.status !== "accepted");
+  const videoGroups = [
+    { key: "review", label: "Por revisar", open: true, items: videos.filter((v) => v.status === "submitted") },
+    { key: "pubcheck", label: "Publicación por revisar", open: true, items: videos.filter((v) => v.status === "approved" && v.publication_status === "submitted") },
+    { key: "topublish", label: "Aprobados, pendientes de publicar o de verificar", open: true, items: videos.filter((v) => v.status === "approved" && v.publication_status !== "verified" && v.publication_status !== "submitted") },
+    { key: "published", label: "Publicados", open: true, items: videos.filter((v) => v.status === "approved" && v.publication_status === "verified") },
+    { key: "changes", label: "Rehaciendo (se pidieron cambios)", open: true, items: videos.filter((v) => v.status === "changes_requested") },
+    { key: "closed", label: "Rechazados, anulados y sustituidos", open: false, items: videos.filter((v) => !["submitted", "approved", "changes_requested"].includes(v.status)) },
+  ];
+  const tabCounts: Record<AdminTab, number> = { propuestas: pendingApps.length, creadores: acceptedApps.length, videos: videoGroups[0].items.length + videoGroups[1].items.length };
+  const tab: AdminTab = (ADMIN_TABS.map((x) => x.key) as string[]).includes(tabParam ?? "") ? (tabParam as AdminTab) : tabCounts.videos ? "videos" : pendingApps.length ? "propuestas" : "creadores";
+  const appRow = (a: (typeof apps)[number]) => {
+    const x = cr(a.creator_id);
+    const main = primaryAccount(accByCreator.get(a.creator_id) ?? []);
+    const as = applicationStatusOf(a);
+    return (
+                <div key={a.id} className="py-3 text-sm">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Link href={`/app/admin/creadores/${a.creator_id}`} className="font-medium hover:underline">{x?.display_name ?? "Creador"}</Link>
+                    <span className={`badge ${as.light}`}>{as.label}</span>
+                    <span className="text-xs text-muted">{main ? `@${main.handle} · ${formatNumber(main.median_views_30d)} views` : ""} {a.band_min_cents != null && a.band_max_cents != null ? ` · su rango ${rangeText(toOrgPrice(a.band_min_cents, svc), toOrgPrice(a.band_max_cents, svc))} para el artista` : ""}</span>
+                  </div>
+                  <div className="mt-1 grid gap-y-0.5 text-xs text-muted">
+                    <span>{a.format ? `${formatLabel(a.format)} · propone` : "Propone"}: <strong className="text-foreground">{gp(a.proposed_cents)}</strong> para el artista · {cp(a.proposed_cents, a)}</span>
+                    {a.counter_cents != null && <span>Contraoferta: <strong className="text-foreground">{gp(a.counter_cents)}</strong> para el artista · {cp(a.counter_cents, a)}{a.counter_note ? ` (${a.counter_note})` : ""}</span>}
+                    {a.agreed_cents != null && <span>Acordado: <strong className="text-ok">{gp(a.agreed_cents)}</strong> para el artista · {cp(a.agreed_cents, a)}</span>}
+                  </div>
+                  {a.message && <p className="mt-1 text-xs text-muted">«{a.message}»</p>}
+                  {a.status === "accepted" && a.deadline_at && (
+                    <p className={`mt-1 text-xs ${overdue(a) ? "font-semibold text-danger" : "text-muted"}`}>
+                      Plazo para entregar el vídeo: {formatDateTimeEs(a.deadline_at)}{overdue(a) ? " · FUERA DE PLAZO" : ""}
+                      {overdue(a) && overdueExit(a, flow.extend_window_hours).exitAt ? ` · sale solo de la campaña el ${formatDateTimeEs(overdueExit(a, flow.extend_window_hours).exitAt!)} si no se le da más plazo` : ""}
+                    </p>
+                  )}
+                  {(a.status === "removed" || a.status === "rejected") && a.counter_note && <p className="mt-1 text-xs text-danger">Motivo: {a.counter_note}</p>}
+                  {canManage && <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <ApplicationDecision id={a.id} campaignId={c.id} status={a.status} expectedCents={a.status === "countered" ? a.counter_cents : a.proposed_cents} priceLabel={gp(a.status === "countered" ? a.counter_cents : a.proposed_cents)} minCents={toOrgPrice(Math.max(MIN_PRICE_CENTS, a.band_min_cents ?? MIN_PRICE_CENTS), svc)} floorCents={toOrgPrice(flow.block_below_range && a.band_min_cents != null ? Math.max(MIN_PRICE_CENTS, a.band_min_cents) : MIN_PRICE_CENTS, svc)} maxCents={a.band_max_cents != null ? toOrgPrice(a.band_max_cents, svc) : null} startCents={toOrgPrice(a.proposed_cents, svc)} />
+                    {a.status === "accepted" && <AdjustApplicationAdmin id={a.id} campaignId={c.id} deadlineLocal={isoToMadridLocal(a.deadline_at)} format={a.format} formats={[...new Set([...campaignFormats(c), ...(a.format ? [a.format] : [])])].map((f) => ({ value: f, label: formatLabel(f) }))} />}
+                    {a.status === "accepted" && <RemoveCreatorAdmin id={a.id} campaignId={c.id} />}
+                    {a.status === "accepted" && <StrikeAdmin creatorId={a.creator_id} campaignId={c.id} canPenalize={canMoney} />}
+                  </div>}
+                </div>
+    );
+  };
+  const videoRow = (v: (typeof videos)[number]) => {
+    const vs = VIDEO_STATUS[v.status];
+    const app = v.application_id ? appById.get(v.application_id) : undefined;
+    const price = videoPrice(v, app);
+    return (
+                <div key={v.id} className="py-3 text-sm">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Link href={`/app/admin/creadores/${v.creator_id}`} className="font-medium hover:underline">{cr(v.creator_id)?.display_name ?? "Creador"}</Link>
+                    <span className={`badge ${vs.light}`}>{vs.label}</span>
+                    <span className="text-xs text-muted">{formatDateTimeEs(v.created_at)}</span>
+                    {reviewLink(v) && <a href={reviewLink(v)!} target="_blank" rel="noreferrer" className="text-xs text-brand hover:underline">{viewOnLabel(reviewLink(v)!)} ↗</a>}
+                    {v.file_path && <span className="text-xs"><PrivateFileLink path={v.file_path} label="Ver archivo" /></span>}
+                  </div>
+                  {v.caption && <p className="mt-1 text-xs text-muted">«{v.caption}»</p>}
+                  <p className="mt-1 text-xs text-muted">{price != null ? `${gp(price)} por vídeo para el artista · ${cp(price, app)}` : "Sin propuesta aceptada en esta campaña: no se puede aprobar"}{v.org_comment ? ` · comentario: ${v.org_comment}` : ""}</p>
+                  {canManage && <div className="mt-2"><VideoReview id={v.id} campaignId={c.id} status={v.status} priceLabel={price != null ? gp(price) : undefined} creatorName={cr(v.creator_id)?.display_name ?? undefined} payOn={flow.pay_on} changesBlocked={canRequestChanges(v.status, c, todayMadrid()) ?? undefined} canApprove={canMoney} /></div>}
+                  {/* Aprobado sin pagar ni verificar (abono al publicar): si no se va a publicar, se libera lo comprometido (#F2). */}
+                  {canManage && v.status === "approved" && !v.earning_id && !v.payment_pending_at && v.publication_status !== "verified" && <div className="mt-2"><ReleaseCommitmentAdmin videoId={v.id} campaignId={c.id} priceLabel={price != null ? gp(price) : undefined} /></div>}
+                  <PublicationPanel v={v} by="admin" light readOnly={!canManage} canMoney={canMoney} />
+                </div>
+    );
+  };
 
   return (
     <>
@@ -225,78 +303,57 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
             </Card>
           )}
 
-          <Card title={`Propuestas de creadores (${apps.length})`}>
-            {services.select && <p className="mb-3 text-xs text-muted">Ritmya elige los creadores de esta campaña (la organización solo ve las propuestas).</p>}
-            {apps.length ? (
-              <div className="divide-y divide-border">
-                {apps.map((a) => {
-                  const x = cr(a.creator_id);
-                  const main = primaryAccount(accByCreator.get(a.creator_id) ?? []);
-                  const as = applicationStatusOf(a);
-                  return (
-                    <div key={a.id} className="py-3 text-sm">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Link href={`/app/admin/creadores/${a.creator_id}`} className="font-medium hover:underline">{x?.display_name ?? "Creador"}</Link>
-                        <span className={`badge ${as.light}`}>{as.label}</span>
-                        <span className="text-xs text-muted">{main ? `@${main.handle} · ${formatNumber(main.median_views_30d)} views` : ""} {a.band_min_cents != null && a.band_max_cents != null ? ` · su rango ${rangeText(toOrgPrice(a.band_min_cents, svc), toOrgPrice(a.band_max_cents, svc))} para el artista` : ""}</span>
-                      </div>
-                      <div className="mt-1 grid gap-y-0.5 text-xs text-muted">
-                        <span>{a.format ? `${formatLabel(a.format)} · propone` : "Propone"}: <strong className="text-foreground">{gp(a.proposed_cents)}</strong> para el artista · {cp(a.proposed_cents, a)}</span>
-                        {a.counter_cents != null && <span>Contraoferta: <strong className="text-foreground">{gp(a.counter_cents)}</strong> para el artista · {cp(a.counter_cents, a)}{a.counter_note ? ` (${a.counter_note})` : ""}</span>}
-                        {a.agreed_cents != null && <span>Acordado: <strong className="text-ok">{gp(a.agreed_cents)}</strong> para el artista · {cp(a.agreed_cents, a)}</span>}
-                      </div>
-                      {a.message && <p className="mt-1 text-xs text-muted">«{a.message}»</p>}
-                      {a.status === "accepted" && a.deadline_at && (
-                        <p className={`mt-1 text-xs ${overdue(a) ? "font-semibold text-danger" : "text-muted"}`}>
-                          Plazo para entregar el vídeo: {formatDateTimeEs(a.deadline_at)}{overdue(a) ? " · FUERA DE PLAZO" : ""}
-                        </p>
+          {/* Como el artista (21/12/2026): propuestas, creadores dentro y vídeos por estado, en pestañas. */}
+          <section className="card">
+            <ClientTabs initial={tab}>
+              <nav aria-label="Secciones de la campaña" className="flex gap-5 overflow-x-auto border-b border-border">
+                {ADMIN_TABS.map((tb) => (
+                  <TabLink key={tb.key} k={tb.key} href={`/app/admin/campanas/${c.id}?t=${tb.key}`} className="-mb-px flex min-h-11 shrink-0 items-center gap-1.5 border-b-[3px] py-2.5 text-sm font-semibold transition" activeClassName="border-brand text-foreground" idleClassName="border-transparent text-muted hover:text-foreground">
+                    {tb.label}
+                    {tabCounts[tb.key] > 0 && <span className={`rounded-full px-1.5 text-[11px] ${tb.key === "videos" ? "bg-brand text-on-brand" : "bg-foreground/[0.07] text-foreground/80"}`}>{tabCounts[tb.key]}</span>}
+                  </TabLink>
+                ))}
+              </nav>
+              <div className="pt-4">
+                <TabPanel k="propuestas">
+                  {services.select && <p className="mb-3 text-xs text-muted">Ritmya elige los creadores de esta campaña (la organización solo ve las propuestas).</p>}
+                  {pendingApps.length ? <div className="divide-y divide-border">{pendingApps.map(appRow)}</div> : <p className="text-sm text-muted">No hay propuestas pendientes.</p>}
+                  {closedApps.length > 0 && (
+                    <details className="mt-4">
+                      <summary className="min-h-11 cursor-pointer py-2 text-xs text-muted">Cerradas ({closedApps.length}): rechazadas, retiradas o dadas de baja</summary>
+                      <div className="divide-y divide-border">{closedApps.map(appRow)}</div>
+                    </details>
+                  )}
+                </TabPanel>
+                <TabPanel k="creadores">
+                  {acceptedApps.length ? <div className="divide-y divide-border">{acceptedApps.map(appRow)}</div> : <p className="text-sm text-muted">Todavía no hay creadores dentro.</p>}
+                </TabPanel>
+                <TabPanel k="videos">
+                  {videos.length ? (
+                    <div className="space-y-5">
+                      {videoGroups.map((g) =>
+                        g.items.length ? (
+                          g.open ? (
+                            <div key={g.key}>
+                              <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">{g.label} ({g.items.length})</h3>
+                              <div className="divide-y divide-border">{g.items.map(videoRow)}</div>
+                            </div>
+                          ) : (
+                            <details key={g.key}>
+                              <summary className="min-h-11 cursor-pointer py-2 text-xs font-semibold uppercase tracking-wide text-muted">{g.label} ({g.items.length})</summary>
+                              <div className="divide-y divide-border">{g.items.map(videoRow)}</div>
+                            </details>
+                          )
+                        ) : null,
                       )}
-                      {(a.status === "removed" || a.status === "rejected") && a.counter_note && <p className="mt-1 text-xs text-danger">Motivo: {a.counter_note}</p>}
-                      {canManage && <div className="mt-2 flex flex-wrap items-center gap-2">
-                        <ApplicationDecision id={a.id} campaignId={c.id} status={a.status} expectedCents={a.status === "countered" ? a.counter_cents : a.proposed_cents} priceLabel={gp(a.status === "countered" ? a.counter_cents : a.proposed_cents)} minCents={toOrgPrice(Math.max(MIN_PRICE_CENTS, a.band_min_cents ?? MIN_PRICE_CENTS), svc)} floorCents={toOrgPrice(flow.block_below_range && a.band_min_cents != null ? Math.max(MIN_PRICE_CENTS, a.band_min_cents) : MIN_PRICE_CENTS, svc)} maxCents={a.band_max_cents != null ? toOrgPrice(a.band_max_cents, svc) : null} startCents={toOrgPrice(a.proposed_cents, svc)} />
-                        {a.status === "accepted" && <AdjustApplicationAdmin id={a.id} campaignId={c.id} deadlineLocal={isoToMadridLocal(a.deadline_at)} format={a.format} formats={[...new Set([...campaignFormats(c), ...(a.format ? [a.format] : [])])].map((f) => ({ value: f, label: formatLabel(f) }))} />}
-                        {a.status === "accepted" && <RemoveCreatorAdmin id={a.id} campaignId={c.id} />}
-                        {a.status === "accepted" && <StrikeAdmin creatorId={a.creator_id} campaignId={c.id} canPenalize={canMoney} />}
-                      </div>}
                     </div>
-                  );
-                })}
+                  ) : (
+                    <p className="text-sm text-muted">Ningún vídeo todavía.</p>
+                  )}
+                </TabPanel>
               </div>
-            ) : (
-              <p className="text-sm text-muted">Nadie todavía. Los creadores ven la campaña cuando está aprobada o en marcha.</p>
-            )}
-          </Card>
-
-          <Card title={`Vídeos (${videos.length})`}>
-            {videos.length ? (
-              <div className="divide-y divide-border">
-                {videos.map((v) => {
-                  const vs = VIDEO_STATUS[v.status];
-                  const app = v.application_id ? appById.get(v.application_id) : undefined;
-                  const price = videoPrice(v, app);
-                  return (
-                    <div key={v.id} className="py-3 text-sm">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Link href={`/app/admin/creadores/${v.creator_id}`} className="font-medium hover:underline">{cr(v.creator_id)?.display_name ?? "Creador"}</Link>
-                        <span className={`badge ${vs.light}`}>{vs.label}</span>
-                        <span className="text-xs text-muted">{formatDateTimeEs(v.created_at)}</span>
-                        {reviewLink(v) && <a href={reviewLink(v)!} target="_blank" rel="noreferrer" className="text-xs text-brand hover:underline">{viewOnLabel(reviewLink(v)!)} ↗</a>}
-                        {v.file_path && <span className="text-xs"><PrivateFileLink path={v.file_path} label="Ver archivo" /></span>}
-                      </div>
-                      {v.caption && <p className="mt-1 text-xs text-muted">«{v.caption}»</p>}
-                      <p className="mt-1 text-xs text-muted">{price != null ? `${gp(price)} por vídeo para el artista · ${cp(price, app)}` : "Sin propuesta aceptada en esta campaña: no se puede aprobar"}{v.org_comment ? ` · comentario: ${v.org_comment}` : ""}</p>
-                      {canManage && <div className="mt-2"><VideoReview id={v.id} campaignId={c.id} status={v.status} priceLabel={price != null ? gp(price) : undefined} creatorName={cr(v.creator_id)?.display_name ?? undefined} payOn={flow.pay_on} changesBlocked={canRequestChanges(v.status, c, todayMadrid()) ?? undefined} canApprove={canMoney} /></div>}
-                      {/* Aprobado sin pagar ni verificar (abono al publicar): si no se va a publicar, se libera lo comprometido (#F2). */}
-                      {canManage && v.status === "approved" && !v.earning_id && !v.payment_pending_at && v.publication_status !== "verified" && <div className="mt-2"><ReleaseCommitmentAdmin videoId={v.id} campaignId={c.id} priceLabel={price != null ? gp(price) : undefined} /></div>}
-                      <PublicationPanel v={v} by="admin" light readOnly={!canManage} canMoney={canMoney} />
-                    </div>
-                  );
-                })}
-              </div>
-            ) : (
-              <p className="text-sm text-muted">Ningún vídeo todavía.</p>
-            )}
-          </Card>
+            </ClientTabs>
+          </section>
           {canManage && !["finished", "cancelled"].includes(c.status) && (
             <Card title="En nombre de un creador">
               <OnBehalfForms campaignId={c.id} accepted={apps.filter((a) => a.status === "accepted").map((a) => ({ id: a.creator_id, name: cr(a.creator_id)?.display_name ?? "Creador" }))} formats={c.cpm_by_format != null ? campaignFormats(c) : []} platforms={c.platforms ?? ["tiktok"]} />
