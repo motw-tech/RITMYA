@@ -14,6 +14,8 @@ import {
   eventReadyProblem,
   eventRow,
   eventSchema,
+  eventBriefProblem,
+  eventContentText,
   isoToMadridLocal,
   madridLocalToIso,
   spotsLeft,
@@ -130,5 +132,38 @@ describe("aceptados: quitar y escribir (#428)", () => {
     expect(canMessageEventAccepted({ ...ev, status: "pending_review" }, 2, now)).not.toBeNull();
     expect(canMessageEventAccepted(ev, 2, new Date("2026-11-21T10:00:00Z"))).toBeNull();
     expect(canMessageEventAccepted(ev, 2, new Date("2026-11-21T19:00:00Z"))).not.toBeNull();
+  });
+});
+
+describe("eventos del audio de Joan (18/12/2026): tipo, contenido y presupuesto", () => {
+  const base = { title: "Listening party", description: "Escucha del disco nuevo con creadores de Madrid.", kind: "listening_party", city: "Madrid", venue: "Sala", starts_at: "2026-11-20T21:30", apply_by: "2026-11-15T23:59", spots: "10", requirements: "", image_url: "" };
+  it("guarda el contenido marcado y el presupuesto en céntimos", () => {
+    const p = eventSchema.safeParse({ ...base, content_types: "reel,tiktok,reel", budget_eur: "1.500,50 €" });
+    expect(p.success).toBe(true);
+    if (!p.success) return;
+    const row = eventRow(p.data);
+    expect(row.kind).toBe("listening_party");
+    expect(row.content_types).toEqual(["reel", "tiktok"]);
+    expect(row.budget_cents).toBe(150050);
+    expect(eventBriefProblem(row)).toBeNull();
+  });
+  it("sin contenido o sin presupuesto no se puede enviar", () => {
+    const p = eventSchema.safeParse({ ...base, content_types: "", budget_eur: "" });
+    expect(p.success).toBe(true);
+    if (!p.success) return;
+    const row = eventRow(p.data);
+    expect(row.budget_cents).toBeNull();
+    expect(eventBriefProblem(row)).toMatch(/contenido/);
+    expect(eventBriefProblem({ ...row, content_types: ["story"] })).toMatch(/presupuesto/);
+  });
+  it("rechaza contenido desconocido y presupuestos no válidos", () => {
+    expect(eventSchema.safeParse({ ...base, content_types: "podcast" }).success).toBe(false);
+    expect(eventSchema.safeParse({ ...base, budget_eur: "abc" }).success).toBe(false);
+    expect(eventSchema.safeParse({ ...base, budget_eur: "0,50" }).success).toBe(false);
+  });
+  it("texto del contenido", () => {
+    expect(eventContentText(["reel", "story", "tiktok"])).toBe("Reel, Historia y TikTok");
+    expect(eventContentText(["tiktok"])).toBe("TikTok");
+    expect(eventContentText([])).toBe("");
   });
 });

@@ -9,7 +9,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { acceptedByEvent, eventOrgMessages } from "@/lib/event-flow";
 import { formatDateTimeEs } from "@/lib/dates";
-import { canApplyToEvent, canWithdrawFromEvent, EVENT_APPLICATION_STATUS, eventKindLabel, creatorEventPhase, formatEventDate, spotsLeft } from "@/lib/events";
+import { canApplyToEvent, canWithdrawFromEvent, EVENT_APPLICATION_STATUS, eventContentText, eventKindLabel, creatorEventPhase, formatEventDate, spotsLeft } from "@/lib/events";
 import { JoinEvent, LeaveEvent } from "../EventJoin";
 
 export const metadata = { title: "Evento" };
@@ -23,7 +23,7 @@ export default async function CreatorEvent({ params }: { params: Promise<{ id: s
   const supabase = await createClient();
   // La RLS solo deja ver eventos publicados (o cerrados/cancelados en los que se apuntó) a creadores aprobados y activos.
   const [{ data: e }, { data: app }] = await Promise.all([
-    supabase.from("events").select("id, org_id, title, description, kind, city, starts_at, apply_by, spots, requirements, image_url, status, cancel_reason").eq("id", id).maybeSingle(),
+    supabase.from("events").select("id, org_id, title, description, kind, content_types, city, starts_at, apply_by, spots, requirements, image_url, status, cancel_reason").eq("id", id).maybeSingle(),
     supabase.from("event_applications").select("*").eq("event_id", id).eq("creator_id", s.userId).maybeSingle(),
   ]);
   if (!e) notFound();
@@ -55,6 +55,7 @@ export default async function CreatorEvent({ params }: { params: Promise<{ id: s
             <h1 className=" text-2xl font-semibold">{e.title}</h1>
             <p className="text-sm"><Icon name="clock" size={14} className="inline" /> {formatEventDate(e.starts_at)}</p>
             <p className="text-sm text-subtle">{venue ? `${venue} · ${e.city}` : `${e.city} · la dirección exacta te la damos si te aceptan`}</p>
+            {e.content_types?.length > 0 && <p className="text-sm">Contenido que se busca: {eventContentText(e.content_types)}</p>}
             <p className="text-xs text-subtle">Apuntarse hasta el {formatEventDate(e.apply_by)} · {e.status === "published" ? `${left} de ${e.spots} plazas libres` : `${e.spots} plazas`}</p>
           </div>
         </div>

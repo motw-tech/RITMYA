@@ -8,7 +8,8 @@ import { adminEmails, contactNotificationMail, sendEmail } from "@/lib/email";
 import { siteUrl } from "@/lib/env";
 import { dbErrorMessage, logActivity } from "@/lib/db";
 import { firstIssue } from "@/lib/campaign-form";
-import { canCancelEvent, canCloseEvent, canEditEvent, canMessageEventAccepted, canRemoveAcceptedFromEvent, EVENT_LIMITS, eventReadyProblem, eventRow, eventSchema, MIN_EVENT_REASON } from "@/lib/events";
+import { formatMoney } from "@/lib/pricing";
+import { eventBriefProblem, eventContentText, eventKindLabel, formatEventDate, canCancelEvent, canCloseEvent, canEditEvent, canMessageEventAccepted, canRemoveAcceptedFromEvent, EVENT_LIMITS, eventReadyProblem, eventRow, eventSchema, MIN_EVENT_REASON } from "@/lib/events";
 import { cancelEvent, closeEvent, decideEventApplication, messageEventAccepted, removeAcceptedFromEvent } from "@/lib/event-flow";
 import type { EventApplicationStatus, EventStatus } from "@/lib/database.types";
 
@@ -53,7 +54,7 @@ function mailAdmins(kind: string, from: { name: string; email: string }, message
 
 /** Crea o edita un evento. `intent`: "draft" (guardar borrador) o "submit" (enviar a revisión de Ritmya). */
 export async function saveEventOrg(_prev: EventFormState, formData: FormData): Promise<EventFormState> {
-  const raw = Object.fromEntries(formData);
+  const raw: Record<string, FormDataEntryValue> = { ...Object.fromEntries(formData), content_types: formData.getAll("content_types").map(String).join(",") };
   const submit = raw.intent === "submit";
   const p = eventSchema.safeParse(raw);
   const editing = typeof raw.id === "string" && raw.id !== "";
@@ -79,7 +80,7 @@ export async function saveEventOrg(_prev: EventFormState, formData: FormData): P
   if (!p.success) return { error: firstIssue(p.error) };
   const row = eventRow(p.data);
   if (submit) {
-    const no = eventReadyProblem(row);
+    const no = eventBriefProblem(row) ?? eventReadyProblem(row);
     if (no) return { error: no };
   }
   const admin = createAdminClient();
@@ -101,7 +102,7 @@ export async function saveEventOrg(_prev: EventFormState, formData: FormData): P
   await logActivity(g.s.userId, current ? "event.org_update" : "event.org_create", "event", id, { org_id: orgId, status });
   if (submit) {
     const { data: org } = await admin.from("organizations").select("name").eq("id", orgId).maybeSingle();
-    await mailAdmins("evento propuesto", { name: g.s.profile.full_name ?? g.s.email, email: g.s.email }, `${org?.name ?? "Una organización"} envía a revisión el evento «${row.title}» (${row.city}). Revísalo y publícalo.\n\n${siteUrl()}/app/admin/eventos/${id}`);
+    await mailAdmins("evento propuesto", { name: g.s.profile.full_name ?? g.s.email, email: g.s.email }, `${org?.name ?? "Una organización"} envía el evento «${row.title}»: ${eventKindLabel(row.kind)} en ${row.city}, el ${formatEventDate(row.starts_at)}. Busca ${eventContentText(row.content_types) || "contenido sin indicar"} con un presupuesto de ${row.budget_cents != null ? formatMoney(row.budget_cents) : "sin indicar"}. Revísalo y decide cómo activarlo.\n\n${siteUrl()}/app/admin/eventos/${id}`);
   }
   refresh(id);
   if (!current) redirect(`/app/artista/eventos/${id}?creado=${submit ? "revision" : "borrador"}`);

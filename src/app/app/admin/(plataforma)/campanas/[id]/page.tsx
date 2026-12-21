@@ -9,7 +9,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { CAMPAIGN_STATUS } from "@/lib/org-types";
 import { applicationStatusOf, VIDEO_STATUS, videoPrice } from "@/lib/economics";
 import { campaignBudget } from "@/lib/campaign-flow";
-import { formatEur, formatMoney, formatNumber } from "@/lib/pricing";
+import { formatMoney, formatNumber } from "@/lib/pricing";
 import { primaryAccount } from "@/lib/creators";
 import { PrivateFileLink } from "../../dinero/AdminMoneyForms";
 import { CampaignPerformance } from "@/components/app/CampaignPerformance";
@@ -34,7 +34,8 @@ import { PrizeBoard } from "@/components/app/PrizeBoard";
 import { hasPermission } from "@/lib/admin-permissions";
 import { campaignServices, contentTypeInfo, SERVICE_INFO, SERVICE_KEYS } from "@/lib/campaign-services";
 import { CampaignServiceBadges, CampaignFormatBadges } from "@/components/app/campaign/CampaignTypeBadge";
-import { campaignFormats, cpmsForFormats, defaultFormatCpms, FORMAT_INFO, formatLabel, parseCpmByFormat, usesFormatCpm } from "@/lib/campaign-formats";
+import { campaignFormats, cpmsForFormats, defaultFormatCpms, FORMAT_INFO, formatLabel, parseCpmByFormat, rangeText, usesFormatCpm } from "@/lib/campaign-formats";
+import { MIN_PRICE_CENTS } from "@/lib/cpm-tiers";
 import { getPricingParams } from "@/lib/config";
 
 // Pegar el enlace en nombre del creador lee el vídeo y abre enlaces cortos: más que el límite por defecto.
@@ -108,6 +109,8 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
   // Mínimo de la bolsa al editarla (admin_set_campaign_budget): gastado + comprometido + vídeos en revisión, sin la
   // reserva de premios (la bolsa nueva reserva su propio % de premios, lo comprueba la base de datos).
   const usedCents = budgetUsedCents({ ...budget, prize_reserved_cents: 0 }) + budget.pending_cents;
+  // Comprometido en total (Joan, 18/12/2026): gastado + aceptados sin vídeo + vídeos en revisión + bonus y premios reservados.
+  const committedCents = budgetUsedCents(budget) + budget.pending_cents;
   // CPM por formato (13/11/2026): el guardado o, para publicarla, los de Parámetros.
   const formatCpms = parseCpmByFormat(c.cpm_by_format);
   const reviewCpms = usesFormatCpm(c) && campaignFormats(c).length ? cpmsForFormats(campaignFormats(c), formatCpms, pricing) : undefined;
@@ -147,10 +150,12 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
       {aviso && <p role="status" className="mb-6 rounded-[var(--radius-card)] border border-border bg-surface p-4 text-sm">{aviso.slice(0, 500)}</p>}
       {orgPaused && <p role="status" className="mb-6 rounded-[var(--radius-card)] border border-border bg-surface p-4 text-sm text-warn">La organización está en pausa: mientras lo esté, sus campañas no admiten creadores ni corren sus plazos.</p>}
       {/* Cifras como las ve el artista (total del artista, con su % de servicio dentro) y debajo el neto para influencers. */}
-      <div className="mb-6 grid gap-3 sm:grid-cols-3">
+      <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {[
           ["Presupuesto · total del artista", c.budget_cents != null ? formatMoney(toOrgGross(c.budget_cents, svc)) : "Sin tope", c.budget_cents != null ? `neto para influencers ${formatMoney(c.budget_cents)}` : ""],
           ["Gastado · total del artista", formatMoney(toOrgGross(budget.spent_cents, svc)), `neto para influencers ${formatMoney(budget.spent_cents)}`],
+          // Comprometido (Joan, 18/12/2026): todo lo que ya no está libre en la bolsa.
+          ["Comprometido · total del artista", formatMoney(toOrgGross(committedCents, svc)), `gastado, aceptados sin vídeo, vídeos en revisión, bonus y premios reservados${budget.free_cents != null ? ` · libre ${formatMoney(toOrgGross(Math.max(0, budget.free_cents), svc))}` : ""}`],
           ["Pendiente de aprobar · total del artista", `${formatMoney(toOrgGross(budget.pending_cents, svc))} · ${budget.pending_videos} vídeo(s)`, `neto para influencers ${formatMoney(budget.pending_cents)}`],
         ].map(([l, v, n]) => (
           <div key={l} className="card py-4"><p className="text-xs uppercase tracking-wide text-muted">{l}</p><p className="mt-1 text-xl font-bold">{v}</p>{n && <p className="mt-0.5 text-xs text-muted">{n}</p>}</div>
@@ -230,7 +235,7 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
                       <div className="flex flex-wrap items-center gap-2">
                         <Link href={`/app/admin/creadores/${a.creator_id}`} className="font-medium hover:underline">{x?.display_name ?? "Creador"}</Link>
                         <span className={`badge ${as.light}`}>{as.label}</span>
-                        <span className="text-xs text-muted">{main ? `@${main.handle} · ${formatNumber(main.median_views_30d)} views` : ""} · sugerido {formatEur(toOrgPrice(x?.suggested_price_cents ?? null, svc))}</span>
+                        <span className="text-xs text-muted">{main ? `@${main.handle} · ${formatNumber(main.median_views_30d)} views` : ""} {a.band_min_cents != null && a.band_max_cents != null ? ` · su rango ${rangeText(toOrgPrice(a.band_min_cents, svc), toOrgPrice(a.band_max_cents, svc))} para el artista` : ""}</span>
                       </div>
                       <div className="mt-1 grid gap-y-0.5 text-xs text-muted">
                         <span>{a.format ? `${formatLabel(a.format)} · propone` : "Propone"}: <strong className="text-foreground">{gp(a.proposed_cents)}</strong> para el artista · {cp(a.proposed_cents, a)}</span>
@@ -245,7 +250,7 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
                       )}
                       {(a.status === "removed" || a.status === "rejected") && a.counter_note && <p className="mt-1 text-xs text-danger">Motivo: {a.counter_note}</p>}
                       {canManage && <div className="mt-2 flex flex-wrap items-center gap-2">
-                        <ApplicationDecision id={a.id} campaignId={c.id} status={a.status} expectedCents={a.status === "countered" ? a.counter_cents : a.proposed_cents} priceLabel={gp(a.status === "countered" ? a.counter_cents : a.proposed_cents)} />
+                        <ApplicationDecision id={a.id} campaignId={c.id} status={a.status} expectedCents={a.status === "countered" ? a.counter_cents : a.proposed_cents} priceLabel={gp(a.status === "countered" ? a.counter_cents : a.proposed_cents)} minCents={toOrgPrice(Math.max(MIN_PRICE_CENTS, a.band_min_cents ?? MIN_PRICE_CENTS), svc)} maxCents={a.band_max_cents != null ? toOrgPrice(a.band_max_cents, svc) : null} startCents={toOrgPrice(a.proposed_cents, svc)} />
                         {a.status === "accepted" && <RemoveCreatorAdmin id={a.id} campaignId={c.id} />}
                         {a.status === "accepted" && <StrikeAdmin creatorId={a.creator_id} campaignId={c.id} canPenalize={canMoney} />}
                       </div>}

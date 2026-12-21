@@ -8,16 +8,18 @@
 import { z } from "zod";
 import { madridOffsetMinutes } from "@/lib/dates";
 import { normalizeUrl } from "@/lib/campaign-form";
+import { parseEurInput } from "@/lib/money-input";
 import type { EventApplicationStatus, EventKind, EventStatus } from "@/lib/database.types";
 
 type No = string | null;
 
 /** Mismos límites que los CHECK de la tabla events (y los maxLength del formulario). */
 /**
- * Eventos visibles para organizaciones y creadores. Se lanzó sin ellos (reunión del 06/11/2026): EVENTS_ENABLED=true en
- * el entorno los vuelve a abrir (menú, páginas y avisos). El admin los ve siempre para prepararlos.
+ * Eventos visibles para organizaciones y creadores. Se lanzó sin ellos (reunión del 06/11/2026) y se abren con el audio
+ * de Joan del 18/12/2026 (el artista crea el evento y Ritmya lo activa). EVENTS_ENABLED=false en el entorno los vuelve a
+ * cerrar (menú, páginas y avisos). El admin los ve siempre.
  */
-export const EVENTS_ENABLED = process.env.EVENTS_ENABLED === "true";
+export const EVENTS_ENABLED = process.env.EVENTS_ENABLED !== "false";
 
 export const EVENT_LIMITS = {
   title: 120,
@@ -41,10 +43,28 @@ export const MIN_EVENT_DESCRIPTION = 20;
 export const MIN_EVENT_REASON = 5;
 
 export const EVENT_KINDS: { value: EventKind; label: string }[] = [
-  { value: "recording", label: "Grabación" },
+  { value: "listening_party", label: "Listening party" },
   { value: "concert", label: "Concierto" },
-  { value: "other", label: "Otro" },
+  { value: "recording", label: "Grabar con influencers" },
+  { value: "other", label: "Otro tipo de evento" },
 ];
+
+/** Contenido que busca el artista en el evento (audio de Joan, 18/12/2026). */
+export const EVENT_CONTENT_TYPES = [
+  { value: "reel", label: "Reel" },
+  { value: "story", label: "Historia" },
+  { value: "tiktok", label: "TikTok" },
+] as const;
+export type EventContentType = (typeof EVENT_CONTENT_TYPES)[number]["value"];
+const CONTENT_VALUES = EVENT_CONTENT_TYPES.map((c) => c.value) as string[];
+export const eventContentLabel = (v: string) => EVENT_CONTENT_TYPES.find((c) => c.value === v)?.label ?? v;
+/** «Reel, Historia y TikTok». */
+export function eventContentText(values: readonly string[] | null | undefined): string {
+  const l = (values ?? []).map(eventContentLabel);
+  return l.length <= 1 ? (l[0] ?? "") : `${l.slice(0, -1).join(", ")} y ${l[l.length - 1]}`;
+}
+/** Presupuesto del evento: de 1 € a 1.000.000 € (events_budget_check). */
+export const EVENT_BUDGET_EUR = { min: 1, max: 1_000_000 } as const;
 export const eventKindLabel = (k: string) => EVENT_KINDS.find((x) => x.value === k)?.label ?? "Evento";
 
 export const EVENT_STATUS: Record<EventStatus, { label: string; tone: string; light: string; hint: string }> = {
@@ -120,7 +140,16 @@ export const eventSchema = z
   .object({
     title: text("Título", EVENT_LIMITS.title).min(2, "El evento necesita un título"),
     description: text("Descripción", EVENT_LIMITS.description).default(""),
-    kind: z.enum(["recording", "concert", "other"], { error: "Elige el tipo de evento." }),
+    kind: z.enum(["listening_party", "concert", "recording", "other"], { error: "Elige el tipo de evento." }),
+    // Checkboxes: la acción junta los valores marcados con comas.
+    content_types: z.preprocess(
+      (v) => (typeof v === "string" ? [...new Set(v.split(",").map((x) => x.trim()).filter(Boolean))] : []),
+      z.array(z.string()).refine((a) => a.every((x) => CONTENT_VALUES.includes(x)), "Contenido: elige Reel, Historia o TikTok."),
+    ),
+    budget_eur: z.preprocess(
+      (v) => (typeof v === "string" && v.trim() === "" ? undefined : (parseEurInput(v as string) ?? Number.NaN)),
+      z.number({ error: "Presupuesto: escribe un importe en euros" }).min(EVENT_BUDGET_EUR.min, `Presupuesto: mínimo ${EVENT_BUDGET_EUR.min} €`).max(EVENT_BUDGET_EUR.max, "Presupuesto: demasiado alto").optional(),
+    ),
     city: text("Ciudad", EVENT_LIMITS.city).min(2, "Indica la ciudad"),
     venue: text("Lugar", EVENT_LIMITS.venue).min(2, "Indica el lugar"),
     starts_at: when("Fecha del evento"),
@@ -139,6 +168,8 @@ export function eventRow(d: EventInput) {
     title: d.title,
     description: d.description,
     kind: d.kind,
+    content_types: d.content_types,
+    budget_cents: d.budget_eur != null ? Math.round(d.budget_eur * 100) : null,
     city: d.city,
     venue: d.venue,
     starts_at: d.starts_at,
@@ -152,6 +183,16 @@ export function eventRow(d: EventInput) {
 /* ---------- Reglas ---------- */
 
 type EventLike = { status: EventStatus; starts_at: string; apply_by: string; spots: number; description?: string | null };
+
+/**
+ * Para enviar el evento a Ritmya hace falta decir qué contenido se busca y el presupuesto (audio de Joan, 18/12/2026).
+ * Solo al enviarlo: los eventos anteriores, sin estos datos, se siguen pudiendo publicar.
+ */
+export function eventBriefProblem(e: { content_types: readonly string[]; budget_cents: number | null }): No {
+  if (!e.content_types.length) return "Elige qué contenido buscas: Reel, Historia o TikTok.";
+  if (e.budget_cents == null) return "Indica tu presupuesto para el evento.";
+  return null;
+}
 
 /** La organización edita antes de publicarse (borrador o en revisión); publicado, solo cancelar o cerrar. */
 export function canEditEvent(status: EventStatus): No {

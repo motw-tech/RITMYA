@@ -13,6 +13,7 @@ import { hasPermission } from "@/lib/admin-permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { AUDIENCE_COUNTRIES, formatEur, formatMoney, formatNumber } from "@/lib/pricing";
 import { primaryAccount } from "@/lib/creators";
+import { tierRangesText } from "@/lib/campaign-formats";
 import { must } from "@/lib/must";
 import { fetchAll } from "@/lib/paginate";
 import { getCommissions, getPricingVersion } from "@/lib/config";
@@ -127,18 +128,19 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
         }
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {[
           // Ciudad, edad y género (13/11/2026): los antiguos pueden no tenerlos.
           ["Perfil", creator.city || "Sin ciudad", [ageFromBirthDate(creator.birth_date) != null ? `${ageFromBirthDate(creator.birth_date)} años` : "sin edad", genderLabel(creator.gender) ?? "sin género"].join(" · ")],
           ["Views medias", formatNumber(main?.median_views_30d ?? null), main ? `${main.platform} @${main.handle}` : "sin cuenta principal"],
           ["Audiencia", `${audienceLabel} (× ${Number(creator.audience_factor ?? 1).toLocaleString("es-ES")})`, undefined],
-          ["Sugerido", formatEur(creator.suggested_price_cents), creator.suggested_override_cents != null ? `manual · calculado ${formatEur(creator.suggested_computed_cents)}` : outdated ? "calculado con parámetros antiguos" : "calculado"],
-          ["Precio fijado", formatEur(creator.price_cents), undefined],
+          // Lo que cobra de verdad (Joan, 18/12/2026): el rango por formato de la tabla de tramos, no el «sugerido» antiguo
+          // (1 € por 1.000 views; con 244.000 views decía 244 €). El sugerido y el precio de partida siguen en la ficha.
+          ["Cobra por vídeo", tierRangesText(main?.median_views_30d) ?? "Sin views medidas", `precio de partida del perfil ${formatEur(creator.price_cents)}${creator.suggested_override_cents != null ? " · sugerido manual" : outdated ? " · sugerido con parámetros antiguos" : ""}`],
         ].map(([l, v, hint]) => (
           <div key={l} className="card py-4">
             <p className="text-xs uppercase tracking-wide text-muted">{l}</p>
-            <p className="mt-1 text-xl font-bold">{v}</p>
+            {l === "Cobra por vídeo" ? <div className="mt-1 text-sm font-semibold">{String(v).split(" · ").map((x) => <p key={x}>{x}</p>)}</div> : <p className="mt-1 text-xl font-bold">{v}</p>}
             {hint && <p className="text-[11px] text-muted">{hint}</p>}
           </div>
         ))}

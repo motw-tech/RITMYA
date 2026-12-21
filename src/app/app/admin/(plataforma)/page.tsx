@@ -7,7 +7,8 @@ import { hasPermission } from "@/lib/admin-permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { systemHealth } from "@/lib/health";
 import { primaryAccount } from "@/lib/creators";
-import { formatEur, formatMoney, formatNumber } from "@/lib/pricing";
+import { formatMoney, formatNumber } from "@/lib/pricing";
+import { tierRangesText } from "@/lib/campaign-formats";
 import { payoutBreakdown } from "@/lib/money";
 import { DataError, must } from "@/lib/must";
 import { creatorNames, getAdminCounts, inboxTotal } from "@/lib/admin-data";
@@ -279,7 +280,7 @@ export default async function AdminInbox({ searchParams }: { searchParams: Promi
                       <Link href={`/app/admin/creadores/${c.user_id}`} className="font-medium hover:underline">{c.display_name || "(sin nombre)"}</Link>
                       <span className="text-xs text-muted"> · {waitingFor(c.updated_at)}</span>
                       <p className="text-xs text-muted">
-                        {main ? <a href={main.url ?? "#"} target="_blank" rel="noreferrer" className="hover:underline">{main.platform} @{main.handle}</a> : "sin cuenta"} · {formatNumber(main?.median_views_30d)} views por vídeo (mediana) · {formatEur(c.price_cents)}/vídeo · {c.niches.join(", ") || "sin nicho"} · audiencia {c.audience_country}
+                        {main ? <a href={main.url ?? "#"} target="_blank" rel="noreferrer" className="hover:underline">{main.platform} @{main.handle}</a> : "sin cuenta"} · {formatNumber(main?.median_views_30d)} views por vídeo (mediana) · cobra {tierRangesText(main?.median_views_30d) ?? "sin rango"} · {c.niches.join(", ") || "sin nicho"} · audiencia {c.audience_country}
                       </p>
                     </div>
                     {canManage && <QuickReview creatorId={c.user_id} name={c.display_name || "el creador"} />}

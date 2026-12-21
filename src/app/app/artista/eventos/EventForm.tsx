@@ -3,7 +3,8 @@ import { keepOnSubmit } from "@/lib/keep-form";
 import Link from "next/link";
 import { useActionState } from "react";
 import type { EventRow } from "@/lib/database.types";
-import { EVENT_KINDS, EVENT_LIMITS, isoToMadridLocal, MIN_EVENT_DESCRIPTION } from "@/lib/events";
+import { EVENT_BUDGET_EUR, EVENT_CONTENT_TYPES, EVENT_KINDS, EVENT_LIMITS, isoToMadridLocal, MIN_EVENT_DESCRIPTION } from "@/lib/events";
+import { formatEurInput } from "@/lib/money-input";
 import { saveEventOrg, type EventFormState } from "./actions";
 import { READ_ONLY_HINT, usePanel } from "../PanelContext";
 
@@ -31,10 +32,27 @@ export function EventForm({ orgId, event }: { orgId: string; event?: EventRow })
         </div>
         <div>
           <label className="label" htmlFor="ev-kind">Tipo</label>
-          <select className="input" id="ev-kind" name="kind" defaultValue={event?.kind ?? "recording"}>
+          <select className="input" id="ev-kind" name="kind" defaultValue={event?.kind ?? "listening_party"}>
             {EVENT_KINDS.map((k) => <option key={k.value} value={k.value}>{k.label}</option>)}
           </select>
         </div>
+        <div>
+          <label className="label" htmlFor="ev-budget">Presupuesto</label>
+          <input className="input" id="ev-budget" name="budget_eur" type="text" inputMode="decimal" autoComplete="off" defaultValue={event?.budget_cents != null ? formatEurInput(event.budget_cents / 100) : ""} placeholder="€" aria-describedby="ev-budget-help" />
+          <p id="ev-budget-help" className="help">Lo que quieres invertir en el evento (de {EVENT_BUDGET_EUR.min} € en adelante). No se cobra ahora: con esto Ritmya te propone cómo activarlo. Los creadores no lo ven.</p>
+        </div>
+        <fieldset className="sm:col-span-2">
+          <legend className="label">Qué contenido buscas</legend>
+          <div className="flex flex-wrap gap-2">
+            {EVENT_CONTENT_TYPES.map((c) => (
+              <label key={c.value} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-border px-3 text-sm">
+                <input type="checkbox" name="content_types" value={c.value} defaultChecked={event?.content_types?.includes(c.value) ?? false} />
+                {c.label}
+              </label>
+            ))}
+          </div>
+          <p className="help">Marca uno o varios.</p>
+        </fieldset>
         <div>
           <label className="label" htmlFor="ev-spots">Plazas</label>
           <input className="input" id="ev-spots" name="spots" type="number" inputMode="numeric" required min={1} max={EVENT_LIMITS.maxSpots} step={1} defaultValue={event?.spots ?? ""} aria-describedby="ev-spots-help" />
@@ -72,10 +90,10 @@ export function EventForm({ orgId, event }: { orgId: string; event?: EventRow })
         </div>
       </fieldset>
       <p id="event-form-help" className="text-xs text-muted sm:col-span-2">
-        Al enviarlo, Ritmya lo revisa antes de publicarlo. Los creadores no lo ven hasta entonces. Te avisamos en el panel y por email.
+        Al enviarlo, Ritmya recibe el aviso y vemos cómo activarlo contigo (influencers, TikTok o con el artista). Los creadores no lo ven hasta que lo publiquemos. Te avisamos en el panel y por email.
       </p>
       <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
-        <button className="btn-primary min-h-11" name="intent" value="submit" disabled={readOnly || pending} aria-busy={pending}>{pending ? "Guardando…" : "Enviar a revisión"}</button>
+        <button className="btn-primary min-h-11" name="intent" value="submit" disabled={readOnly || pending} aria-busy={pending}>{pending ? "Guardando…" : "Lanzar evento"}</button>
         <button className="btn-secondary min-h-11" name="intent" value="draft" disabled={readOnly || pending}>Guardar borrador</button>
         <Link href={back} className="btn-ghost min-h-11">Cancelar</Link>
         {readOnly && <p className="text-xs text-muted">{READ_ONLY_HINT}.</p>}

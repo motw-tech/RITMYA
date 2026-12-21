@@ -6,6 +6,7 @@ import { useActionState, useId, useRef, useState, useTransition } from "react";
 import type { Campaign, CampaignStatus } from "@/lib/database.types";
 import { createCampaign, decideApplicationAdmin, deleteCampaign, duplicateCampaign, removeCreatorAdmin, reviewVideoAdmin, setCampaignStatus, strikeAdmin, updateCampaign } from "./actions";
 import { Icon } from "@/components/app/icons";
+import { clampEur, PriceSlider } from "@/components/app/creator/PriceSlider";
 import { CampaignFields } from "@/components/app/campaign/CampaignFields";
 import type { Format } from "@/lib/campaign-formats";
 import { formatMoney } from "@/lib/pricing";
@@ -52,7 +53,7 @@ function Fields({ v, orgs, lockOrg, lockReason, money, state, budgetLocked, form
       {/* Contenido común con el formulario de la organización (src/components/app/campaign/CampaignFields.tsx). */}
       {/* Sin «Mover dinero» la bolsa se ve pero no se cambia: se envía la actual para que no cuente como cambio (al crear, ninguna). */}
       {budgetLocked && <input type="hidden" name="budget_eur" value={v?.budget_cents != null ? String((gross(v.budget_cents) ?? 0) / 100) : ""} />}
-      <CampaignFields key={pct} v={v ? { ...v, budget_cents: gross(v.budget_cents), suggested_min_cents: toOrgPrice(v.suggested_min_cents ?? null, pct), suggested_max_cents: toOrgPrice(v.suggested_max_cents ?? null, pct) } : v} budget={{ editable: !budgetLocked, grossPct: pct, spentCents: money?.used_cents != null ? (gross(money.used_cents) ?? undefined) : undefined, spentLabel: "Ya gastado o comprometido (vídeos aprobados, en revisión o sin pagar y bonus reservados; el presupuesto reserva además su parte de premios)", balanceCents: balance != null ? (gross(balance) ?? undefined) : undefined, note: budgetLocked ? (v ? "Cambiar el presupuesto exige el permiso «Mover dinero»." : "Fijar el presupuesto exige el permiso «Mover dinero»: la campaña se crea sin presupuesto y quien lo tenga puede ponérselo después.") : undefined }} cpm={budgetLocked ? { editable: false, note: "Poner o cambiar el CPM exige el permiso «Mover dinero»" + (v ? "." : ": se crea con los CPM por formato de Parámetros."), formatDefaults } : { editable: true, formatDefaults }} errors={state?.fieldErrors} services={{ editable: true, note: v?.service_fee_cents ? `La organización contrató servicios por ${formatMoney(v.service_fee_cents)} (se cobran al publicarla). Cambiar las casillas aquí no cambia esa cuota.` : "Desde aquí solo fijan quién decide propuestas y vídeos; no cobran nada a la organización." }} />
+      <CampaignFields key={pct} v={v ? { ...v, budget_cents: gross(v.budget_cents), suggested_min_cents: toOrgPrice(v.suggested_min_cents ?? null, pct), suggested_max_cents: toOrgPrice(v.suggested_max_cents ?? null, pct) } : v} budget={{ editable: !budgetLocked, grossPct: pct, spentCents: money?.used_cents != null ? (gross(money.used_cents) ?? undefined) : undefined, spentLabel: "Ya gastado o comprometido (vídeos aprobados, en revisión o sin pagar y bonus reservados; el presupuesto reserva además su parte de premios)", balanceCents: balance != null ? (gross(balance) ?? undefined) : undefined, note: budgetLocked ? (v ? "Cambiar el presupuesto exige el permiso «Mover dinero»." : "Fijar el presupuesto exige el permiso «Mover dinero»: la campaña se crea sin presupuesto y quien lo tenga puede ponérselo después.") : undefined }} cpm={{ editable: false, note: `El CPM es fijo: depende solo del formato (Admin → Parámetros), no del artista ni de la campaña. Lo que cobra cada creador sale de la tabla de tramos de views. Aquí solo cuenta el % de Ritmya de la organización (${pct} %), que se cambia en su ficha.`, formatDefaults }} errors={state?.fieldErrors} services={{ editable: true, note: v?.service_fee_cents ? `La organización contrató servicios por ${formatMoney(v.service_fee_cents)} (se cobran al publicarla). Cambiar las casillas aquí no cambia esa cuota.` : "Desde aquí solo fijan quién decide propuestas y vídeos; no cobran nada a la organización." }} />
       {!v && (
         <div>
           <label className="label" htmlFor="status">Al crearla</label>
@@ -142,9 +143,15 @@ export function StatusButtons({ id, status, orgPaused = false }: { id: string; s
 }
 
 /** `expectedCents`: el precio (neto) que ve el admin; si cambia mientras tanto, aceptar falla en lugar de aceptar otro. */
-export function ApplicationDecision({ id, campaignId, status, expectedCents = null, priceLabel = "" }: { id: string; campaignId: string; status: string; expectedCents?: number | null; priceLabel?: string }) {
+/**
+ * `minCents`/`maxCents` (en bruto, como lo ve el artista): rango del creador guardado al proponer. Con él, la
+ * contraoferta se elige con una barra entre el mínimo y el máximo, como en el panel del artista (Joan, 18/12/2026).
+ */
+export function ApplicationDecision({ id, campaignId, status, expectedCents = null, priceLabel = "", minCents = null, maxCents = null, startCents = null }: { id: string; campaignId: string; status: string; expectedCents?: number | null; priceLabel?: string; minCents?: number | null; maxCents?: number | null; startCents?: number | null }) {
   const [state, action, pending] = useActionState(decideApplicationAdmin, {} as CampaignState);
   const [counter, setCounter] = useState(false);
+  const bar = minCents != null && maxCents != null && maxCents > minCents ? { min: minCents / 100, max: maxCents / 100 } : null;
+  const [counterEur, setCounterEur] = useState<number>(() => (bar ? clampEur((startCents ?? maxCents ?? 0) / 100, bar.min, bar.max) : Number.NaN));
   const uid = useId();
   if (status !== "requested" && status !== "countered") return state.error || state.ok ? <FormMsg state={state} /> : null;
   return (
@@ -164,8 +171,18 @@ export function ApplicationDecision({ id, campaignId, status, expectedCents = nu
         </>
       ) : (
         <>
-          <label className="sr-only" htmlFor={`${uid}-counter`}>Contraoferta en euros</label>
-          <input id={`${uid}-counter`} name="counter_eur" type="number" min="1" max="100000" step="1" className="input max-w-24 text-xs" placeholder="€" required />
+          {bar ? (
+            <div className="w-full max-w-sm">
+              <label className="text-xs text-muted" htmlFor={`${uid}-counter`}>Contraoferta por vídeo (para el artista), entre su mínimo y su máximo</label>
+              <PriceSlider id={`${uid}-counter`} label="Contraoferta en euros por vídeo" value={counterEur} onChange={setCounterEur} min={bar.min} max={bar.max} />
+              <input type="hidden" name="counter_eur" value={Number.isFinite(counterEur) ? String(clampEur(counterEur, bar.min, bar.max)) : ""} />
+            </div>
+          ) : (
+            <>
+              <label className="sr-only" htmlFor={`${uid}-counter`}>Contraoferta en euros</label>
+              <input id={`${uid}-counter`} name="counter_eur" type="number" min="1" max="100000" step="0.01" className="input max-w-24 text-xs" placeholder="€" required />
+            </>
+          )}
           <label className="sr-only" htmlFor={`${uid}-note`}>Nota para el creador</label>
           <input id={`${uid}-note`} name="note" className="input max-w-40 text-xs" placeholder="Nota (opcional)" maxLength={500} />
           <button name="action" value="counter" className="btn-primary px-3 text-xs" disabled={pending}>Enviar</button>

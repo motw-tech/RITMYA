@@ -2000,10 +2000,12 @@ export type Database = {
       events: {
         Row: {
           apply_by: string
+          budget_cents: number | null
           cancel_reason: string | null
           city: string
           closed_at: string | null
           closed_by: string | null
+          content_types: string[]
           created_at: string
           created_by: string | null
           description: string
@@ -2025,10 +2027,12 @@ export type Database = {
         }
         Insert: {
           apply_by: string
+          budget_cents?: number | null
           cancel_reason?: string | null
           city: string
           closed_at?: string | null
           closed_by?: string | null
+          content_types?: string[]
           created_at?: string
           created_by?: string | null
           description?: string
@@ -2050,10 +2054,12 @@ export type Database = {
         }
         Update: {
           apply_by?: string
+          budget_cents?: number | null
           cancel_reason?: string | null
           city?: string
           closed_at?: string | null
           closed_by?: string | null
+          content_types?: string[]
           created_at?: string
           created_by?: string | null
           description?: string
