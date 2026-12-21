@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Notice, PageTitle } from "@/components/app/creator/ui";
 import { requireRole } from "@/lib/auth";
+import { EVENTS_ENABLED } from "@/lib/events";
 import { getMyOrg } from "@/lib/orgs";
 import { orgFreeShownCents, orgServicePct } from "@/lib/campaign-flow";
 import { OrgCampaignForm } from "../CampaignForm";
@@ -39,7 +40,8 @@ export default async function NewOrgCampaign({ searchParams }: { searchParams: P
   // 26/11/2026). «Influencers de mediano alcance» abre el formulario; «Macroinfluencers», su apartado
   // (/app/artista/macroinfluencers, activo desde el bloque 6a); el resto sigue «Pronto».
   if ((await searchParams).tipo !== "mediano") {
-    const types = TYPES.map((t) => ({ ...t, href: t.href ?? `/app/artista/campanas/nueva?tipo=${t.key}` }));
+    // Sin eventos activos (EVENTS_ENABLED) no se ofrece la tarjeta: llevaría a una página que no existe (B12).
+    const types = TYPES.filter((t) => t.key !== "eventos" || EVENTS_ENABLED).map((t) => ({ ...t, href: t.href ?? `/app/artista/campanas/nueva?tipo=${t.key}` }));
     return (
       <>
         <PageTitle title="Crear campaña" subtitle="¿Qué tipo de campaña quieres lanzar?" subtitleInApp />

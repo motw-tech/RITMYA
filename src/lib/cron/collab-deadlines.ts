@@ -20,10 +20,13 @@ export async function collabDeadlines(): Promise<{ warned: number; expired: numb
   const out = { warned: 0, expired: 0, cancelled: 0 };
   if (!rows.length) return out;
   const ids = [...new Set(rows.map((r) => r.campaign_id))];
-  const [{ data: camps }, { data: creators }] = await Promise.all([
+  const [{ data: camps }, { data: creators }, { data: apps }] = await Promise.all([
     admin.from("campaigns").select("id, name").in("id", ids),
     admin.from("creators").select("user_id, display_name").in("user_id", [...new Set(rows.map((r) => r.creator_id))]),
+    admin.from("campaign_applications").select("id, stage_extended").in("id", [...new Set(rows.map((r) => r.application_id))]),
   ]);
+  // Ya se le dieron 24 h más en este paso: no se le vuelven a ofrecer (TXT-02 de la auditoría final).
+  const extended = (id: string) => !!apps?.find((a) => a.id === id)?.stage_extended;
   const nameOf = (id: string) => camps?.find((c) => c.id === id)?.name ?? "la colaboración";
   const whoOf = (id: string) => creators?.find((c) => c.user_id === id)?.display_name || "El creador";
 
@@ -33,11 +36,11 @@ export async function collabDeadlines(): Promise<{ warned: number; expired: numb
     try {
       if (r.action === "warn") {
         out.warned++;
-        await tellCollabCreator(r.creator_id, `Te quedan 4 horas · ${name}`, `Tienes hasta el ${formatDateTimeEs(r.due_at)} para enviar ${what} de «${name}». Si se pasa el plazo, el artista puede cancelar la colaboración.`, r.campaign_id);
+        await tellCollabCreator(r.creator_id, `Tu plazo acaba el ${formatDateTimeEs(r.due_at)} · ${name}`, `Tienes hasta el ${formatDateTimeEs(r.due_at)} para enviar ${what} de «${name}». Si se pasa el plazo, el artista puede cancelar la colaboración.`, r.campaign_id);
       } else if (r.action === "expire") {
         out.expired++;
-        await tellCollabCreator(r.creator_id, `Se ha pasado el plazo · ${name}`, `No has enviado ${what} de «${name}» a tiempo. Envíalo cuanto antes: el artista decide si te da 24 h más o cancela la colaboración.`, r.campaign_id);
-        await tellCollabOrg(r.org_id, `${whoOf(r.creator_id)} no ha enviado ${what} a tiempo · ${name}`, `${whoOf(r.creator_id)} no ha enviado ${what} de «${name}» en su plazo. Puedes darle 24 h más (una vez) o cancelar sin coste; si no decides en 24 h, se cancela sola y el importe vuelve a tu saldo libre.`, r.campaign_id);
+        await tellCollabCreator(r.creator_id, `Se ha pasado el plazo · ${name}`, `No has enviado ${what} de «${name}» a tiempo. Envíalo cuanto antes: ${extended(r.application_id) ? "el artista puede cancelar la colaboración" : "el artista decide si te da 24 h más o cancela la colaboración"}.`, r.campaign_id);
+        await tellCollabOrg(r.org_id, `${whoOf(r.creator_id)} no ha enviado ${what} a tiempo · ${name}`, `${whoOf(r.creator_id)} no ha enviado ${what} de «${name}» en su plazo. ${extended(r.application_id) ? "Ya le diste 24 h más: puedes cancelar sin coste" : "Puedes darle 24 h más (una vez) o cancelar sin coste"}. Si no decides en 24 h y no hay ningún vídeo entregado, se cancela sola y el importe vuelve a tu saldo libre.`, r.campaign_id);
       } else if (r.action === "cancel") {
         out.cancelled++;
         await tellCollabCreator(r.creator_id, `Colaboración cancelada · ${name}`, `La colaboración «${name}» se ha cancelado porque no se entregó ${what} a tiempo. Lo que ya estuviera aprobado se mantiene.`, r.campaign_id);

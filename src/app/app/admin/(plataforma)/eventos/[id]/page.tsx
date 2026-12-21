@@ -39,7 +39,7 @@ export default async function AdminEventDetail({ params }: { params: Promise<{ i
       {e.status === "pending_review" && canManage && (
         <Card title="Revisión" className="mb-6">
           <p className="mb-3 text-sm text-muted">El artista nos pide activar este evento: mira el tipo, el contenido que busca, su presupuesto y la ciudad, y decide cómo activarlo (influencers, TikTok o con el artista). Al publicarlo, los creadores aprobados lo ven y pueden apuntarse.</p>
-          <EventReviewButtons id={e.id} />
+          <EventReviewButtons id={e.id} version={e.updated_at} />
         </Card>
       )}
       {e.status === "draft" && e.review_note && <Card className="mb-6" title="Devuelto a la organización"><p className="text-sm">{e.review_note}</p></Card>}

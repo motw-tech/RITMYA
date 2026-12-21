@@ -2,7 +2,7 @@
 import { useActionState, useState } from "react";
 import { keepOnSubmit } from "@/lib/keep-form";
 import type { AccountStatus as AccStatus, CreatorAccount, ReviewStatus } from "@/lib/database.types";
-import { AUDIENCE_COUNTRIES, formatEur } from "@/lib/pricing";
+import { AUDIENCE_COUNTRIES } from "@/lib/pricing";
 import { COUNTRIES, LANGS, NICHES } from "@/lib/niches";
 import type { ActionState } from "@/lib/action-state";
 import { FieldError, FormMsg, fieldA11y } from "@/components/app/FormMsg";
@@ -129,10 +129,16 @@ export function CreatorProfileForm({ creatorId, v, readOnly = false, canEditEmai
         <input {...f("birth_date")} type="date" className="input" defaultValue={v.birth_date} min="1900-01-01" />
         <FieldError state={state} name="birth_date" />
       </div>
-      <div>
-        <label className="label" htmlFor="cp-niches">Tipo de sonidos</label>
-        <input {...f("niches")} className="input" defaultValue={v.niches.join(", ")} placeholder={NICHES.map(([k]) => k).join(", ")} />
-      </div>
+      <fieldset className="sm:col-span-2">
+        <legend className="label">Tipo de sonidos</legend>
+        <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-sm">
+          {NICHES.map(([k, label]) => (
+            <label key={k} className="flex items-center gap-1.5">
+              <input type="checkbox" name="niches" value={k} defaultChecked={v.niches.includes(k)} /> {label}
+            </label>
+          ))}
+        </div>
+      </fieldset>
       <div>
         <label className="label" htmlFor="cp-price_eur">Precio por vídeo (€)</label>
         <input {...f("price_eur")} type="number" step="1" className="input" defaultValue={v.price_eur ?? ""} min={1} max={10000} placeholder="—" />
@@ -280,6 +286,8 @@ export function CreatorMacroForm({ creatorId, v, generalFeePct, readOnly = false
   const [state, action, pending] = useActionState(setCreatorMacro, {} as ActionState);
   // Alta con RitmyaMacro: se propone marcarlo con el precio que pidió (Ritmya lo valida al guardar).
   const [on, setOn] = useState(v.macro || (v.signup_code === "macro" && v.price_eur == null));
+  // Creador de contenido de música: necesita su precio de colaboración para salir a los artistas.
+  const [content, setContent] = useState(!!v.content_creator || v.signup_code === "music");
   const f = (name: string) => ({ id: `cm-${name}`, name, ...fieldA11y(state, name) });
   return (
     <form onSubmit={keepOnSubmit(action)} className="grid gap-3 sm:grid-cols-2">
@@ -300,12 +308,20 @@ export function CreatorMacroForm({ creatorId, v, generalFeePct, readOnly = false
           </span>
         </label>
         <label className="flex items-start gap-2 text-sm sm:col-span-2">
-          <input type="checkbox" name="content_creator" className="mt-0.5" defaultChecked={v.content_creator || v.signup_code === "music"} />
+          <input type="checkbox" name="content_creator" className="mt-0.5" checked={content} onChange={(e) => setContent(e.target.checked)} />
           <span>
             <span className="font-medium">Es creador de contenido</span>
             <span className="block text-xs text-muted">Habla de música; no hace trends.</span>
           </span>
         </label>
+        {content && (
+          <div className="sm:col-span-2">
+            <label className="label" htmlFor="cm-fixed_price_eur">Precio de colaboración de contenido (€)</label>
+            <input {...f("fixed_price_eur")} type="number" step="1" min={1} className="input" defaultValue={v.fixed_eur ?? (v.signup_code === "music" ? (v.requested_eur ?? "") : "")} required />
+            <p className="help">Lo que cobra por vídeo en las colaboraciones de música. No cambia sus rangos en campañas.</p>
+            <FieldError state={state} name="fixed_price_eur" />
+          </div>
+        )}
         {on && (
           <>
             <div>

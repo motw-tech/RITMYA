@@ -31,6 +31,7 @@ export function NewCreatorForm({ scrapingPlatforms }: { scrapingPlatforms: strin
   const [measure, setMeasure] = useState(true);
   const [median, setMedian] = useState("");
   const [macro, setMacro] = useState(false);
+  const [content, setContent] = useState(false);
   const manual = !scrapingEnabled || !measure;
   const f = (name: string) => ({ id: `nc-${name}`, name, ...fieldA11y(state, name) });
   return (
@@ -51,18 +52,21 @@ export function NewCreatorForm({ scrapingPlatforms }: { scrapingPlatforms: strin
           <select className="input" {...f("country")} defaultValue="ES">
             {COUNTRIES.map(([c, l]) => (<option key={c} value={c}>{l}</option>))}
           </select>
+          <FieldError state={state} name="country" />
         </div>
         <div>
           <label className="label" htmlFor="nc-content_language">Idioma del contenido</label>
           <select className="input" {...f("content_language")} defaultValue="es">
             {LANGS.map(([c, l]) => (<option key={c} value={c}>{l}</option>))}
           </select>
+          <FieldError state={state} name="content_language" />
         </div>
         <div>
           <label className="label" htmlFor="nc-audience_country">Audiencia principal</label>
           <select className="input" {...f("audience_country")} defaultValue="ES">
             {AUDIENCE_COUNTRIES.map(([c, l]) => (<option key={c} value={c}>{l}</option>))}
           </select>
+          <FieldError state={state} name="audience_country" />
         </div>
         <div>
           <label className="label" htmlFor="nc-birth_date">Fecha de nacimiento</label>
@@ -122,7 +126,7 @@ export function NewCreatorForm({ scrapingPlatforms }: { scrapingPlatforms: strin
           <FieldError state={state} name="price_eur" />
         </div>
         <div>
-          <p className="label">Puede cobrar</p>
+          <p className="label">Puede pedir</p>
           <TierRangesPreview median={manual && median !== "" ? Number(median) : null} empty={manual ? "Escribe su mediana de views para ver los rangos." : "Los rangos salen al medir sus views."} />
         </div>
       </Section>
@@ -145,12 +149,20 @@ export function NewCreatorForm({ scrapingPlatforms }: { scrapingPlatforms: strin
             <input id="nc-ugc" type="checkbox" name="accepts_ugc" defaultChecked /> Acepta campañas UGC
           </label>
           <label className="flex items-center gap-2" htmlFor="nc-content">
-            <input id="nc-content" type="checkbox" name="content_creator" /> Creador de contenido
+            <input id="nc-content" type="checkbox" name="content_creator" checked={content} onChange={(e) => setContent(e.target.checked)} /> Creador de contenido
           </label>
           <label className="flex items-center gap-2" htmlFor="nc-macro">
             <input id="nc-macro" type="checkbox" name="macro" checked={macro} onChange={(e) => setMacro(e.target.checked)} /> Macroinfluencer
           </label>
         </div>
+        {content && (
+          <div>
+            <label className="label" htmlFor="nc-fixed_price_eur">Precio de colaboración de contenido (€)</label>
+            <input className="input" type="number" step="1" min={1} required {...f("fixed_price_eur")} />
+            <p className="help">Lo que cobra por vídeo en las colaboraciones de música. No cambia sus rangos en campañas.</p>
+            <FieldError state={state} name="fixed_price_eur" />
+          </div>
+        )}
         {macro && (
           <>
             <div>

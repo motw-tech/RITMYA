@@ -81,6 +81,13 @@ describe("Redsys · checkout y notificación", () => {
     expect(parseRedsysNotification(cfg, notify({ Ds_Order: "2611ABCD1234", Ds_Amount: "1", Ds_Response: "0000", Ds_MerchantCode: "111111111" }))).toBeNull();
     expect(parseRedsysNotification(cfg, { Ds_MerchantParameters: "no-es-base64", Ds_Signature: "x" })).toBeNull();
   });
+  it("una autorización en otra moneda no se abona (SEC-01, auditoría final)", () => {
+    const usd = parseRedsysNotification(cfg, notify({ Ds_Order: "2611ABCD1234", Ds_Amount: "125050", Ds_Response: "0000", Ds_MerchantCode: "999008881", Ds_Currency: "840" }))!;
+    expect(usd.ok).toBe(false);
+    expect(usd.error).toMatch(/moneda/);
+    const eur = parseRedsysNotification(cfg, notify({ Ds_Order: "2611ABCD1234", Ds_Amount: "125050", Ds_Response: "0000", Ds_MerchantCode: "999008881", Ds_Currency: "978" }))!;
+    expect(eur.ok).toBe(true);
+  });
 });
 
 describe("Adyen · HMAC del webhook", () => {

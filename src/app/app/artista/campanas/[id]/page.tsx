@@ -157,7 +157,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   const deciderIds = [...new Set(all.map((a) => a.decided_by).filter((x): x is string => !!x && !all.some((a) => a.creator_id === x)))];
   // Por lotes de 200 ids (#auditoría I8).
   const [creators, accounts, earningRows, memberRows, deciderProfiles] = await Promise.all([
-    inChunks(ids, (x) => admin.from("creators").select("user_id, display_name, avatar_url, niches, audience_country, city, birth_date, suggested_override_cents, fixed_price_cents").in("user_id", x)),
+    inChunks(ids, (x) => admin.from("creators").select("user_id, display_name, avatar_url, niches, audience_country, city, birth_date, suggested_override_cents").in("user_id", x)),
     // Solo las columnas que se enseñan (#257).
     inChunks(ids, (x) => admin.from("creator_accounts").select("id, creator_id, platform, handle, url, verified, median_views_30d, followers, profile_summary, link_status").in("creator_id", x)),
     inChunks(earningIds, (x) => admin.from("earnings").select("id, video_id, kind, creator_id").in("id", x)),
@@ -195,9 +195,6 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   const legacyRange = c.kind !== "macro" && campaignBandFormats(c).length === 0;
   const medianOf = (uid: string, platform: string) => cpmMedianFor(accounts.filter((acc) => acc.creator_id === uid), platform);
   const bandOf = (uid: string, platform: string, format: string | null) => {
-    // Precio fijo de Ritmya (bloque 6a): el mismo en todos los formatos, como en campaign_format_band_cents.
-    const fixed = c.kind === "macro" ? null : (cr(uid)?.fixed_price_cents ?? null);
-    if (fixed != null) return { minCents: fixed, maxCents: fixed };
     if (legacyRange) {
       const x = cr(uid);
       return proposalRangeFor(accounts.filter((acc) => acc.creator_id === uid), x?.audience_country, platform, c, null, pricingParams, x?.suggested_override_cents ?? null);

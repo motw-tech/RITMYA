@@ -18,10 +18,8 @@ export function HeroForm({ initial, hasDraft, version }: { initial: HeroContent;
           {(p) => <input {...p} className="input" maxLength={120} {...f("eyebrow")} placeholder="Marketplace de creadores para artistas y sellos" />}
         </Field>
         <Field label="Titular, primera línea">{(p) => <input {...p} className="input" maxLength={80} required {...f("title")} />}</Field>
-        <Field label="Cada cuánto cambia la frase (ms)" help="2600 = 2,6 s. Da 3 vueltas y se queda fija; se pausa con el ratón encima.">
-          {(p) => <input {...p} type="number" min={1000} max={15000} step={100} className="input" value={numText(c.word_interval_ms)} onChange={(e) => ed.set((x) => ({ ...x, word_interval_ms: numValue(e.target.value) }))} />}
-        </Field>
-        <Field className="sm:col-span-2" label="Segunda línea (en color): una frase por línea; van rotando" help="Máximo 8 frases de 60 caracteres. Si solo pones una, se queda fija sin animación.">
+        {/* TXT-03 (auditoría final): la portada solo enseña la primera frase, sin rotar; el tiempo de cambio ya no se ofrece. */}
+        <Field className="sm:col-span-2" label="Segunda línea (en color)" help="La portada enseña la primera línea. Las demás se guardan, pero no se ven.">
           {(p) => <textarea {...p} className="input min-h-28" {...f("wordsText")} />}
         </Field>
         <Field className="sm:col-span-2" label="Párrafo" help="También es la descripción para buscadores.">

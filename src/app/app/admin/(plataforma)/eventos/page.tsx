@@ -26,7 +26,7 @@ export default async function AdminEvents({ searchParams }: { searchParams: Prom
   const f = filters.parse({ q: "", ...(await searchParams) });
   const { page, from, to, size } = pageRange(f.pagina);
   const admin = createAdminClient();
-  let q = admin.from("events").select("id, org_id, title, kind, city, starts_at, spots, status", { count: "exact" }).order("created_at", { ascending: false }).order("id").range(from, to);
+  let q = admin.from("events").select("id, org_id, title, kind, city, starts_at, spots, status, updated_at", { count: "exact" }).order("created_at", { ascending: false }).order("id").range(from, to);
   if (f.estado !== "all") q = q.eq("status", f.estado as EventStatus);
   if (f.q) {
     const t = f.q.replace(/[%_,()]/g, " ");
@@ -35,7 +35,7 @@ export default async function AdminEvents({ searchParams }: { searchParams: Prom
   const params = { estado: f.estado, q: f.q || undefined };
   const [res, reviewRes, orgs] = await Promise.all([
     q,
-    admin.from("events").select("id, org_id, title, city, starts_at, submitted_at").eq("status", "pending_review").order("submitted_at", { ascending: true }).limit(30),
+    admin.from("events").select("id, org_id, title, city, starts_at, submitted_at, updated_at").eq("status", "pending_review").order("submitted_at", { ascending: true }).limit(30),
     fetchAll((a, b) => admin.from("organizations").select("id, name").order("name").order("id").range(a, b)),
   ]);
   redirectPastEnd(res, { page, size, base: "/app/admin/eventos", params });
@@ -56,7 +56,7 @@ export default async function AdminEvents({ searchParams }: { searchParams: Prom
                   <Link href={`/app/admin/eventos/${e.id}`} className="font-medium hover:underline">{e.title}</Link>
                   <p className="text-xs text-muted">{orgName.get(e.org_id) ?? "Organización"} · {e.city} · {formatDateTimeEs(e.starts_at)} · enviado {formatDateTimeEs(e.submitted_at)}</p>
                 </div>
-                {canManage && <EventReviewButtons id={e.id} />}
+                {canManage && <EventReviewButtons id={e.id} version={e.updated_at} />}
               </li>
             ))}
           </ul>

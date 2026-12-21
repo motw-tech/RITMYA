@@ -74,6 +74,8 @@ export default async function ArtistMacros({ searchParams }: { searchParams: Pro
       niches: c.niches ?? [],
       priceCents: toOrgPrice(priceOf(c)!, pct),
       reserveCents: toOrgGross(priceOf(c)!, pct),
+      netCents: priceOf(c)!,
+      servicePct: pct,
       accounts: (c.creator_accounts ?? []).flatMap((a) => (a.link_status === "linked" && isProductPlatform(a.platform) ? [{ platform: a.platform, handle: a.handle, followers: a.followers, median: a.median_views_30d }] : [])),
     }));
 

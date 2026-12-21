@@ -8,9 +8,10 @@ import { formatEur } from "@/lib/pricing";
  */
 export function TierRangesPreview({ median, empty = "Sin views medidas todavía." }: { median: number | null | undefined; empty?: string }) {
   const ranges = tierRangesFor(median);
-  if (!ranges) return <p className="text-xs text-muted">{empty}</p>;
+  // aria-live: al cambiar la mediana, el lector de pantalla anuncia los rangos nuevos (B15 de la auditoría final).
+  if (!ranges) return <p className="text-xs text-muted" aria-live="polite">{empty}</p>;
   return (
-    <div className="grid grid-cols-3 gap-2">
+    <div className="grid grid-cols-3 gap-2" aria-live="polite">
       {FORMATS.map((f) => (
         <div key={f} className="rounded-md border border-border bg-background px-2.5 py-1.5">
           <p className="text-[11px] text-muted">{FORMAT_INFO[f].label}</p>

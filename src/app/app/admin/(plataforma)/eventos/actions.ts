@@ -28,23 +28,28 @@ async function guard() {
   return denied ? { error: denied } : { s };
 }
 
-/** Publica un evento en revisión: los creadores aprobados ya lo ven y pueden apuntarse. */
-export async function publishEvent(input: { id: string }): Promise<R> {
+/**
+ * Publica un evento en revisión: los creadores aprobados ya lo ven y pueden apuntarse. `version` es el updated_at de lo
+ * que ha revisado el admin (LOG-03 de la auditoría final): si la organización lo ha cambiado después, no se publica.
+ */
+export async function publishEvent(input: { id: string; version?: string }): Promise<R> {
   const g = await guard();
   if ("error" in g) return { ok: false, error: g.error };
-  const p = z.object({ id: uuid }).safeParse(input);
+  const p = z.object({ id: uuid, version: z.string().min(10).max(40).optional() }).safeParse(input);
   if (!p.success) return { ok: false, error: "Datos no válidos" };
   const admin = createAdminClient();
-  const { data: e, error: readError } = await admin.from("events").select("id, status, starts_at, apply_by, spots, description").eq("id", p.data.id).maybeSingle();
+  const { data: e, error: readError } = await admin.from("events").select("id, status, starts_at, apply_by, spots, description, updated_at").eq("id", p.data.id).maybeSingle();
   if (readError) return { ok: false, error: dbErrorMessage(readError) };
   if (!e) return { ok: false, error: "Evento no encontrado." };
+  const CHANGED = "La organización ha cambiado el evento después de que lo abrieras: recarga y revisa la versión nueva.";
+  if (p.data.version && new Date(p.data.version).getTime() !== new Date(e.updated_at).getTime()) return { ok: false, error: CHANGED };
   const no = canPublishEvent(e);
   if (no) return { ok: false, error: e.status === "pending_review" ? `${no} Devuélveselo a la organización.` : no };
   const now = new Date().toISOString();
-  const { data: rows, error } = await admin.from("events").update({ status: "published", review_note: null, published_at: now, published_by: g.s.userId }).eq("id", e.id).eq("status", "pending_review").select("id, title, org_id");
+  const { data: rows, error } = await admin.from("events").update({ status: "published", review_note: null, published_at: now, published_by: g.s.userId }).eq("id", e.id).eq("status", "pending_review").eq("updated_at", e.updated_at).select("id, title, org_id");
   if (error) return { ok: false, error: dbErrorMessage(error) };
   const ev = rows?.[0];
-  if (!ev) return { ok: false, error: "El evento ya no está en revisión." };
+  if (!ev) return { ok: false, error: p.data.version ? CHANGED : "El evento ya no está en revisión o acaba de cambiar: recarga." };
   await audit(g.s.userId, "event.published", "event", ev.id);
   await notifyOrg(ev.org_id, `Evento publicado: ${ev.title}`, `Ritmya ha revisado y publicado «${ev.title}». Los creadores ya pueden verlo y apuntarse; te avisamos de cada solicitud.`, orgEventHref(ev.id), { kind: "event" });
   refresh(ev.id);

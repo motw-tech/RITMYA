@@ -102,15 +102,15 @@ export function CommissionsForm({ initial, version }: { initial: Commissions; ve
   return (
     <div>
       <div className="grid gap-4 sm:grid-cols-2">
-        <NumberField v={v} k="artist_pct" label="Servicio al artista (% del total)" help="% de cada ingreso del artista (1.000 € → 200 €). Sus precios lo llevan dentro." step="any" set={set} error={e.artist_pct} />
-        <NumberField v={v} k="creator_fee_pct" label="Comisión al creador (%)" help="Se descuenta al creador: propone 100 €, le llegan 90 €." step="0.5" set={set} error={e.creator_fee_pct} />
+        <NumberField v={v} k="artist_pct" label="Servicio al artista (% del total)" help="% de cada ingreso del artista (1.000 € → 200 €). Sus precios lo llevan dentro. Es el de las organizaciones nuevas; cada una tiene el suyo en su ficha." step="any" set={set} error={e.artist_pct} />
+        <NumberField v={v} k="creator_fee_pct" label="Comisión al creador (%)" help="Se descuenta al creador: propone 100 €, le llegan 90 €. Vale para las propuestas nuevas." step="0.5" set={set} error={e.creator_fee_pct} />
         <NumberField v={v} k="creator_markup_pct" label="Sobreprecio sobre el precio del creador (%)" help="Sistema anterior: déjalo en 0." step="0.5" set={set} error={e.creator_markup_pct} />
         <NumberField v={v} k="payout_wait_days" label="Días para cobrar sin comisión" help="El dinero de un vídeo se cobra entero cuando lleva estos días en el saldo del creador." step="1" set={set} error={e.payout_wait_days} />
         <NumberField v={v} k="early_payout_pct" label="Cobro anticipado (%)" help="Solo sobre lo que aún no ha cumplido el plazo." step="0.5" set={set} error={e.early_payout_pct} />
         <NumberField v={v} k="early_payout_min_eur" label="Mínimo del cobro anticipado (€)" help="Mínimo para pedir un cobro anticipado." step="1" set={set} error={e.early_payout_min_eur} />
         <NumberField v={v} k="bank_transfer_fee_eur" label="Transferencia a otro banco (€)" help="Por cobro a un IBAN que no es de Revolut." step="0.5" set={set} error={e.bank_transfer_fee_eur} />
-        <NumberField v={v} k="prize_pool_pct" label="Bolsa de premios (%)" help="% del presupuesto para el top 3 de la campaña. 0 = sin premios." step="0.5" set={set} error={e.prize_pool_pct} />
-        <NumberField v={v} k="prize_pool_max_eur" label="Tope de la bolsa de premios (€)" help="Tope de premios por campaña. 0 = sin tope." step="1" set={set} error={e.prize_pool_max_eur} />
+        <NumberField v={v} k="prize_pool_pct" label="Bolsa de premios (%)" help="% del presupuesto para el top 3 de la campaña. 0 = sin premios. Vale para las campañas que se creen desde ahora." step="0.5" set={set} error={e.prize_pool_pct} />
+        <NumberField v={v} k="prize_pool_max_eur" label="Tope de la bolsa de premios (€)" help="Tope de premios por campaña. 0 = sin tope. También al cambiar el presupuesto de una campaña sin repartir." step="1" set={set} error={e.prize_pool_max_eur} />
         <NumberField v={v} k="prize_first_pct" label="Premio del 1.º (% del total)" help="Del presupuesto total de la campaña. 1.º + 2.º + 3.º = bolsa de premios." step="0.5" set={set} error={e.prize_first_pct} />
         <NumberField v={v} k="prize_second_pct" label="Premio del 2.º (% del total)" help="No puede ser mayor que el del 1.º." step="0.5" set={set} error={e.prize_second_pct} />
         <NumberField v={v} k="prize_third_pct" label="Premio del 3.º (% del total)" help="No puede ser mayor que el del 2.º. 0 = solo premian los dos primeros." step="0.5" set={set} error={e.prize_third_pct} />
