@@ -105,7 +105,7 @@ export async function startLink(input: { platform: string; handle: string }): Pr
   // Mismo usuario y pendiente: se mantiene el código (puede que ya lo haya puesto en la bio). Tras un rechazo, uno nuevo.
   const code = same && existing?.link_status === "pending" && existing.link_code ? existing.link_code : makeCode();
   const patch: TablesInsert<"creator_accounts"> = { creator_id: s.userId, platform: p.data.platform, handle, url: profileUrl(p.data.platform, handle), link_code: code, link_status: "pending", link_note: null, link_requested_at: new Date().toISOString(), linked_at: null };
-  if (existing && !same) Object.assign(patch, { verified: false, followers: null, median_views_30d: null, mean_views_30d: null, videos_30d: null, measured_at: null, raw: null });
+  if (existing && !same) Object.assign(patch, { verified: false, followers: null, median_views_30d: null, median_manual_at: null, mean_views_30d: null, videos_30d: null, measured_at: null, raw: null });
   const { error } = await admin.from("creator_accounts").upsert(patch, { onConflict: "creator_id,platform" });
   if (error) return fail(error.code === "23505" ? TAKEN : toUserError(error, "startLink"));
   if (existing && !same) await recomputeCreatorPrice(s.userId);

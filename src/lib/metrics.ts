@@ -6,6 +6,7 @@ import { measureProfile, normalizeHandle, profileUrl, ScrapeError } from "@/lib/
 import { HandleError } from "@/lib/scraping/urls";
 import { audienceFactor, creatorPricing, suggestedPriceCents, type PricingParams } from "@/lib/pricing";
 import { reportError } from "@/lib/db";
+import { keepManualMedian } from "@/lib/manual-median";
 import { importTikTokAvatar } from "@/lib/creator/avatar-import";
 import { expandShortVideoUrl } from "@/lib/scraping/short-links";
 import type { CreatorAccount, Platform, TablesInsert } from "@/lib/database.types";
@@ -18,7 +19,7 @@ export class AccountError extends Error {}
  * cuenta del creador en esa red, vinculada (sin código en la bio desde el 09/11/2026). Si cambia el usuario, la
  * vinculación y las cifras del anterior se reinician: el nuevo usuario no hereda nada (#110).
  */
-async function saveAccount(creatorId: string, platform: Platform, handle: string, fields: Partial<TablesInsert<"creator_accounts">>): Promise<CreatorAccount> {
+async function saveAccount(creatorId: string, platform: Platform, handle: string, fields: Partial<TablesInsert<"creator_accounts">>, opts: { releaseManual?: boolean } = {}): Promise<CreatorAccount> {
   const admin = createAdminClient();
   const { data: taken, error: e1 } = await admin
     .from("creator_accounts")
@@ -37,7 +38,12 @@ async function saveAccount(creatorId: string, platform: Platform, handle: string
     if (sameId?.length) throw new AccountError("Esa cuenta ya está vinculada a otro creador. Si es tuya, escríbenos desde Ayuda.");
   }
 
-  const { data: existing } = await admin.from("creator_accounts").select("id, handle, link_status, external_user_id").eq("creator_id", creatorId).eq("platform", platform).maybeSingle();
+  const { data: existing, error: e3 } = await admin.from("creator_accounts").select("id, handle, link_status, external_user_id, median_views_30d, median_manual_at, verified").eq("creator_id", creatorId).eq("platform", platform).maybeSingle();
+  // Sin saber qué había no se guarda: se trataría como una cuenta nueva (en revisión y sin su mediana a mano).
+  if (e3) {
+    reportError("saveAccount: leer la cuenta", e3, { creatorId, platform });
+    throw new AccountError("No se pudo guardar la cuenta. Inténtalo de nuevo.");
+  }
   // Mismo id de la red con otro @ (el creador se ha cambiado el nombre de usuario): es la misma cuenta, no otra
   // (17/12/2026: @sergiiopm21 → @sergiopm.__ quedó en revisión sin que nadie lo viera).
   const renamed = !!existing && !!fields.external_user_id && existing.external_user_id === fields.external_user_id;
@@ -45,7 +51,7 @@ async function saveAccount(creatorId: string, platform: Platform, handle: string
   // La decisión del admin manda (auditoría 15/11/2026): una cuenta rechazada no se vuelve a vincular sola, y una que está
   // en revisión sigue en revisión.
   if (existing && sameHandle && existing.link_status === "rejected") throw new AccountError("Revisamos esta cuenta y no la pudimos aceptar. Si crees que es un error, escríbenos desde Ayuda.");
-  const patch: TablesInsert<"creator_accounts"> = { creator_id: creatorId, platform, handle, url: profileUrl(platform, handle), ...fields };
+  const patch: TablesInsert<"creator_accounts"> = { creator_id: creatorId, platform, handle, url: profileUrl(platform, handle), ...keepManualMedian(fields, existing, { sameAccount: sameHandle, release: opts.releaseManual }) };
   // Otro usuario: el id de autor del anterior no vale (se guarda el nuevo si se ha leído).
   if (existing && !sameHandle && !fields.external_user_id) patch.external_user_id = null;
   // Sin código en la bio (reunión del 09/11/2026): la cuenta que el creador escribe queda vinculada; las cifras las
@@ -70,9 +76,10 @@ async function saveAccount(creatorId: string, platform: Platform, handle: string
 
 /**
  * Mide una cuenta (TikTok con Chartex; Instagram y YouTube con Apify), la guarda y recalcula el precio sugerido del creador.
- * Usado por el onboarding (el propio creador) y por el admin (refrescar).
+ * Usado por el onboarding (el propio creador) y por el admin (refrescar). Una mediana puesta a mano por Ritmya se
+ * conserva (manual-median.ts) salvo con `releaseManual`.
  */
-export async function measureAndStoreAccount(creatorId: string, platform: Platform, rawHandle: string) {
+export async function measureAndStoreAccount(creatorId: string, platform: Platform, rawHandle: string, opts: { releaseManual?: boolean } = {}) {
   // El enlace corto de «Compartir perfil» de TikTok (vm.tiktok.com/…) se abre aquí: lleva a tiktok.com/@usuario.
   const handle = await expandShortVideoUrl(rawHandle);
   const admin = createAdminClient();
@@ -91,9 +98,9 @@ export async function measureAndStoreAccount(creatorId: string, platform: Platfo
     raw: JSON.parse(JSON.stringify(m.raw)),
     // Resumen anónimo para el artista (frecuencia, engagement, temas…): se calcula aquí para no leer raw en cada página.
     profile_summary: platform === "tiktok" ? JSON.parse(JSON.stringify(summarizeTikTokProfile(m.raw, m.handle))) : null,
-  });
+  }, opts);
 
-  // El historial guarda el sugerido con el factor de audiencia del creador, como el que se le enseña (#112).
+  // El historial guarda lo leído (también con la mediana a mano, para poder compararlo) y el sugerido con el factor de audiencia del creador, como el que se le enseña (#112).
   const { data: creator } = await admin.from("creators").select("audience_country").eq("user_id", creatorId).maybeSingle();
   const suggested = suggestedPriceCents(m.medianViews, m.verified, params, audienceFactor(creator?.audience_country, params));
   const { error } = await admin.from("creator_metrics_history").insert({
@@ -109,7 +116,7 @@ export async function measureAndStoreAccount(creatorId: string, platform: Platfo
   await recomputeCreatorPrice(creatorId);
   // Foto de perfil desde TikTok (19/11/2026): solo si no tiene foto propia; nunca lanza (avatar-import.ts).
   if (platform === "tiktok" && m.avatarUrl) await importTikTokAvatar(creatorId, m.avatarUrl);
-  return { account, summary: m };
+  return { account, summary: { ...m, medianViews: account.median_views_30d ?? m.medianViews, verified: account.verified } };
 }
 
 /** Guarda una cuenta con cifras escritas a mano: quedan como «declaradas» y no dan precio sugerido (#100). */

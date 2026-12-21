@@ -1278,6 +1278,7 @@ export type Database = {
           manual_read_at: string | null
           mean_views_30d: number | null
           measured_at: string | null
+          median_manual_at: string | null
           median_views_30d: number | null
           platform: Database["public"]["Enums"]["platform"]
           profile_summary: Json | null
@@ -1302,6 +1303,7 @@ export type Database = {
           manual_read_at?: string | null
           mean_views_30d?: number | null
           measured_at?: string | null
+          median_manual_at?: string | null
           median_views_30d?: number | null
           platform: Database["public"]["Enums"]["platform"]
           profile_summary?: Json | null
@@ -1326,6 +1328,7 @@ export type Database = {
           manual_read_at?: string | null
           mean_views_30d?: number | null
           measured_at?: string | null
+          median_manual_at?: string | null
           median_views_30d?: number | null
           platform?: Database["public"]["Enums"]["platform"]
           profile_summary?: Json | null

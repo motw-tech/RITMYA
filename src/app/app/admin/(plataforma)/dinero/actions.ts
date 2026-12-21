@@ -358,7 +358,7 @@ export async function reviewStats(_prev: ActionState, formData: FormData): Promi
     if (e) return { error: dbErrorMessage(e) };
     if (!acc) info.push("No tiene cuenta de TikTok: no se ha actualizado ninguna cuenta.");
     else {
-      const { error: ue } = await admin.from("creator_accounts").update({ median_views_30d: d.account_median, measured_at: new Date().toISOString() }).eq("id", acc.id);
+      const { error: ue } = await admin.from("creator_accounts").update({ median_views_30d: d.account_median, measured_at: new Date().toISOString(), median_manual_at: new Date().toISOString() }).eq("id", acc.id);
       if (ue) return { error: dbErrorMessage(ue) };
       await audit(s.userId, "creator.account_update", "creator", row.creator_id, { account_id: acc.id, source: "stats_upload", stats_upload: d.id, before: { median_views_30d: acc.median_views_30d }, after: { median_views_30d: d.account_median } });
       recompute = true;
