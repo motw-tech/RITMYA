@@ -288,7 +288,7 @@ const statsSchema = z
   .refine((d) => (d.female_pct ?? 0) + (d.male_pct ?? 0) <= 101, { message: "Mujeres + hombres no puede pasar de 100 %.", path: ["male_pct"] })
   .refine((d) => [d.age_13_17, d.age_18_24, d.age_25_34, d.age_35_44, d.age_45].reduce<number>((a, b) => a + (b ?? 0), 0) <= 101, { message: "Los tramos de edad suman más de 100 %.", path: ["age_45"] });
 
-const STATS_LABELS = { period_start: "Desde", period_end: "Hasta", views_30d: "Views 30 días", female_pct: "Mujeres", male_pct: "Hombres", age_45: "Edades", countries: "Países", account_median: "Views medias por vídeo" };
+const STATS_LABELS = { period_start: "Desde", period_end: "Hasta", views_30d: "Views 30 días", female_pct: "Mujeres", male_pct: "Hombres", age_45: "Edades", countries: "Países", account_median: "Mediana de views por vídeo" };
 
 export async function reviewStats(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const s = await requireRole("admin");
@@ -362,7 +362,7 @@ export async function reviewStats(_prev: ActionState, formData: FormData): Promi
       if (ue) return { error: dbErrorMessage(ue) };
       await audit(s.userId, "creator.account_update", "creator", row.creator_id, { account_id: acc.id, source: "stats_upload", stats_upload: d.id, before: { median_views_30d: acc.median_views_30d }, after: { median_views_30d: d.account_median } });
       recompute = true;
-      info.push(`Views medias de TikTok: ${acc.median_views_30d ?? "—"} → ${d.account_median}.`);
+      info.push(`Mediana de views de TikTok: ${acc.median_views_30d ?? "—"} → ${d.account_median}.`);
     }
   }
   if (recompute) {

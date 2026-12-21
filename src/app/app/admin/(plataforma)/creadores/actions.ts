@@ -35,7 +35,7 @@ const LABELS: Record<string, string> = {
   internal_note: "Nota interna",
   handle: "Usuario",
   followers: "Seguidores",
-  median_views: "Views medias",
+  median_views: "Mediana de views",
   note: "Nota",
   reason: "Motivo",
 };

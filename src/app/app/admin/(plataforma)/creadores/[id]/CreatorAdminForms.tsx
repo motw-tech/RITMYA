@@ -199,7 +199,7 @@ export function CreatorAccountRow({ creatorId, account, scrapingEnabled, readOnl
           <input id={id("followers")} name="followers" type="number" className="input" defaultValue={account.followers ?? ""} min={0} placeholder="Sin dato" {...fieldA11y(uState, "followers")} />
         </div>
         <div>
-          <label className="label" htmlFor={id("median")}>Views medias (30 días)</label>
+          <label className="label" htmlFor={id("median")}>Mediana de views (30 días)</label>
           <input id={id("median")} name="median_views" type="number" className="input" defaultValue={account.median_views_30d ?? ""} min={0} placeholder="Sin dato" {...fieldA11y(uState, "median_views")} />
         </div>
         <div className="flex flex-col gap-1">
