@@ -151,7 +151,7 @@ export default async function AdminCreators({ searchParams }: { searchParams: Pr
               <tr>
                 <th className="px-4 py-2">Creador</th>
                 <th className="px-4 py-2">Cuenta principal</th>
-                <th className="px-4 py-2 text-right">Media views</th>
+                <th className="px-4 py-2 text-right" title="Mediana de las views de sus últimos vídeos (30 días): la mitad de sus vídeos tiene más y la otra mitad menos. Los virales no la suben.">Mediana de views</th>
                 <th className="px-4 py-2" title="Lo que cobra: pide dentro de este rango en cualquier campaña según su mediana de views (tabla de tramos). Cada campaña lo acota con su máximo por vídeo y lo que le queda libre.">Cobra por vídeo</th>
                 <th className="px-4 py-2">Mínimo TikTok</th>
                 <th className="px-4 py-2">Audiencia</th>

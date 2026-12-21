@@ -132,7 +132,7 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
         {[
           // Ciudad, edad y género (13/11/2026): los antiguos pueden no tenerlos.
           ["Perfil", creator.city || "Sin ciudad", [ageFromBirthDate(creator.birth_date) != null ? `${ageFromBirthDate(creator.birth_date)} años` : "sin edad", genderLabel(creator.gender) ?? "sin género"].join(" · ")],
-          ["Views medias", formatNumber(main?.median_views_30d ?? null), main ? `${main.platform} @${main.handle}` : "sin cuenta principal"],
+          ["Mediana de views", formatNumber(main?.median_views_30d ?? null), main ? `${main.platform} @${main.handle}` : "sin cuenta principal"],
           ["Audiencia", `${audienceLabel} (× ${Number(creator.audience_factor ?? 1).toLocaleString("es-ES")})`, undefined],
           // Lo que cobra de verdad (Joan, 18/12/2026): el rango por formato de la tabla de tramos, no el «sugerido» antiguo
           // (1 € por 1.000 views; con 244.000 views decía 244 €). El sugerido y el precio de partida siguen en la ficha.
