@@ -17,7 +17,7 @@ insert into public.campaigns (id, org_id, name, kind, macro_creator_id, collab_t
   ('c9cccccc-cccc-cccc-cccc-cccccccccc01', 'c9aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Colaboración C9', 'macro', 'c9111111-1111-1111-1111-111111111111', 'music', 'approved', 30000, 1, 1, '{tiktok}', (now() + interval '20 days')::date);
 insert into public.campaign_applications (id, campaign_id, creator_id, status, proposed_cents, counter_cents, markup_pct, creator_fee_pct, platform, decided_at) values
   ('c9dddddd-dddd-dddd-dddd-dddddddddd01', 'c9cccccc-cccc-cccc-cccc-cccccccccc01', 'c9111111-1111-1111-1111-111111111111', 'countered', 30000, 30000, 0, 10, 'tiktok', now());
-update public.campaign_applications set status = 'accepted' where id = 'c9dddddd-dddd-dddd-dddd-dddddddddd01';
+do $$ begin perform public.accept_counter('c9111111-1111-1111-1111-111111111111', 'c9cccccc-cccc-cccc-cccc-cccccccccc01', 30000); end $$;
 update public.campaign_applications set stage_due_at = now() + interval '2 hours' where id = 'c9dddddd-dddd-dddd-dddd-dddddddddd01';
 
 -- ---------- B5: el aviso va a la cola ----------
