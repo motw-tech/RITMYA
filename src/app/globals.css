@@ -407,6 +407,13 @@ html:has(body .vz-auth), html:has(body .vz-auth) body { background: #0c0c0e; col
 .vz-panel .label {
   @apply text-[13px] font-medium text-muted;
 }
+/* Admin más limpio (21/12/2026): ayudas más pequeñas y discretas, y aire entre campos. */
+.admin-ui .help {
+  @apply mt-1 text-xs leading-snug text-muted/80;
+}
+.admin-ui .label {
+  @apply mb-1.5;
+}
 .admin-ui .badge,
 .vz-panel .badge {
   @apply rounded-md px-1.5 py-0.5 text-[11px] font-medium;

@@ -81,7 +81,7 @@ export function FaqForm({ initial, hasDraft, version, navLinks }: { initial: Faq
         <Field label="Titular, segunda línea (en color)">{(p) => <input {...p} className="input" maxLength={60} value={c.highlight} onChange={(e) => ed.set((v) => ({ ...v, highlight: e.target.value }))} />}</Field>
       </div>
       <p className="help">
-        En las respuestas puedes escribir <code>{"{comision_retirada}"}</code> o <code>{"{comision_servicio}"}</code> y se mostrará el porcentaje actual de Parámetros, y <code>{"{minimo_seguidores}"}</code> o <code>{"{minimo_views}"}</code> para el mínimo para entrar como creador (TikTok), y <code>{"{comision_creador}"}</code> o <code>{"{cobro_100}"}</code> (lo que cobra el creador de cada 100 €), y <code>{"{cobro_anticipado_minimo}"}</code> o <code>{"{comision_banco}"}</code> (mínimo del cobro anticipado y € por cobro a un banco que no es Revolut). Con la lista vacía la sección no se muestra.
+        Admiten <code>{"{comision_retirada}"}</code>, <code>{"{comision_servicio}"}</code>, <code>{"{minimo_seguidores}"}</code>, <code>{"{minimo_views}"}</code>, <code>{"{comision_creador}"}</code>, <code>{"{cobro_100}"}</code>, <code>{"{cobro_anticipado_minimo}"}</code> y <code>{"{comision_banco}"}</code>.
       </p>
       <div className="space-y-3">
         {c.items.map((f, i) => (

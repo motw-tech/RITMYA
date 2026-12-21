@@ -62,7 +62,7 @@ export function LegalForm({ initial, hasDraft, version, defaults }: { initial: L
           )}
         </fieldset>
       ))}
-      <p className="help">Los textos por defecto describen cómo funciona hoy la plataforma. Revísalos con tu asesor legal antes de publicar.</p>
+      <p className="help">Revísalos con tu asesor legal antes de publicar.</p>
       <SaveBar ed={ed} previewPath="/legal" />
     </div>
   );

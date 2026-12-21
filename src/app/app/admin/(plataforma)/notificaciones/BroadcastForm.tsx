@@ -93,7 +93,7 @@ export function BroadcastForm({ counts, canSend }: { counts: Counts | null; canS
         {(id) => <textarea id={id} className="input min-h-24" maxLength={400} value={body} onChange={(e) => setBody(e.target.value)} placeholder="Entra y apúntate antes de que se llenen." />}
       </Field>
 
-      <Field label="Qué se abre al tocarla (opcional)" help="Una ruta del panel. Vacío: Avisos de cada uno. Ojo: una ruta del creador no la puede abrir un artista." error={err("href")}>
+      <Field label="Qué se abre al tocarla (opcional)" help="Ruta del panel. Vacío = Avisos." error={err("href")}>
         {(id) => (
           <>
             <input id={id} className="input" value={href} onChange={(e) => setHref(e.target.value)} placeholder="/app/creador/campanas" />

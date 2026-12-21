@@ -35,7 +35,7 @@ export default async function NotificationsPage() {
     <>
       <PageTitle
         title="Notificaciones"
-        intro="Manda una notificación a la app (iOS y Android). Las de cada evento (campaña nueva, propuestas, contraofertas, vídeos, cobros…) ya salen solas: esto es para avisos generales o para una persona concreta. Solo llega a quien tiene la app con las notificaciones permitidas."
+        intro="Avisos generales a la app. Los de cada evento ya salen solos."
       />
       {!configured && (
         <Card className="mb-4 border-danger/40">
@@ -44,7 +44,7 @@ export default async function NotificationsPage() {
       )}
       <Card title="Nueva notificación">
         <BroadcastForm counts={counts} canSend={canSend} />
-        {!canSend && <p className="help mt-3">Necesitas el permiso «Gestionar campañas, creadores y vinculaciones» para enviar.</p>}
+        {!canSend && <p className="help mt-3">Enviar pide «Gestionar campañas, creadores y vinculaciones».</p>}
       </Card>
       <Card title="Últimos envíos" className="mt-6">
         {history.data?.length ? (

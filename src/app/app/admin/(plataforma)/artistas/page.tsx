@@ -33,7 +33,7 @@ export default async function AdminOrganizations({ searchParams }: { searchParam
   const title = (
     <PageTitle
       title="Artistas, sellos y distribuidoras"
-      intro="Cada organización la das de alta tú y luego invitas a las personas de su equipo con un enlace. Desde su panel proponen campañas y eventos, que revisas y publicas tú."
+      intro="Artistas, sellos y marcas, y su equipo."
       actions={canManage ? <Link href="/app/admin/artistas/nueva" className="btn-primary">+ Nueva organización</Link> : undefined}
     />
   );

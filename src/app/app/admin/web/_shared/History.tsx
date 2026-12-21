@@ -25,7 +25,7 @@ export async function History({ sectionKey, limit = 8 }: { sectionKey: SectionKe
   return (
     <details className="card mt-8">
       <summary className="cursor-pointer font-semibold">Historial de versiones publicadas</summary>
-      <p className="help mb-3">Restaurar vuelve a publicar esa versión tal cual. Las imágenes o vídeos que ya se borraron al guardar no se recuperan.</p>
+      <p className="help mb-3">Restaurar vuelve a publicar esa versión; los archivos borrados no vuelven.</p>
       <ul className="divide-y divide-border text-sm">
         {rows.slice(0, limit).map((r, i) => (
           <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-2">

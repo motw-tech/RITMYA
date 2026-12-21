@@ -33,7 +33,7 @@ export default async function AdminAccountPage() {
               <Link href={`/auth/mfa?nuevo=1&next=${encodeURIComponent("/app/admin/cuenta")}`} className="btn-secondary">
                 Añadir otro dispositivo
               </Link>
-              {required && <p className="help">Es obligatoria para los administradores (REQUIRE_ADMIN_MFA): para cambiar de móvil, añade el nuevo y después quita el anterior.</p>}
+              {required && <p className="help">Obligatoria para admins. Para cambiar de móvil, añade el nuevo y quita el anterior.</p>}
             </div>
           ) : (
             <div className="space-y-3 text-sm">

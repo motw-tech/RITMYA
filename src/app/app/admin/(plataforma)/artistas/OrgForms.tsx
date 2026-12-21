@@ -60,7 +60,7 @@ function OrgFields({ v, internalNote, state, defaultServicePct, canMoney = true 
             <option value="active">Activa</option>
             <option value="paused">Pausada</option>
           </select>
-          <p id="status-help" className="help">Pausada: su equipo no puede gestionar campañas (sí recargar saldo), no entran creadores y no se suben vídeos.</p>
+          <p id="status-help" className="help">Pausada: no gestiona campañas, no entran creadores ni se suben vídeos.</p>
         </div>
       )}
       <div>
@@ -118,9 +118,9 @@ function OrgFields({ v, internalNote, state, defaultServicePct, canMoney = true 
         <label className="label" htmlFor="service_pct">Servicio de Ritmya (%)</label>
         <input className="input" {...field("service_pct")} type="number" step="any" min="0" max="90" defaultValue={v?.service_pct ?? defaultServicePct} disabled={!canMoney} />
         <FieldError state={state} name="service_pct" />
-        {!canMoney && <p className="help">Solo puedes consultar el % de servicio: cambiarlo exige el permiso «Mover dinero».</p>}
-        <p className="help">Se descuenta de cada ingreso{v ? "" : ` (por defecto, el de Parámetros: ${defaultServicePct.toLocaleString("es-ES")} %)`}. Con {defaultServicePct.toLocaleString("es-ES")} %, un ingreso de 3.000 € deja {formatNumber(example)} € de saldo para campañas. Lo ven en «Saldo y facturas».</p>
-        {v && <p className="help text-warn">Cámbialo solo al acordarlo con ellos y antes de que ingresen o creen campañas: lo ya guardado (saldo, presupuestos, precios) se les enseña con el % nuevo, así que sus totales cambiarían. Si ya tienen dinero dentro, avisa a desarrollo para recalcularlo.</p>}
+        {!canMoney && <p className="help">Cambiarlo pide «Mover dinero».</p>}
+        <p className="help">Se descuenta de cada ingreso{v ? "" : ` (por defecto, ${defaultServicePct.toLocaleString("es-ES")} %)`}: 3.000 € dejan {formatNumber(example)} € para campañas.</p>
+        {v && <p className="help text-warn">Cámbialo solo si lo acordáis y antes de que ingresen: sus totales cambiarían. Con dinero dentro, avisa a desarrollo.</p>}
       </div>
       <div className="sm:col-span-2">
         <label className="label" htmlFor="internal_note">Nota interna (no la ven ellos)</label>

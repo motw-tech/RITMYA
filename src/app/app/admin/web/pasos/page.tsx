@@ -12,7 +12,7 @@ export default async function Page() {
   const note = `media × ${formatEur(pricing.cpm_eur, pricing.cpm_eur % 1 ? 2 : 0)} por 1.000 views, redondeado a ${formatEur(pricing.round_to_eur)}, entre ${formatEur(pricing.min_eur)} y ${formatEur(pricing.max_eur)}`;
   return (
     <>
-      <PageTitle title="4 · Pasos" intro="«Cómo funciona, paso a paso»: los pasos de la pestaña Influencers de la home (hasta 6). Los textos admiten {plazo_respuesta}, {plazo_publicar} y {plazo_revision} (horas de Parámetros), {plazo_cobro} y {comision_retirada}. La pestaña Artistas sale de los plazos de Parámetros." />
+      <PageTitle title="4 · Pasos" intro="Pasos de la pestaña Influencers (hasta 6). Admiten {plazo_respuesta}, {plazo_publicar}, {plazo_revision}, {plazo_cobro} y {comision_retirada}." />
       <StepsManager initial={steps} hasDraft={drafts.has("public.steps")} version={drafts.version("public.steps")} navLinks={links} pricingNote={note} />
       <History sectionKey="public.steps" />
     </>

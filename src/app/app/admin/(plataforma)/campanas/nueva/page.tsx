@@ -35,7 +35,7 @@ export default async function NewCampaignPage({ searchParams }: { searchParams: 
   }
   return (
     <>
-      <PageTitle title="Nueva campaña" intro="Rellena el brief tal y como lo verán el equipo del artista y los creadores. Si eliges «Enviar a la organización para que la apruebe», su equipo recibe un email para revisarla; como borrador, nadie la ve hasta que la envíes." />
+      <PageTitle title="Nueva campaña" intro="El brief tal y como lo verán el artista y los creadores." />
       <NewCampaignForm orgs={orgs} orgId={org && orgs.some((o) => o.id === org) ? org : undefined} budgetLocked={!hasPermission(s.profile, "money.adjust")} formatDefaults={defaultFormatCpms(pricing)} />
     </>
   );

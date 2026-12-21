@@ -25,7 +25,7 @@ export default async function FailedEmailsPage({ searchParams }: { searchParams:
   const { rows, count } = mustCount(res, "correos fallidos");
   return (
     <>
-      <PageTitle title="Correos que no han llegado" intro="Correos fallidos de los últimos 7 días. Reintenta los que sigan haciendo falta." actions={<Link href="/app/admin" className="btn-secondary">Volver a la bandeja</Link>} />
+      <PageTitle title="Correos que no han llegado" intro="Correos fallidos de los últimos 7 días." actions={<Link href="/app/admin" className="btn-secondary">Volver a la bandeja</Link>} />
       {rows.length ? (
         <Card>
           <ul className="divide-y divide-border text-sm">

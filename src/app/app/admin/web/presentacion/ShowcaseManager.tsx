@@ -27,7 +27,7 @@ export function ShowcaseManager({ initial, hasDraft, version, navLinks }: { init
 
       <div>
         <p className="label">Tarjetas del carrusel</p>
-        <p className="help mb-3">Artistas, creadores, sellos o marcas reales con los que trabajas. Sin tarjetas, la sección no aparece en la web (abajo ves cómo quedaría).</p>
+        <p className="help mb-3">Sin tarjetas, la sección no aparece.</p>
         <div className="space-y-3">
           {c.cards.map((row, i) => (
             <fieldset key={i} className="card grid grid-cols-1 gap-4 p-4 md:grid-cols-[200px_minmax(0,1fr)]">
@@ -54,7 +54,7 @@ export function ShowcaseManager({ initial, hasDraft, version, navLinks }: { init
 
       <div>
         <p className="label">Debajo del carrusel</p>
-        <p className="help mb-3">Con 4 o más tarjetas el carrusel va en dos filas en sentidos opuestos. La valoración solo se muestra si enlazas su fuente (p. ej. tus reseñas de Google o Trustpilot).</p>
+        <p className="help mb-3">Con 4 o más, el carrusel va en dos filas.</p>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Valoración (opcional)">{(p) => <input {...p} className="input" maxLength={80} {...f("rating")} placeholder="4,7 · 125 opiniones en Google" />}</Field>
           <Field label="Enlace a la fuente de la valoración">{(p) => <input {...p} type="url" className="input font-mono text-xs" maxLength={300} {...f("rating_url")} placeholder="https://" />}</Field>

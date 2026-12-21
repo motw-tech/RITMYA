@@ -503,7 +503,6 @@ export default async function AdminInbox({ searchParams }: { searchParams: Promi
             {sampleCreator ? <ViewAsButton userId={sampleCreator.user_id} label={`Como creador (${sampleCreator.display_name ?? "creador"})`} className="btn-secondary text-xs" /> : <span className="text-xs text-muted">Aún no hay creadores.</span>}
             {sampleMember?.user_id ? <ViewAsButton userId={sampleMember.user_id} label={`Como artista/sello (${orgName.get(sampleMember.org_id) ?? sampleMember.full_name ?? "equipo"})`} className="btn-secondary text-xs" /> : <span className="text-xs text-muted">Aún no hay organizaciones con equipo: créala en Artistas y sellos.</span>}
           </div>
-          <p className="help">También puedes entrar desde cualquier creador (Creadores → Ver panel) o desde cada persona del equipo de una organización.</p>
         </Card>
         )}
         {!tipo && <div className="flex flex-wrap gap-2">

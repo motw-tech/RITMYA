@@ -11,7 +11,7 @@ export default async function Page() {
     <>
       <PageTitle
         title="2 · Vídeos del móvil"
-        intro="Los clips que se deslizan en el teléfono del hero. Sube mp4 en vertical (9:16), máximo 15 MB: exporta a 720×1280, H.264, 1–2 Mbps y sin audio si no lo necesitas. Solo se descarga el vídeo visible; el visitante puede pausarlos, activar el sonido y dar me gusta (solo visual)."
+        intro="Clips del teléfono del hero: mp4 vertical 9:16, máximo 15 MB."
       />
       <VideoManager initial={items} hasDraft={drafts.has("public.hero_videos")} version={drafts.version("public.hero_videos")} />
       <History sectionKey="public.hero_videos" />

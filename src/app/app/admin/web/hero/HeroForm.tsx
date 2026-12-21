@@ -24,7 +24,7 @@ export function HeroForm({ initial, hasDraft, version }: { initial: HeroContent;
         <Field className="sm:col-span-2" label="Segunda línea (en color): una frase por línea; van rotando" help="Máximo 8 frases de 60 caracteres. Si solo pones una, se queda fija sin animación.">
           {(p) => <textarea {...p} className="input min-h-28" {...f("wordsText")} />}
         </Field>
-        <Field className="sm:col-span-2" label="Párrafo" help="También es la descripción de la home para buscadores, salvo que pongas otra en Páginas.">
+        <Field className="sm:col-span-2" label="Párrafo" help="También es la descripción para buscadores.">
           {(p) => <textarea {...p} className="input min-h-20" maxLength={400} {...f("subtitle")} />}
         </Field>
         <Field label="Botón principal, texto">{(p) => <input {...p} className="input" maxLength={60} required {...f("primary_label")} />}</Field>

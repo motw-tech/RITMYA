@@ -28,16 +28,14 @@ export function StoriesManager({ initial, hasDraft, version, navLinks }: { initi
         <Field label="Titular, primera línea">{(p) => <input {...p} className="input" maxLength={80} value={c.title} onChange={(e) => patch({ title: e.target.value })} />}</Field>
         <Field label="Titular, segunda línea (en color)">{(p) => <input {...p} className="input" maxLength={80} value={c.highlight} onChange={(e) => patch({ highlight: e.target.value })} />}</Field>
         <Field label="Frase pequeña">{(p) => <input {...p} className="input" maxLength={160} value={c.subtitle} onChange={(e) => patch({ subtitle: e.target.value })} />}</Field>
-        <Field label="Pasa sola cada (ms)" help="0 (recomendado) = quieto; se mueve arrastrando, con las flechas (también del teclado) o al hacer clic en una tarjeta lateral. Con paso automático aparece un botón de pausa.">
+        <Field label="Pasa sola cada (ms)" help="0 = quieto (recomendado).">
           {(p) => <input {...p} type="number" min={0} max={30000} step={500} className="input" value={numText(c.autoplay_ms)} onChange={(e) => patch({ autoplay_ms: numValue(e.target.value) })} />}
         </Field>
       </div>
 
       <div>
         <p className="label">Tarjetas</p>
-        <p className="help mb-3">
-          Dos tipos: <strong>Campaña</strong> (portada de la canción + resultados reales) y <strong>Reseña</strong> (foto del creador + su frase). Sin tarjetas, la sección no aparece en la web (abajo ves cómo quedaría).
-        </p>
+        <p className="help mb-3"><strong>Campaña</strong> (portada y resultados) o <strong>Reseña</strong> (foto y frase). Sin tarjetas, la sección no aparece.</p>
         <div className="space-y-3">
           {c.cards.map((k, i) => (
             <fieldset key={i} className="card grid grid-cols-1 gap-4 p-4 md:grid-cols-[170px_minmax(0,1fr)]">
@@ -70,7 +68,7 @@ export function StoriesManager({ initial, hasDraft, version, navLinks }: { initi
                         <input className="input" maxLength={16} value={s.value} aria-label={`Cifra ${j + 1}: valor`} onChange={(e) => card(i, { stats: (k.stats ?? []).map((t, q) => (q === j ? { ...t, value: e.target.value } : t)) })} placeholder="Valor" />
                       </div>
                     ))}
-                    <p className="help col-span-2 sm:col-span-4">Escribe los valores como quieres que se vean (“1,8M”, “4,2 €”). Las casillas vacías no se muestran.</p>
+                    <p className="help col-span-2 sm:col-span-4">Escríbelos como se verán (“1,8M”). Vacíos no salen.</p>
                   </fieldset>
                 )}
                 <RowTools i={i} n={c.cards.length} onMove={(d) => ed.set((x) => ({ ...x, cards: moveItem(x.cards, i, d) }))} onRemove={() => ed.set((x) => ({ ...x, cards: x.cards.filter((_, j) => j !== i) }))} />

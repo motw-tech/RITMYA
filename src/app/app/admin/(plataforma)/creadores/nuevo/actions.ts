@@ -15,7 +15,7 @@ import { AUDIENCE_COUNTRIES } from "@/lib/pricing";
 import { invalid, optionalInt, optionalNumber, z } from "@/lib/validation";
 import type { ActionState } from "@/lib/action-state";
 
-const LABELS = { full_name: "Nombre", email: "Email", birth_date: "Fecha de nacimiento", country: "País", content_language: "Idioma", audience_country: "Audiencia principal", platform: "Plataforma", handle: "Usuario", followers: "Seguidores", median_views: "Views habituales", price_eur: "Precio por vídeo", fixed_price_eur: "Precio fijo por vídeo", status: "Estado", internal_note: "Nota interna" };
+const LABELS = { full_name: "Nombre", email: "Email", birth_date: "Fecha de nacimiento", country: "País", content_language: "Idioma", audience_country: "Audiencia principal", platform: "Plataforma", handle: "Usuario", followers: "Seguidores", median_views: "Views habituales", price_eur: "Precio por vídeo", status: "Estado", internal_note: "Nota interna" };
 
 /** Mismos campos y valores que la ficha (#168): selectores de país, idioma y audiencia; cifras con coma decimal. */
 const schema = z.object({
@@ -42,8 +42,6 @@ const schema = z.object({
   // Pendiente por defecto: aprobar exige revisar la cuenta (#168, #170).
   // «onboarding» (bloque 6a): lo invita Ritmya, hace el alta él mismo sin que le frene el mínimo y queda aprobado al terminar.
   status: z.enum(["pending", "approved", "onboarding"]).default("pending"),
-  // Precio fijo por vídeo (lo que cobra), igual en todos los formatos: sustituye al rango por views.
-  fixed_price_eur: optionalNumber(z.number().min(1, "Mínimo 1 €.").max(100_000, "Ese precio es demasiado alto.")),
   invite: z.string().optional(),
   internal_note: z.string().trim().max(2000).optional(),
   // Macroinfluencer (16/11/2026): precio fijo por vídeo (lo que cobra) y comisión especial opcional.
@@ -64,10 +62,6 @@ export async function createCreator(_prev: ActionState, formData: FormData): Pro
   if (parsed.data.macro === "on") {
     const deniedMoney = permissionError(s.profile, "money.adjust");
     if (deniedMoney) return { error: `Dar de alta un macroinfluencer con precio fijo: ${deniedMoney.charAt(0).toLowerCase()}${deniedMoney.slice(1)}` };
-  }
-  if (parsed.data.fixed_price_eur != null) {
-    const deniedMoney = permissionError(s.profile, "money.adjust");
-    if (deniedMoney) return { error: `Fijar el precio de un creador: ${deniedMoney.charAt(0).toLowerCase()}${deniedMoney.slice(1)}`, fieldErrors: { fixed_price_eur: "Hace falta «Ajustar dinero»: déjalo vacío para que vaya por sus views." } };
   }
   if (parsed.data.status === "onboarding" && parsed.data.invite !== "on") {
     return { error: "Para que haga el alta él tiene que recibir la invitación por email.", fieldErrors: { status: "Marca «Enviar invitación por email»." } };
@@ -127,8 +121,8 @@ export async function createCreator(_prev: ActionState, formData: FormData): Pro
       audience_country: d.audience_country,
       accepts_ugc: d.accepts_ugc === "on",
       content_creator: d.content_creator === "on",
-      price_cents: d.fixed_price_eur != null ? Math.round(d.fixed_price_eur * 100) : d.price_eur != null ? Math.round(d.price_eur * 100) : null,
-      fixed_price_cents: d.fixed_price_eur != null ? Math.round(d.fixed_price_eur * 100) : null,
+      // Un solo precio (21/12/2026): el precio fijo por vídeo ya no existe; lo que cobra va por los rangos de sus views.
+      price_cents: d.price_eur != null ? Math.round(d.price_eur * 100) : null,
       // Que haga el alta él: empieza el asistente (sin pasar por revisión al final); si no, la ficha queda hecha.
       review_status: d.status === "onboarding" ? "incomplete" : d.status,
       admin_invited: d.status === "onboarding",
@@ -150,11 +144,11 @@ export async function createCreator(_prev: ActionState, formData: FormData): Pro
   } catch (e) {
     return partial("no se pudo calcular el precio sugerido", e instanceof Error ? e.message : "error");
   }
-  if (d.price_eur == null && d.fixed_price_eur == null && suggested) {
+  if (d.price_eur == null && suggested) {
     const { error } = await admin.from("creators").update({ price_cents: suggested }).eq("user_id", userId);
     if (error) return partial("no se guardó el precio", dbErrorMessage(error));
   }
 
-  await audit(s.userId, "creator.create_manual", "creator", userId, { email: d.email, invite: d.invite === "on", platform: d.platform, handle: d.handle, status: d.status, fixed_price_cents: d.fixed_price_eur != null ? Math.round(d.fixed_price_eur * 100) : null, macro_price_cents: d.macro === "on" ? Math.round(d.macro_price_eur! * 100) : null, price_cents: d.price_eur != null ? Math.round(d.price_eur * 100) : suggested });
+  await audit(s.userId, "creator.create_manual", "creator", userId, { email: d.email, invite: d.invite === "on", platform: d.platform, handle: d.handle, status: d.status, macro_price_cents: d.macro === "on" ? Math.round(d.macro_price_eur! * 100) : null, price_cents: d.price_eur != null ? Math.round(d.price_eur * 100) : suggested });
   redirect(`/app/admin/creadores/${userId}`);
 }

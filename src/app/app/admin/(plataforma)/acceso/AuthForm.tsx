@@ -77,12 +77,11 @@ export function AuthForm({ initial, version: initialVersion, callbackUrl, enable
             </div>
           ))}
         </div>
-        <p className="help mt-3">Los textos se guardan con el botón «Guardar cambios» de abajo.</p>
       </div>
 
       <div className="card">
         <p className="font-semibold">Botones “Continuar con…”</p>
-        <p className="help mb-4">Marca los que quieras mostrar y ordénalos. Un proveedor marcado aquí solo aparece en la web cuando además está activado en Supabase (pasos abajo); si no, el botón se oculta solo para que nadie vea un error. El logo por defecto es el oficial de cada marca; puedes subir el tuyo ({ACCEPT.icon.label}).</p>
+        <p className="help mb-4">Marca y ordena los que quieras mostrar. Solo salen si también están activados en Supabase. Logo propio: {ACCEPT.icon.label}.</p>
         <div className="space-y-3">
           {OAUTH_PROVIDERS.map((p) => {
             const on = c.providers.includes(p.id);

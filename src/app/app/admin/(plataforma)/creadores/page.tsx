@@ -100,7 +100,7 @@ export default async function AdminCreators({ searchParams }: { searchParams: Pr
 
   return (
     <>
-      <PageTitle title="Creadores" intro="Todos los registrados, estén donde estén del asistente. Entra en uno para editarlo, aprobarlo o borrarlo." actions={canManage ? <Link href="/app/admin/creadores/nuevo" className="btn-primary">+ Nuevo creador</Link> : undefined} />
+      <PageTitle title="Creadores" intro="Todos los creadores registrados." actions={canManage ? <Link href="/app/admin/creadores/nuevo" className="btn-primary">+ Nuevo creador</Link> : undefined} />
       {macros.length > 0 && (
         <div className="mb-4 rounded-lg border border-border bg-surface px-4 py-3 text-sm">
           <p className="text-xs font-medium text-muted">Macroinfluencers ({macros.length}) · precio fijo por vídeo</p>

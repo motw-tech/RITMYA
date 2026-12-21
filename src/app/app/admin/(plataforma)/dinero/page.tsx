@@ -90,7 +90,7 @@ export default async function AdminMoney({ searchParams }: { searchParams: Promi
     <>
       <PageTitle
         title="Cobros"
-        intro="Los creadores piden el cobro desde su panel y suben la factura. Aquí la revisas y marcas el pago cuando hagas la transferencia."
+        intro="Cobros que piden los creadores: revisa la factura y marca el pago."
       />
       <StatStrip className="mb-6" items={tiles.map(([label, value, hint]) => ({ label, value, hint }))} />
 

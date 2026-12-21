@@ -212,7 +212,7 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
               <>
                 <p className="label">Añadir premio o ajuste</p>
                 <AddEarningForm creatorId={id} creatorName={creator.display_name || email} campaigns={campaigns} />
-                {creator.referred_by && <p className="help">Tiene padrino: un bonus de campaña le genera sola la comisión de referido (los ajustes y los bonus sin campaña que asume Ritmya no), salvo que el padrino se haya dado de baja o tenga el mismo IBAN o NIF.</p>}
+                {creator.referred_by && <p className="help">Tiene padrino: sus bonus de campaña le dan comisión de referido.</p>}
               </>
             )}
             {earnings.length ? (
@@ -274,7 +274,7 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
               <details className="mt-3 rounded-lg border border-border p-3 [&[open]>summary]:mb-3">
                 <summary className="cursor-pointer text-xs font-medium">{fiscal?.tax_id ? "Cambiar en su nombre" : "Rellenar en su nombre"}</summary>
                 <FiscalForm initial={fiscal as never} hasPassword={false} openPayout={false} adminSave={saveCreatorFiscalAdmin.bind(null, id)} />
-                <p className="help mt-2">Le avisamos por email de que Ritmya ha cambiado sus datos. Si cambias el IBAN con un cobro sin pagar, ese cobro pasa al IBAN nuevo (no si ya está en una remesa o en Adyen).</p>
+                <p className="help mt-2">Le avisamos por email. Un cobro sin pagar pasa al IBAN nuevo.</p>
               </details>
             )}
           </Card>

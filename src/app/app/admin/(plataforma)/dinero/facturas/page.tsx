@@ -86,7 +86,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
     <>
       <PageTitle
         title="Facturas"
-        intro="Todas las facturas emitidas a organizaciones. Desde aquí se emiten facturas nuevas y, para devolver dinero de una factura (p. ej. una organización que se va), rectificativas; cobrarlas o anularlas, desde la ficha de cada organización."
+        intro="Facturas emitidas a organizaciones y rectificativas."
         actions={<Link href="/app/admin/dinero" className="btn-ghost">← Cobros</Link>}
       />
       {canMoney && (

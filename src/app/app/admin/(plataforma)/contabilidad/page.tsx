@@ -57,7 +57,7 @@ export default async function AccountingPage({ searchParams }: { searchParams: P
     <>
       <PageTitle
         title="Contabilidad"
-        intro="Lo que entra de los artistas, lo que se paga a los creadores y lo que gana Ritmya, mes a mes. Los apuntes manuales sirven para los gastos e ingresos que no pasan por la plataforma."
+        intro="Ingresos, pagos y margen de Ritmya, mes a mes."
         actions={<a href={`/app/admin/contabilidad/export?${qs}`} className="btn-secondary" download>Descargar CSV</a>}
       />
 

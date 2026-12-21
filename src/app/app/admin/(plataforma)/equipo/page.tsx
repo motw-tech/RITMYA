@@ -15,7 +15,7 @@ export default async function AdminTeamPage() {
   const emails = await authEmails(admins.map((a) => a.id));
   return (
     <>
-      <PageTitle title="Admins y permisos" intro="Qué puede hacer cada persona del equipo. Un admin sin un permiso ve las pantallas, pero no puede ejecutar esas acciones. Las altas por ADMIN_EMAILS entran con solo lectura si ya hay admins; para quitar a alguien, «Revocar admin»." />
+      <PageTitle title="Admins y permisos" intro="Qué puede hacer cada persona del equipo." />
       {!canManage && <p role="status" className="mb-4 rounded-lg border border-border bg-surface px-4 py-3 text-sm text-muted">Solo puedes consultar: no tienes el permiso «Gestionar admins».</p>}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <div className="min-w-0 space-y-4">

@@ -88,7 +88,7 @@ export function StepsManager({ initial, hasDraft, version, navLinks, pricingNote
       <div className="grid gap-6 md:grid-cols-2">
         <fieldset className="card p-4">
           <legend className="font-semibold">Slider de ganancias</legend>
-          <p className="help mb-3">El visitante mueve la mediana de views y ve su precio por vídeo con la regla real del alta de creadores: {pricingNote} (se cambia en Admin → Parámetros).</p>
+          <p className="help mb-3">Simulador con la regla real: {pricingNote}.</p>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field className="sm:col-span-2" label="Nombre del creador de ejemplo">{(p) => <input {...p} className="input" maxLength={60} value={c.earnings.creator_name} onChange={(e) => earn({ creator_name: e.target.value })} />}</Field>
             <div className="sm:col-span-2">
@@ -105,7 +105,7 @@ export function StepsManager({ initial, hasDraft, version, navLinks, pricingNote
         </fieldset>
         <fieldset className="card p-4">
           <legend className="font-semibold">Notificación de vídeo aprobado</legend>
-          <p className="help mb-3">Las notificaciones que entran y salen en el móvil del paso de cobro (ilustración).</p>
+          <p className="help mb-3">Notificaciones del móvil del paso de cobro.</p>
           <div className="grid gap-3">
             <Field label="Nombre de la app">{(p) => <input {...p} className="input" maxLength={40} value={c.payment.app_name} onChange={(e) => pay({ app_name: e.target.value })} />}</Field>
             <Field label="Mensajes (uno por línea; se van alternando)" help="Importes variados: pequeños (200–300 €), medios (600–900 €) y grandes.">

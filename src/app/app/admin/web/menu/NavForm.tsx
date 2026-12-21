@@ -114,7 +114,7 @@ export function NavForm({ initial, hasDraft, version, unavailable }: { initial: 
         </div>
         <Links
           title="Enlaces del footer"
-          help="La columna de enlaces (máximo 10). La columna Legal es fija. Si no enlazas Para creadores, Para artistas, Cómo funciona o Precios, aparecen solos en una columna “Plataforma”."
+          help="Máximo 10 enlaces. La columna Legal es fija."
           items={c.footer}
           onChange={(footer) => ed.set((x) => ({ ...x, footer }))}
           max={10}
