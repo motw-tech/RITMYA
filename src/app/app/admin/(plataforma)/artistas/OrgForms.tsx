@@ -108,7 +108,7 @@ function OrgFields({ v, internalNote, state, defaultServicePct, canMoney = true 
         <label className="label" htmlFor="contract_signed_on">Contrato firmado el</label>
         <input className="input" {...field("contract_signed_on")} type="date" defaultValue={v?.contract_signed_on ?? ""} />
         <FieldError state={state} name="contract_signed_on" />
-        <p className="help">Para publicar hacen falta los datos fiscales y una factura pagada o un contrato firmado.</p>
+        <p className="help">Para publicar no hace falta pago previo ni contrato; los datos fiscales, en los 7 días desde el alta.</p>
       </div>
       <div>
         <label className="label" htmlFor="contract_ref">Referencia del contrato</label>

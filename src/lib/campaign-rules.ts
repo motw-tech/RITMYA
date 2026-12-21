@@ -293,13 +293,13 @@ export function canRejectVideo(video: VideoStatus): No {
 export const MIN_REVIEW_COMMENT = 5;
 
 /**
- * La organización puede anular una aprobación durante 48 h (#142) mientras el creador no lo haya publicado (#296):
- * con el enlace ya pegado, solo Ritmya. Igual que org_reverse_video.
+ * La organización puede anular una aprobación durante 48 h (#142), aunque el vídeo ya esté publicado o el creador haya
+ * retirado el dinero (pregunta 5 de Codex, 21/12/2026): recupera el cargo y, si el creador ya lo retiró, se lo queda y
+ * lo asume Ritmya. Igual que org_reverse_video.
  */
 export const REVERSE_WINDOW_HOURS = 48;
-export function canReverseApproval(video: VideoStatus, decidedAt: string | null, now = new Date(), publication: { publication_status?: string | null; published_url?: string | null } = {}): No {
+export function canReverseApproval(video: VideoStatus, decidedAt: string | null, now = new Date()): No {
   if (video !== "approved") return "Solo se puede anular un vídeo aprobado.";
-  if (publication.published_url || ["submitted", "verified", "removed"].includes(publication.publication_status ?? "")) return "El creador ya lo ha publicado: si hay un problema, habla con Ritmya.";
   if (!decidedAt || now.getTime() - new Date(decidedAt).getTime() > REVERSE_WINDOW_HOURS * 3600_000) return `Han pasado más de ${REVERSE_WINDOW_HOURS} h desde la aprobación: pide la anulación a Ritmya.`;
   return null;
 }

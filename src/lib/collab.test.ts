@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COLLAB_STAGES, hoursLeftText, stageClock } from "@/lib/collab";
+import { COLLAB_STAGES, hoursLeftText, pieceLabel, stageClock } from "@/lib/collab";
 
 const base = { collab_stage: "draft", stage_due_at: null as string | null, stage_expired_at: null as string | null, stage_extended: false };
 const now = new Date("2026-12-22T10:00:00Z");
@@ -33,5 +33,14 @@ describe("colaboraciones con pasos (bloque 6b)", () => {
   it("texto del tiempo que queda", () => {
     expect(hoursLeftText(5)).toBe("Quedan 5 h");
     expect(hoursLeftText(1)).toBe("Queda menos de 1 h");
+  });
+});
+
+describe("pieceLabel (pregunta 9: cada vídeo con su guion y su borrador)", () => {
+  it("solo con varios vídeos", () => {
+    expect(pieceLabel(1, 1)).toBeNull();
+    expect(pieceLabel(1, null)).toBeNull();
+    expect(pieceLabel(2, 3)).toBe("Vídeo 2 de 3");
+    expect(pieceLabel(5, 3)).toBe("Vídeo 3 de 3");
   });
 });

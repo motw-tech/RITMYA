@@ -260,6 +260,7 @@ export type Database = {
           bonus_pct: number | null
           bonus_target_views: number | null
           campaign_id: string
+          collab_piece: number
           collab_stage: string | null
           counter_cents: number | null
           counter_note: string | null
@@ -294,6 +295,7 @@ export type Database = {
           bonus_pct?: number | null
           bonus_target_views?: number | null
           campaign_id: string
+          collab_piece?: number
           collab_stage?: string | null
           counter_cents?: number | null
           counter_note?: string | null
@@ -328,6 +330,7 @@ export type Database = {
           bonus_pct?: number | null
           bonus_target_views?: number | null
           campaign_id?: string
+          collab_piece?: number
           collab_stage?: string | null
           counter_cents?: number | null
           counter_note?: string | null
@@ -1060,6 +1063,7 @@ export type Database = {
           id: string
           kind: string
           org_comment: string | null
+          piece: number
           status: string
         }
         Insert: {
@@ -1074,6 +1078,7 @@ export type Database = {
           id?: string
           kind: string
           org_comment?: string | null
+          piece?: number
           status?: string
         }
         Update: {
@@ -1088,6 +1093,7 @@ export type Database = {
           id?: string
           kind?: string
           org_comment?: string | null
+          piece?: number
           status?: string
         }
         Relationships: [
@@ -2710,15 +2716,19 @@ export type Database = {
           created_at: string
           display_name: string | null
           email: string | null
+          email_found_at: string | null
+          email_source: string | null
           follow_up_at: string | null
           follow_up_sent_at: string | null
           followers: number | null
           handle: string
           id: string
           last_error: string | null
+          legal_basis: string
           note: string | null
           platform: string
           posts_seen: number
+          profile_url: string | null
           region: string | null
           search_id: string | null
           seed_id: string | null
@@ -2738,15 +2748,19 @@ export type Database = {
           created_at?: string
           display_name?: string | null
           email?: string | null
+          email_found_at?: string | null
+          email_source?: string | null
           follow_up_at?: string | null
           follow_up_sent_at?: string | null
           followers?: number | null
           handle: string
           id?: string
           last_error?: string | null
+          legal_basis?: string
           note?: string | null
           platform?: string
           posts_seen?: number
+          profile_url?: string | null
           region?: string | null
           search_id?: string | null
           seed_id?: string | null
@@ -2766,15 +2780,19 @@ export type Database = {
           created_at?: string
           display_name?: string | null
           email?: string | null
+          email_found_at?: string | null
+          email_source?: string | null
           follow_up_at?: string | null
           follow_up_sent_at?: string | null
           followers?: number | null
           handle?: string
           id?: string
           last_error?: string | null
+          legal_basis?: string
           note?: string | null
           platform?: string
           posts_seen?: number
+          profile_url?: string | null
           region?: string | null
           search_id?: string | null
           seed_id?: string | null

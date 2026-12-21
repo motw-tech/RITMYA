@@ -460,10 +460,12 @@ export function simpleMail(to: string, title: string, text: string, cta: Cta = {
  * pie con el enlace de baja y cabeceras List-Unsubscribe (un clic en Gmail/Apple Mail). Sale desde EMAIL_OUTREACH_FROM
  * si está configurado (subdominio aparte: una tanda marcada como spam no afecta a los correos de la plataforma).
  */
-export function outreachMail(opts: { to: string; subject: string; title: string; paragraphs: string[]; cta: Cta; unsubscribeUrl: string; replyTo?: string; from?: string }): Mail {
+export function outreachMail(opts: { to: string; subject: string; title: string; paragraphs: string[]; cta: Cta; unsubscribeUrl: string; handle?: string; replyTo?: string; from?: string }): Mail {
   const ps = opts.paragraphs.map((p) => esc(p).replace(/\n/g, "<br>"));
-  const footer = `Te escribimos porque publicas este email como contacto profesional en tu perfil. Si no quieres recibir más correos de Ritmya, <a href="${esc(opts.unsubscribeUrl)}" style="color:#5b6475">date de baja aquí</a> (un clic, sin preguntas).<br>Ritmya · <a href="${esc(siteUrl())}" style="color:#5b6475">${esc(siteUrl().replace(/^https?:\/\//, ""))}</a>`;
-  const text = [...plain(opts.title, ps, opts.cta).split("\n").slice(0, -1), "", `Si no quieres más correos de Ritmya: ${opts.unsubscribeUrl}`, "Ritmya"].join("\n");
+  // Por qué le escribimos (pregunta 6 de Codex): contacto profesional publicado en su perfil público.
+  const why = `Te escribimos porque publicas este email como contacto profesional en tu perfil público${opts.handle ? ` de TikTok (@${opts.handle})` : ""}.`;
+  const footer = `${esc(why)} Si no quieres recibir más correos de Ritmya, <a href="${esc(opts.unsubscribeUrl)}" style="color:#5b6475">date de baja aquí</a> (un clic, sin preguntas).<br>Ritmya · <a href="${esc(siteUrl())}" style="color:#5b6475">${esc(siteUrl().replace(/^https?:\/\//, ""))}</a>`;
+  const text = [...plain(opts.title, ps, opts.cta).split("\n").slice(0, -1), "", why, `Si no quieres más correos de Ritmya: ${opts.unsubscribeUrl}`, "Ritmya"].join("\n");
   return {
     to: opts.to,
     subject: opts.subject,

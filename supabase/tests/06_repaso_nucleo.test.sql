@@ -165,8 +165,10 @@ select throws_like($$ select public.withdraw_application('f1111111-1111-1111-111
   '%No estás en esta campaña%', '#314 no se puede dejar dos veces');
 
 -- ---------- #314 org_reverse_video con un vídeo publicado y verificado ----------
-select throws_like($$ select public.org_reverse_video(pg_temp.vid(1), 'f3333333-3333-3333-3333-333333333333', 'Error', 48) $$,
-  '%ya ha publicado%', '#314 un vídeo verificado no se anula desde la organización');
+savepoint anular_verificado;
+select lives_ok($$ select public.org_reverse_video(pg_temp.vid(1), 'f3333333-3333-3333-3333-333333333333', 'Error', 48) $$,
+  'pregunta 5: un vídeo verificado también se anula en 48 h');
+rollback to savepoint anular_verificado;
 
 -- ---------- #314 cancel_payout_batch y su relación con set_payout_status / Adyen ----------
 create temp table pay as select (public.request_payout('f1111111-1111-1111-1111-111111111111', 10, 0) ->> 'payout_id')::uuid as id;

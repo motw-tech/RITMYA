@@ -122,12 +122,6 @@ describe("vídeos", () => {
     expect(canReverseApproval("approved", "2026-11-01T12:00:00Z", now)).toMatch(/48 h/);
     expect(canReverseApproval("submitted", "2026-11-04T11:00:00Z", now)).not.toBeNull();
   });
-  it("#296 con el enlace ya pegado la organización no puede anular", () => {
-    const now = new Date("2026-11-04T12:00:00Z");
-    expect(canReverseApproval("approved", "2026-11-04T11:00:00Z", now, { publication_status: "pending" })).toBeNull();
-    expect(canReverseApproval("approved", "2026-11-04T11:00:00Z", now, { publication_status: "submitted" })).toMatch(/publicado/);
-    expect(canReverseApproval("approved", "2026-11-04T11:00:00Z", now, { publication_status: "failed", published_url: "https://www.tiktok.com/@x/video/1" })).toMatch(/publicado/);
-  });
   it("#152 fuera de plazo no cuenta vídeos rechazados", () => {
     const now = new Date("2026-11-10T00:00:00Z");
     const app = { status: "accepted", deadline_at: "2026-11-05T00:00:00Z" };

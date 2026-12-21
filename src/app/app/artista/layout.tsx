@@ -37,8 +37,8 @@ export default async function ArtistLayout({ children }: { children: React.React
   // Alta desde el admin o invitación al equipo (13/11/2026): entra con el enlace y luego no puede entrar con contraseña
   // porque no tiene. Se le pide crearla.
   const needsPassword = !!access && access.provider === "email" && !access.hasPassword;
-  // A17 de la auditoría de Joan: 7 días desde el alta para completar los datos fiscales (sin ellos no se publica nada y,
-  // pasado el plazo, tampoco se crean campañas).
+  // Pregunta 4 de Codex (21/12/2026): 7 días desde el alta para completar los datos fiscales; hasta entonces se publica
+  // sin ellos y, pasado el plazo, ni se crean ni se publican campañas.
   const billingError = !!bundle && billingAll === "error";
   const billing = bundle && billingAll !== "error" ? billingAll : null;
   const notices = (
@@ -63,7 +63,7 @@ export default async function ArtistLayout({ children }: { children: React.React
         >
           {billing.fiscal_overdue
             ? "Ha pasado el plazo: hasta que los completéis no podréis crear ni publicar campañas."
-            : `Completad la razón social, el NIF y la dirección antes del ${billing.fiscal_due_at ? formatDateEs(billing.fiscal_due_at) : "final de esta semana"} para poder publicar campañas.`}
+            : `Completad la razón social, el NIF y la dirección antes del ${billing.fiscal_due_at ? formatDateEs(billing.fiscal_due_at) : "final de esta semana"}: hasta entonces podéis publicar campañas, después ya no sin ellos.`}
           {bundle.membership.role !== "owner" && " Los rellena el responsable de la organización: pídeselo."}
         </Notice>
       )}

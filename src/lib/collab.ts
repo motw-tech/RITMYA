@@ -4,7 +4,9 @@
  *   · Macroinfluencer: borrador → publicar.
  *   · Creador de contenido de música: guion → borrador → publicar.
  * Cada paso, 24 h desde que empieza; aviso 4 h antes; al vencer, el artista da 24 h más (una vez por paso) o cancela
- * sin coste; si no hace nada en 24 h, se cancela sola.
+ * (lo aprobado se mantiene; lo que no se entregó vuelve a su saldo libre); si no hace nada en 24 h, se cancela sola.
+ * Con varios vídeos, cada uno tiene su guion y su borrador (pregunta 9 de Codex, 21/12/2026). En pausa el plazo se
+ * congela y al reanudar queda el tiempo que faltaba (pregunta 1).
  */
 export type CollabType = "macro" | "music";
 export type CollabStage = "script" | "draft" | "publish";
@@ -42,7 +44,7 @@ export type StageClock =
 export function stageClock(
   app: { collab_stage: string | null; stage_due_at: string | null; stage_expired_at: string | null; stage_extended: boolean },
   now: Date = new Date(),
-  /** Campaña en pausa: el plazo no corre (al reanudarla, el creador tiene al menos 24 h). */
+  /** Campaña en pausa: el plazo no corre (al reanudarla, queda el tiempo que faltaba). */
   paused = false,
 ): StageClock {
   if (!isCollabStage(app.collab_stage)) return { kind: "none" };
@@ -57,6 +59,13 @@ export function stageClock(
   if (ms <= 0) return { kind: "expired", extended: app.stage_extended, cancelAt: null };
   const hoursLeft = Math.max(0, Math.ceil(ms / 3600_000));
   return { kind: "running", dueAt: app.stage_due_at, hoursLeft, soon: ms <= COLLAB_WARN_HOURS * 3600_000 };
+}
+
+/** «Vídeo 2 de 3» en una colaboración de varios vídeos; null si es de uno solo. */
+export function pieceLabel(piece: number | null | undefined, total: number | null | undefined): string | null {
+  const n = Math.max(1, total ?? 1);
+  if (n <= 1) return null;
+  return `Vídeo ${Math.min(Math.max(1, piece ?? 1), n)} de ${n}`;
 }
 
 /** Texto corto del tiempo que queda: «Quedan 5 h», «Queda menos de 1 h». */

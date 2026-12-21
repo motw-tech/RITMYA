@@ -496,12 +496,15 @@ export async function notifyBudgetThreshold(campaignId: string, orgId: string, n
   }
 }
 
-/** La organización anula una aprobación hecha por error (#142): 48 h y si el creador no ha pedido el cobro. */
+/**
+ * La organización anula una aprobación hecha por error (#142): 48 h, aunque ya esté publicado. Si el creador ya pidió o
+ * cobró ese dinero, se lo queda y lo asume Ritmya (pregunta 5 de Codex, 21/12/2026): `kept` en la respuesta.
+ */
 export async function reverseVideoApproval(actorId: string, videoId: string, reason: string): Promise<Res> {
   const admin = createAdminClient();
   const { data, error } = await admin.rpc("org_reverse_video", { p_video: videoId, p_actor: actorId, p_reason: reason, p_window_hours: 48 });
   if (error) return { ok: false, error: dbErrorMessage(error) };
-  const r = data as { creator_id: string; campaign_id: string; charge_reversed_cents: number; amount_cents: number; paid?: boolean; referral?: string | null };
+  const r = data as { creator_id: string; campaign_id: string; charge_reversed_cents: number; amount_cents: number; paid?: boolean; kept?: boolean; referral?: string | null };
   // Sin pagar (pay_on = 'publication', #304): no hay dinero que devolver, solo se libera lo comprometido en la bolsa.
   const paid = r.paid !== false;
   const { data: c } = await admin.from("campaigns").select("name").eq("id", r.campaign_id).maybeSingle();
@@ -509,14 +512,16 @@ export async function reverseVideoApproval(actorId: string, videoId: string, rea
     r.creator_id,
     () => ({
       subject: `Aprobación anulada · ${c?.name ?? "campaña"}`,
-      text: paid
+      text: r.kept
+        ? `La organización ha anulado la aprobación de tu vídeo en «${c?.name ?? "la campaña"}». Lo que ya habías pedido o cobrado (${formatMoney(r.amount_cents)}) es tuyo: no te lo descontamos. Motivo: ${reason}. Si no estás de acuerdo, escríbenos.`
+        : paid
         ? `La organización ha anulado la aprobación de tu vídeo en «${c?.name ?? "la campaña"}» y se ha retirado de tu saldo (${formatMoney(r.amount_cents)}). Motivo: ${reason}. Si no estás de acuerdo, escríbenos.`
         : `La organización ha anulado la aprobación de tu vídeo en «${c?.name ?? "la campaña"}»: no lo publiques. Motivo: ${reason}. Si no estás de acuerdo, escríbenos.`,
       cta: { label: "Mis vídeos", href: `${siteUrl()}/app/creador/${paid ? "dinero" : "videos"}` },
     }),
     `video:${videoId}`,
   );
-  mailAdmins("aprobación anulada", { name: "Panel de la organización", email: "noreply@ritmya.com" }, `Vídeo ${videoId} de «${c?.name ?? r.campaign_id}»: aprobación anulada por la organización (${formatMoney(r.amount_cents)}${paid ? "" : ", aún sin pagar"}). Motivo: ${reason}${r.referral === "locked" ? ". Ojo: la comisión de referido de este vídeo ya está en un cobro o pagada y no se ha cancelado: corrígela con un ajuste al padrino." : ""}`, `/app/admin/campanas/${r.campaign_id}`);
+  mailAdmins("aprobación anulada", { name: "Panel de la organización", email: "noreply@ritmya.com" }, `Vídeo ${videoId} de «${c?.name ?? r.campaign_id}»: aprobación anulada por la organización (${formatMoney(r.amount_cents)}${paid ? "" : ", aún sin pagar"}${r.kept ? "; el creador ya lo había pedido o cobrado y se lo queda: lo asume Ritmya" : ""}). Motivo: ${reason}${r.referral === "locked" ? ". Ojo: la comisión de referido de este vídeo ya está en un cobro o pagada y no se ha cancelado: corrígela con un ajuste al padrino." : ""}`, `/app/admin/campanas/${r.campaign_id}`);
   // Mensaje para la organización: en bruto.
   const { data: co } = await admin.from("campaigns").select("org_id").eq("id", r.campaign_id).maybeSingle();
   // Lo que vuelve (el cargo anulado) y lo comprometido, con el % de la campaña, como se cargó.

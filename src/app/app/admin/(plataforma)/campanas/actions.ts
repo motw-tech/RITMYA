@@ -427,7 +427,7 @@ export async function setCampaignStatus(_prev: ActionState, formData: FormData):
     const bad = await publishRulesProblem(c);
     if (bad) return { error: `${bad} Complétalo en «Datos de la campaña».` };
   }
-  // A17: aprobarla en nombre de la organización exige sus datos fiscales y una factura pagada o un contrato.
+  // Pregunta 4 de Codex: con los datos fiscales, o dentro de los 7 días desde el alta.
   if (to === "approved" && !published) {
     const badBilling = await billingPublishProblem(c.org_id, "admin");
     if (badBilling) return { error: badBilling };

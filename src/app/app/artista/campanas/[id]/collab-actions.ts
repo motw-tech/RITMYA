@@ -70,7 +70,7 @@ export async function extendCollabOrg(input: { application_id: string }): Promis
   return { ok: true, info: "Le hemos dado 24 h más y se lo hemos dicho." };
 }
 
-/** Plazo vencido: cancelar sin coste. La reserva vuelve al saldo libre (lo ya aprobado y pagado se mantiene). */
+/** Plazo vencido: cancelar. Lo que no se entregó vuelve al saldo libre (lo ya aprobado y pagado se mantiene). */
 export async function cancelCollabOrg(input: { campaign_id: string }): Promise<CollabResult> {
   const p = z.object({ campaign_id: uuid }).safeParse(input);
   if (!p.success) return fail("Datos no válidos.");
@@ -80,9 +80,9 @@ export async function cancelCollabOrg(input: { campaign_id: string }): Promise<C
   const { data: a } = await admin.from("campaign_applications").select("stage_expired_at, stage_due_at, status, campaigns(status)").eq("campaign_id", p.data.campaign_id).maybeSingle();
   if ((a?.campaigns as { status: string } | null)?.status === "paused") return fail("La campaña está en pausa: el plazo del creador no corre. Reanúdala o cancélala desde la campaña.");
   const late = !!a && a.status === "accepted" && (!!a.stage_expired_at || (!!a.stage_due_at && new Date(a.stage_due_at) <= new Date()));
-  if (!late) return fail("Solo se puede cancelar sin coste cuando el creador se ha pasado del plazo.");
-  const r = await closeCampaign({ id: g.s.userId, name: g.s.profile.full_name || g.s.email, email: g.s.email }, "org", p.data.campaign_id, "El creador no entregó a tiempo: colaboración cancelada sin coste.");
+  if (!late) return fail("Solo se puede cancelar cuando el creador se ha pasado del plazo.");
+  const r = await closeCampaign({ id: g.s.userId, name: g.s.profile.full_name || g.s.email, email: g.s.email }, "org", p.data.campaign_id, "El creador no entregó a tiempo: colaboración cancelada. Lo ya aprobado se mantiene.");
   if (!r.ok) return fail(r.error ?? "No se ha podido cancelar.");
   refresh(p.data.campaign_id);
-  return { ok: true, info: "Colaboración cancelada sin coste. El importe reservado vuelve a tu saldo libre." };
+  return { ok: true, info: "Colaboración cancelada. Lo ya aprobado se mantiene y lo que no entregó vuelve a tu saldo libre." };
 }

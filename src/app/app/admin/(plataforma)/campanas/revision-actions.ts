@@ -58,7 +58,7 @@ export async function approveCampaignReview(input: { id: string; cpm_by_format?:
   // A4 de la auditoría de Joan: sin sound de TikTok, artista, canción o el presupuesto mínimo no se publica.
   const badRules = cur ? await publishRulesProblem(cur) : null;
   if (badRules) return { ok: false, error: `${badRules} Corrígelo en «Datos de la campaña» o devuélvesela a la organización.` };
-  // A17: datos fiscales y factura pagada o contrato.
+  // Pregunta 4 de Codex: datos fiscales, o dentro de los 7 días desde el alta.
   const badBilling = cur ? await billingPublishProblem(cur.org_id, "admin") : null;
   if (badBilling) return { ok: false, error: badBilling };
   // CPM por formato (13/11/2026): todas las campañas nuevas van por él. Lo que no se escriba, el de Parámetros.

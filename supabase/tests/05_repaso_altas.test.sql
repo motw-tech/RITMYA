@@ -128,8 +128,10 @@ select is(current_setting('viralizamos.confirming_batch', true), '', 'la marca d
 select pg_temp.new_video(1, 'eeeeeeee-cccc-cccc-cccc-cccccccccc01');
 select public.approve_video((select id from vids where n = 1), 'e3333333-3333-3333-3333-333333333333', 'org', null);
 select public.submit_publication('e1111111-1111-1111-1111-111111111111', (select id from vids where n = 1), 'https://www.tiktok.com/@creadorarepaso/video/9001', 'tiktok', '9001');
-select throws_like($$ select public.org_reverse_video((select id from vids where n = 1), 'e3333333-3333-3333-3333-333333333333', 'Error', 48) $$,
-  '%ya ha publicado%', 'con el enlace ya pegado la organización no puede anular la aprobación');
+savepoint anular_publicado;
+select is((public.org_reverse_video((select id from vids where n = 1), 'e3333333-3333-3333-3333-333333333333', 'Error', 48) ->> 'paid')::boolean, true,
+  'pregunta 5: con el enlace ya pegado la organización también anula la aprobación (48 h)');
+rollback to savepoint anular_publicado;
 
 update public.config set value = value || '{"pay_on": "publication"}' where key = 'campaigns';
 select pg_temp.new_video(2, 'eeeeeeee-cccc-cccc-cccc-cccccccccc01');

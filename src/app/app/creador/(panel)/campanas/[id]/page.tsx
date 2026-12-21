@@ -85,7 +85,7 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
   const collabType = c.kind === "macro" && isCollabType(c.collab_type) ? c.collab_type : null;
   const collabStage = collabType && app?.status === "accepted" && isCollabStage(app.collab_stage) ? app.collab_stage : null;
   const collabSteps: CollabStepView[] = collabStage && app
-    ? (((await createAdminClient().from("collab_steps").select("id, kind, body, status, org_comment, created_at").eq("application_id", app.id).order("created_at", { ascending: false })).data ?? []) as CollabStepView[])
+    ? (((await createAdminClient().from("collab_steps").select("id, kind, body, status, org_comment, created_at, piece").eq("application_id", app.id).order("created_at", { ascending: false })).data ?? []) as CollabStepView[])
     : [];
   const beforePublish = !!collabStage && collabStage !== "publish";
 
@@ -198,7 +198,7 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
             <div className="text-center"><ReportButton target="campaign" id={c.id} /></div>
             {outNotice}
             {collabStage && collabType && (
-              <CollabSteps campaignId={c.id} userId={s.userId} type={collabType} stage={collabStage} clock={stageClock({ collab_stage: app!.collab_stage, stage_due_at: app!.stage_due_at, stage_expired_at: app!.stage_expired_at, stage_extended: app!.stage_extended }, new Date(), c.status === "paused")} steps={collabSteps} canSend={review === "approved" && !paused} />
+              <CollabSteps campaignId={c.id} userId={s.userId} type={collabType} stage={collabStage} clock={stageClock({ collab_stage: app!.collab_stage, stage_due_at: app!.stage_due_at, stage_expired_at: app!.stage_expired_at, stage_extended: app!.stage_extended }, new Date(), c.status === "paused")} steps={collabSteps} canSend={review === "approved" && !paused} piece={app!.collab_piece} total={c.max_videos_per_creator ?? 1} />
             )}
             {!collabStage && v.overdue && <Notice tone="danger" title="Estás fuera de plazo">Tenías hasta el {formatDateTimeEs(app!.deadline_at!)} para publicar tu vídeo. Hazlo cuanto antes: el artista puede darte de baja.</Notice>}
             {!collabStage && !v.overdue && v.firstVideoDue && app?.deadline_at && (

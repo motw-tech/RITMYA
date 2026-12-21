@@ -103,7 +103,7 @@ Puedes volver a ver el aviso desde el enlace "Aviso de cookies" del pie de pági
 - Eres responsable de tus obligaciones fiscales y de tener los derechos del contenido que publicas, salvo la canción de la campaña.`,
 
   "terminos-artistas": `- Ritmya es para mayores de 18 años. Tu cuenta pasa una revisión: mientras tanto puedes entrar y verlo todo, pero no enviar campañas.
-- Cada campaña se revisa antes de publicarse y dura como máximo un mes. Para publicarla necesitamos tus datos de facturación y el pago de tu factura o un contrato firmado.
+- Cada campaña se revisa antes de publicarse y dura como máximo un mes. Para publicarla no hace falta pago previo ni contrato; tus datos de facturación, en los 7 días siguientes al registro.
 - El presupuesto de la campaña ya incluye el servicio de Ritmya. Tu dinero no sale hasta que apruebas un vídeo: cada vídeo aprobado se carga a tu saldo al precio aceptado, el mismo que ves en la propuesta. Lo que comprometes al aceptar influencers no puede superar lo que queda del presupuesto.
 - Ves el usuario y las métricas de cada influencer que se propone y aceptas, rechazas o haces una contraoferta dentro de su rango, salvo que hayas encargado a Ritmya la selección. Tienes un plazo para revisar cada vídeo: si no lo apruebas ni pides cambios a tiempo, queda aprobado. Lo que apruebas es definitivo.
 - Bolsa de premios: el {bonus_bolsa} % de cada campaña (de lo que pagas, con el servicio de Ritmya incluido) se reserva para premiar a los 3 vídeos con mejor resultado frente a la media de su influencer ({premio_1} %, {premio_2} % y {premio_3} %), con un máximo de {tope_premios} por campaña. Solo cuentan los que hacen al menos ×{premio_minimo} esa media. Lo que no se adjudique vuelve a tu saldo.

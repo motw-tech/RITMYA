@@ -223,8 +223,8 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   // Bloque 6b: colaboración directa con pasos (guion → borrador → publicar), con su creador dentro.
   const collabApp = c.kind === "macro" && isCollabType(c.collab_type) ? (accepted.find((a) => isCollabStage(a.collab_stage)) ?? null) : null;
   const collabSteps: CollabReviewStep[] = collabApp
-    ? ((await createAdminClient().from("collab_steps").select("id, kind, body, status, org_comment, created_at, file_path").eq("application_id", collabApp.id).order("created_at", { ascending: false })).data ?? []).map((x) => ({
-        id: x.id, kind: x.kind as CollabReviewStep["kind"], body: x.body, status: x.status as CollabReviewStep["status"], org_comment: x.org_comment, created_at: x.created_at, hasFile: !!x.file_path,
+    ? ((await createAdminClient().from("collab_steps").select("id, kind, body, status, org_comment, created_at, file_path, piece").eq("application_id", collabApp.id).order("created_at", { ascending: false })).data ?? []).map((x) => ({
+        id: x.id, kind: x.kind as CollabReviewStep["kind"], body: x.body, status: x.status as CollabReviewStep["status"], org_comment: x.org_comment, created_at: x.created_at, hasFile: !!x.file_path, piece: x.piece,
       }))
     : [];
   // A3a: las que caducaron por no responder a la contraoferta salen de la campaña y no se listan en Propuestas.
@@ -400,7 +400,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   const notices = (
     <>
       {collabApp && isCollabType(c.collab_type) && isCollabStage(collabApp.collab_stage) && ["approved", "active", "paused"].includes(c.status) && (
-        <CollabReview campaignId={c.id} applicationId={collabApp.id} creatorName={cr(collabApp.creator_id)?.display_name || "el creador"} type={c.collab_type} stage={collabApp.collab_stage} clock={stageClock(collabApp, new Date(), c.status === "paused")} steps={collabSteps} canDecide={canVideos && !s.viewingAs} canCancel={isOwner && !s.viewingAs} />
+        <CollabReview campaignId={c.id} applicationId={collabApp.id} creatorName={cr(collabApp.creator_id)?.display_name || "el creador"} type={c.collab_type} stage={collabApp.collab_stage} clock={stageClock(collabApp, new Date(), c.status === "paused")} steps={collabSteps} canDecide={canVideos && !s.viewingAs} canCancel={isOwner && !s.viewingAs} piece={collabApp.collab_piece} total={c.max_videos_per_creator ?? 1} />
       )}
       {!extendNo && !isOwner && budgetReq && <p className="text-xs text-warn">Ampliación de {money(budgetReq.amount_cents)} pendiente de ingreso.</p>}
       {c.status === "pending_review" ? (
@@ -755,7 +755,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                       const charge = charged.get(v.id);
                       const reachedMax = maxVideos != null && approvedOf(v.creator_id) >= maxVideos;
                       const blocked = canApproveVideo(v.status, c.status, app?.status ?? null) ?? (price == null ? "Sin propuesta aceptada: no se puede aprobar." : reachedMax ? `Ya tiene ${maxVideos} vídeos aprobados, el máximo por creador de esta campaña.` : undefined);
-                      const reverseNo = canReverseApproval(v.status, v.decided_at, undefined, v);
+                      const reverseNo = canReverseApproval(v.status, v.decided_at);
                       // Con pay_on = 'publication' un borrador aprobado no está pagado hasta verificar la publicación (#304).
                       const unpaid = v.status === "approved" && !v.earning_id;
                       return (

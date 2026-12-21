@@ -124,14 +124,15 @@ select throws_ok($$ insert into public.creator_accounts (creator_id, platform, h
 
 -- ---------- A4b / A17a / M10 ----------
 insert into public.organizations (id, name, review_status) values ('98dddddd-dddd-dddd-dddd-dddddddddddd', 'Sello nuevo', 'approved');
-select is((select fiscal_due_at from public.organizations where id = '98dddddd-dddd-dddd-dddd-dddddddddddd'), null::timestamptz, 'A17a: sin campañas, sin plazo fiscal');
+select ok((select fiscal_due_at is not null from public.organizations where id = '98dddddd-dddd-dddd-dddd-dddddddddddd'), 'pregunta 4: el plazo fiscal cuenta desde el alta');
 select throws_like($$ insert into public.campaigns (org_id, name, status) values ('98dddddd-dddd-dddd-dddd-dddddddddddd', 'Sin presupuesto', 'pending_review') $$,
   '%Pon el presupuesto%', 'A4b: a revisión sin presupuesto, no');
 insert into public.campaigns (org_id, name, status, budget_cents) values ('98dddddd-dddd-dddd-dddd-dddddddddddd', 'Primera', 'pending_review', 50000);
 select ok((select fiscal_due_at between now() + interval '6 days 23 hours' and now() + interval '7 days 1 hour' from public.organizations where id = '98dddddd-dddd-dddd-dddd-dddddddddddd'),
-  'A17a: 7 días desde que lanza su primera campaña');
+  'pregunta 4: 7 días (desde el alta; lanzar la primera campaña no lo cambia)');
+update public.organizations set fiscal_due_at = now() - interval '1 day' where id = '98dddddd-dddd-dddd-dddd-dddddddddddd';
 select throws_like($$ select public.propose_macro_campaign('98dddddd-dddd-dddd-dddd-dddddddddddd', '98111111-1111-1111-1111-111111111111', null,
-    'Macro', 'Brief', 'tiktok', 1, null, null, null, null) $$, '%datos de facturación%', 'M10: sin facturación no se propone a un macroinfluencer');
+    'Macro', 'Brief', 'tiktok', 1, null, null, null, null) $$, '%datos de facturación%', 'M10: con el plazo fiscal vencido no se propone a un macroinfluencer');
 
 -- ---------- A2a: propuesta antigua sin rango guardado ----------
 -- 300.000 views en baile: rango de 75 € a 240 €. La propuesta de 60 € es de antes de guardar el rango.

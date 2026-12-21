@@ -98,7 +98,7 @@ export async function saveCreators(creators: FoundCreator[], origin: LeadOrigin,
       // Si antes no tenía email y ahora sí, pasa a la cola.
       if (!existing.email && c.email && existing.status === "no_email") {
         const sup = await isSuppressed(c.email);
-        await admin.from("outreach_leads").update({ email: c.email, bio: c.bio, followers: c.followers, avg_views: c.avg_views, status: sup ? "excluded" : "new", note: sup ? "Email en la lista de exclusión" : null }).eq("id", existing.id);
+        await admin.from("outreach_leads").update({ email: c.email, bio: c.bio, followers: c.followers, avg_views: c.avg_views, status: sup ? "excluded" : "new", note: sup ? "Email en la lista de exclusión" : null, email_source: "bio", email_found_at: new Date().toISOString() }).eq("id", existing.id);
       }
       continue;
     }
@@ -114,6 +114,10 @@ export async function saveCreators(creators: FoundCreator[], origin: LeadOrigin,
       posts_seen: c.posts_seen,
       region: c.region,
       avatar_url: c.avatar_url,
+      // Prueba de la base legal (pregunta 6 de Codex): perfil público, email publicado en la bio y cuándo se vio.
+      profile_url: `https://www.tiktok.com/@${c.handle}`,
+      email_source: c.email ? "bio" : null,
+      email_found_at: c.email ? new Date().toISOString() : null,
       search_id: origin.search_id ?? null,
       seed_id: origin.seed_id ?? null,
       source: origin.source,
@@ -430,6 +434,7 @@ export async function sendStep(lead: OutreachLead, step: 1 | 2, cfg: OutreachCon
     paragraphs: r.paragraphs,
     cta: { label: cfg.cta_label || "Registrarme en Ritmya", href: signupUrl(lead) },
     unsubscribeUrl: unsubscribeUrl(lead.token),
+    handle: lead.handle,
     replyTo: cfg.reply_to || undefined,
     from: process.env.EMAIL_OUTREACH_FROM?.trim() || undefined,
   });
