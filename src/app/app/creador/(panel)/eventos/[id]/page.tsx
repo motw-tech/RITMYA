@@ -38,7 +38,7 @@ export default async function CreatorEvent({ params }: { params: Promise<{ id: s
   const phase = creatorEventPhase(e, now);
   const left = spotsLeft(e.spots, accepted);
   const applyNo = canApplyToEvent(e, accepted, mine, now);
-  const leaveNo = canWithdrawFromEvent(mine, e.starts_at, now);
+  const leaveNo = canWithdrawFromEvent(mine, e.starts_at, now, e.status);
 
   return (
     <>
