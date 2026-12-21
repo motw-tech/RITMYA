@@ -57,7 +57,7 @@ select ok((select stage_due_at = now() - interval '1 day' and stage_expired_at =
 
 -- ---------- Cancelación automática con una entrega parcial ----------
 alter table public.campaign_videos disable trigger user;
-update public.campaign_videos set status = 'approved' where id = 'b9eeeeee-eeee-eeee-eeee-eeeeeeeeee02';
+update public.campaign_videos set status = 'approved', price_cents = 30000 where id = 'b9eeeeee-eeee-eeee-eeee-eeeeeeeeee02';
 alter table public.campaign_videos enable trigger user;
 update public.campaign_applications set stage_due_at = now() - interval '2 days', stage_expired_at = now() - interval '30 hours' where id = 'b9dddddd-dddd-dddd-dddd-dddddddddd01';
 select is((select count(*)::int from public.collab_deadlines_tick() where application_id = 'b9dddddd-dddd-dddd-dddd-dddddddddd01' and action = 'cancel'), 1,
