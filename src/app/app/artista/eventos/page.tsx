@@ -40,7 +40,7 @@ export default async function ArtistEvents() {
   return (
     <>
       <Banner icon="ticket" title="Tus" highlight="eventos" subtitle="Invita a creadores a una grabación, un concierto o una experiencia con tu artista." action={newBtn} />
-      <div className="mb-6"><Notice tone="info" title="Cómo funcionan">Creas el evento, Ritmya lo revisa y lo publica, los creadores se apuntan y tú eliges a quién aceptar hasta llenar las plazas.</Notice></div>
+      <div className="mb-6"><Notice tone="info" title="Cómo funcionan">Creas el evento con el contenido que buscas, tu presupuesto y la ciudad, y Ritmya ve contigo cómo activarlo. Cuando lo publicamos, los creadores se apuntan y tú eliges a quién aceptar hasta llenar las plazas.</Notice></div>
       {events.length ? (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {events.map((e) => {

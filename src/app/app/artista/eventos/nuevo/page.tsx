@@ -23,7 +23,7 @@ export default async function NewOrgEvent() {
   return (
     <>
       <Link href="/app/artista/eventos" className="mb-4 inline-flex min-h-11 items-center gap-1 text-xs text-muted hover:text-foreground"><Icon name="arrow" size={14} className="rotate-180" /> Todos los eventos</Link>
-      <Banner icon="ticket" title="Nuevo" highlight="evento" subtitle={`Para ${bundle.org.name}. Una grabación, un concierto o una experiencia con requisitos (por ejemplo, ser de Madrid); Ritmya lo revisa y lo publica.`} />
+      <Banner icon="ticket" title="Nuevo" highlight="evento" subtitle={`Para ${bundle.org.name}. Listening party, concierto, grabación con influencers u otro evento: dinos qué contenido buscas, tu presupuesto y la ciudad, y Ritmya lo activa.`} />
       <Panel>
         <EventForm orgId={bundle.org.id} />
       </Panel>
