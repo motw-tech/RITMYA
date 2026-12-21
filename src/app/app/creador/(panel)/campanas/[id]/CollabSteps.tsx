@@ -5,25 +5,28 @@ import { FileField, UploadProgress } from "@/components/app/creator/FileField";
 import { useUpload } from "@/components/app/creator/useUpload";
 import { Icon } from "@/components/app/icons";
 import type { Msg } from "@/lib/creator/result";
-import { COLLAB_STAGES, hoursLeftText, STAGE_LABEL, STAGE_NOUN, type CollabStage, type CollabType, type StageClock } from "@/lib/collab";
+import { COLLAB_STAGES, hoursLeftText, pieceLabel, STAGE_LABEL, STAGE_NOUN, type CollabStage, type CollabType, type StageClock } from "@/lib/collab";
 import { formatDateTimeEs } from "@/lib/dates";
 import { submitCollabStep } from "./collab-actions";
 
-export type CollabStepView = { id: string; kind: "script" | "draft"; body: string | null; status: "submitted" | "approved" | "changes"; org_comment: string | null; created_at: string };
+export type CollabStepView = { id: string; kind: "script" | "draft"; body: string | null; status: "submitted" | "approved" | "changes"; org_comment: string | null; created_at: string; piece: number };
 
 /**
  * Bloque 6b: pasos de una colaboración directa en el panel del creador. Arriba, los pasos (hecho / ahora / después) y
  * el plazo; debajo, lo que toca enviar (guion o borrador) y lo que ya ha enviado con la respuesta del artista. El paso
- * «Publicar» es el envío del enlace de siempre (Tus vídeos).
+ * «Publicar» es el envío del enlace de siempre (Tus vídeos). Con varios vídeos, cada uno pasa por sus pasos (pregunta 9
+ * de Codex): «Vídeo 2 de 3».
  */
-export function CollabSteps({ campaignId, userId, type, stage, clock, steps, canSend }: { campaignId: string; userId: string; type: CollabType; stage: CollabStage; clock: StageClock; steps: CollabStepView[]; canSend: boolean }) {
+export function CollabSteps({ campaignId, userId, type, stage, clock, steps, canSend, piece = 1, total = 1 }: { campaignId: string; userId: string; type: CollabType; stage: CollabStage; clock: StageClock; steps: CollabStepView[]; canSend: boolean; piece?: number; total?: number }) {
   const order = COLLAB_STAGES[type];
   const at = order.indexOf(stage);
   const pending = steps.some((s) => s.status === "submitted");
-  const lastChanges = steps.find((s) => s.kind === stage && s.status === "changes");
+  const lastChanges = steps.find((s) => s.piece === piece && s.kind === stage && s.status === "changes");
+  const label = pieceLabel(piece, total);
   return (
     <section className="vz-app-card px-4 py-4" aria-labelledby="pasos">
-      <h2 id="pasos" className="text-lg font-extrabold">Pasos de la colaboración</h2>
+      <h2 id="pasos" className="text-lg font-extrabold">Pasos de la colaboración{label ? <span className="ml-2 text-sm font-semibold text-muted">· {label}</span> : null}</h2>
+      {label && <p className="mt-1 text-xs text-muted">Cada vídeo tiene su guion y su borrador: cuando publiques este, empieza el siguiente.</p>}
       <ol className="mt-3 flex flex-wrap gap-2 text-sm">
         {order.map((st, i) => (
           <li key={st} className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 ${i < at ? "border-ok/40 text-ok" : i === at ? "border-brand bg-brand/10 font-semibold" : "border-border text-muted"}`} aria-current={i === at ? "step" : undefined}>
@@ -44,7 +47,7 @@ export function CollabSteps({ campaignId, userId, type, stage, clock, steps, can
           {steps.map((s) => (
             <li key={s.id} className="text-sm">
               <p className="flex flex-wrap items-center gap-2">
-                <span className="font-semibold">{STAGE_LABEL[s.kind]}</span>
+                <span className="font-semibold">{STAGE_LABEL[s.kind]}{total > 1 ? ` · vídeo ${s.piece}` : ""}</span>
                 <span className="text-xs text-muted">{formatDateTimeEs(s.created_at)}</span>
                 <span className={`vz-app-tag ${s.status === "approved" ? "text-ok" : s.status === "changes" ? "text-warn" : ""}`}>{s.status === "approved" ? "Aprobado" : s.status === "changes" ? "Cambios pedidos" : "En revisión"}</span>
               </p>
@@ -61,7 +64,7 @@ export function CollabSteps({ campaignId, userId, type, stage, clock, steps, can
 
 function ClockLine({ clock, stage, pending }: { clock: StageClock; stage: CollabStage; pending: boolean }) {
   if (stage === "publish" && !pending && clock.kind === "reviewing") return <p className="mt-3 text-sm text-muted">Has enviado el enlace: el artista revisa tu vídeo publicado.</p>;
-  if (clock.kind === "paused") return <p className="mt-3 text-sm text-muted">El artista ha pausado la campaña: tu plazo no corre. Cuando la reanude tendrás al menos 24 h.</p>;
+  if (clock.kind === "paused") return <p className="mt-3 text-sm text-muted">El artista ha pausado la campaña: tu plazo está congelado. Cuando la reanude, tendrás el tiempo que te quedaba.</p>;
   if (pending || clock.kind === "reviewing") return <p className="mt-3 text-sm text-muted">El artista está revisando {STAGE_NOUN[stage === "publish" ? "draft" : stage]}. Mientras tanto no corre tu plazo.</p>;
   if (clock.kind === "running") {
     return (
@@ -71,7 +74,7 @@ function ClockLine({ clock, stage, pending }: { clock: StageClock; stage: Collab
     );
   }
   if (clock.kind === "expired") {
-    return <p className="mt-3 text-sm font-semibold text-danger">Se ha pasado el plazo. Envíalo cuanto antes: el artista puede darte 24 h más o cancelar la colaboración, y si no responde en 24 h se cancela sola.</p>;
+    return <p className="mt-3 text-sm font-semibold text-danger">Se ha pasado el plazo. Envíalo cuanto antes: el artista puede darte 24 h más o cancelar la colaboración, y si no responde en 24 h se cancela sola (lo que ya te aprobó se mantiene).</p>;
   }
   return null;
 }

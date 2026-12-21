@@ -187,7 +187,11 @@ export default async function AdminOutreach({ searchParams }: { searchParams: Pr
                         <span className="block max-w-72 truncate text-xs text-muted" title={l.bio ?? ""}>{l.display_name ?? ""}{l.region ? ` · ${l.region}` : ""}{l.bio ? ` · ${l.bio.replace(/\s+/g, " ").slice(0, 80)}` : ""}</span>
                         {l.seed_id && <span className="block text-[11px] text-muted">{SOURCE[l.source] ?? l.source} de @{seedHandle(l.seed_id)}</span>}
                       </td>
-                      <td className="py-2 text-xs">{l.email ?? <span className="text-muted">—</span>}</td>
+                      <td className="py-2 text-xs">
+                        {l.email ?? <span className="text-muted">—</span>}
+                        {/* Prueba de la base legal (pregunta 6 de Codex): de dónde salió el email y cuándo. */}
+                        {l.email && l.email_found_at && <span className="block text-[11px] text-muted" title={l.legal_basis ?? undefined}>{l.email_source === "manual" ? "Añadido a mano" : "Publicado en su bio"} · visto el {formatDateEs(l.email_found_at)}</span>}
+                      </td>
                       <td className="py-2 text-right tabular-nums">{formatNumber(l.followers)}</td>
                       <td className="py-2 text-right tabular-nums text-muted">{l.avg_views != null ? formatNumber(l.avg_views) : "—"}</td>
                       <td className="py-2">

@@ -27,20 +27,22 @@ select is((select count(*)::int from public.collab_deadlines_tick() where applic
 select is((select status from public.campaigns where id = 'b8cccccc-cccc-cccc-cccc-cccccccccc01'), 'approved', 'la colaboración sigue en pie');
 select throws_like($$ select public.extend_collab_stage('b8dddddd-dddd-dddd-dddd-dddddddddd01', 'b8222222-2222-2222-2222-222222222222') $$,
   '%en pausa%', 'en pausa no se dan 24 h más');
+-- Pregunta 1 de Codex: congelado. Pausada hace 3 días con 1 día por delante: al reanudar, queda 1 día.
+update public.organizations set paused_at = now() - interval '3 days' where id = 'b8aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
 update public.organizations set status = 'active' where id = 'b8aaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
-select ok((select stage_due_at > now() + interval '23 hours' and stage_expired_at is null from public.campaign_applications where id = 'b8dddddd-dddd-dddd-dddd-dddddddddd01'),
-  'al reanudar la organización, al menos 24 h');
+select ok((select stage_due_at between now() + interval '23 hours' and now() + interval '25 hours' and stage_expired_at is null from public.campaign_applications where id = 'b8dddddd-dddd-dddd-dddd-dddddddddd01'),
+  'al reanudar la organización, el tiempo que quedaba al pausar');
 
 -- ---------- Dos vídeos: publicar uno no cumple el paso ----------
 update public.campaign_applications set collab_stage = 'publish', stage_due_at = now() + interval '2 hours' where id = 'b8dddddd-dddd-dddd-dddd-dddddddddd01';
 insert into public.campaign_videos (id, campaign_id, creator_id, application_id, status, published_url) values
   ('b8eeeeee-eeee-eeee-eeee-eeeeeeeeee01', 'b8cccccc-cccc-cccc-cccc-cccccccccc01', 'b8111111-1111-1111-1111-111111111111', 'b8dddddd-dddd-dddd-dddd-dddddddddd01', 'submitted', 'https://www.tiktok.com/@macro8/video/1');
-select ok((select stage_due_at between now() + interval '23 hours' and now() + interval '25 hours' from public.campaign_applications where id = 'b8dddddd-dddd-dddd-dddd-dddddddddd01'),
-  '1 de 2: 24 h para el siguiente');
+select ok((select collab_piece = 2 and collab_stage = 'draft' and stage_due_at between now() + interval '23 hours' and now() + interval '25 hours' from public.campaign_applications where id = 'b8dddddd-dddd-dddd-dddd-dddddddddd01'),
+  '1 de 2: el segundo vídeo empieza por su borrador, con 24 h (pregunta 9)');
 update public.campaign_applications set stage_due_at = now() - interval '2 days', stage_expired_at = now() - interval '30 hours' where id = 'b8dddddd-dddd-dddd-dddd-dddddddddd01';
 select is((select count(*)::int from public.collab_deadlines_tick() where application_id = 'b8dddddd-dddd-dddd-dddd-dddddddddd01' and action = 'cancel'), 0,
   'con un vídeo entregado no se cancela sola');
-update public.campaign_applications set stage_due_at = now() + interval '2 hours', stage_expired_at = null where id = 'b8dddddd-dddd-dddd-dddd-dddddddddd01';
+update public.campaign_applications set collab_stage = 'publish', stage_due_at = now() + interval '2 hours', stage_expired_at = null where id = 'b8dddddd-dddd-dddd-dddd-dddddddddd01';
 insert into public.campaign_videos (id, campaign_id, creator_id, application_id, status, published_url) values
   ('b8eeeeee-eeee-eeee-eeee-eeeeeeeeee02', 'b8cccccc-cccc-cccc-cccc-cccccccccc01', 'b8111111-1111-1111-1111-111111111111', 'b8dddddd-dddd-dddd-dddd-dddddddddd01', 'submitted', 'https://www.tiktok.com/@macro8/video/2');
 select is((select stage_due_at from public.campaign_applications where id = 'b8dddddd-dddd-dddd-dddd-dddddddddd01'), null::timestamptz, '2 de 2: paso cumplido, sin plazo');

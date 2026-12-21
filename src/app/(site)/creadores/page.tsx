@@ -19,7 +19,7 @@ const EXAMPLE_VIEWS = 18000;
 
 export default async function CreadoresPage() {
   const [commissions, pricing, meta, minimum] = await Promise.all([getCommissions(), getPricingParams(), getPageMeta("creadores"), getCreatorMinimum()]);
-  // Ejemplo con los tramos reales (cpm-tiers, los mismos del panel): rango de un baile con esa media de views.
+  // Ejemplo con los tramos reales (cpm-tiers, los mismos del panel): rango de un baile con esa mediana de views.
   const range = tierRangeCents(EXAMPLE_VIEWS, "dance_trend");
   const eur = (cents: number) => formatEur(cents / 100, cents % 100 ? 2 : 0);
   const fee = Number(commissions.creator_fee_pct) || 0;
@@ -45,7 +45,7 @@ export default async function CreadoresPage() {
             { title: "Tú pones el precio", text: `Nada de cobrar por views. Propones tu precio dentro de tu rango y, si el artista lo acepta, lo cobras por el vídeo que publicas siguiendo el brief. De lo que acuerdas se descuenta un ${formatPct(fee)} de gestión, y lo ves antes de proponer.` },
             { title: "Retira cuando quieras", text: `Cada vídeo suma a tu saldo cuando el artista lo aprueba. Te lo enviamos por transferencia: a Revolut, gratis; a otro banco, ${formatEur(commissions.bank_transfer_fee_eur, commissions.bank_transfer_fee_eur % 1 ? 2 : 0)} por cobro. Particular: sin factura. Autónomo o empresa: con tu factura. A los ${commissions.payout_wait_days} días lo retiras entero; antes (desde ${formatEur(commissions.early_payout_min_eur, 0)}), con un ${formatPct(commissions.early_payout_pct)}.` },
             { title: "Sin exclusividad", text: "Participas en las campañas que quieras y sigues trabajando con quien quieras." },
-            { title: "Bolsa de premios", text: `Los 3 vídeos que más rinden frente a la media de views de su influencer se reparten el ${formatPct(commissions.prize_pool_pct)} de la campaña${Number(commissions.prize_pool_max_eur) > 0 ? ` (hasta ${Number(commissions.prize_pool_max_eur).toLocaleString("es-ES")} € por campaña)` : ""}. Si no ganas, cobras lo pactado igual.` },
+            { title: "Bolsa de premios", text: `Los 3 vídeos que más rinden frente a la mediana de views de su influencer se reparten el ${formatPct(commissions.prize_pool_pct)} de la campaña${Number(commissions.prize_pool_max_eur) > 0 ? ` (hasta ${Number(commissions.prize_pool_max_eur).toLocaleString("es-ES")} € por campaña)` : ""}. Si no ganas, cobras lo pactado igual.` },
             { title: "Sin esperas", text: "Cuando te aceptan, publicas en tu cuenta siguiendo el brief y pegas el enlace en tu panel. El artista tiene un plazo para aprobarlo; si no responde, queda aprobado." },
             { title: "Tu perfil es tu escaparate", text: "Los artistas ven tus métricas reales y un resumen de tu contenido antes de aceptar tu propuesta." },
           ]}
@@ -81,7 +81,7 @@ export default async function CreadoresPage() {
             <p className="r-mono relative text-[11px] text-brand-ink">Ejemplo</p>
             <dl className="relative mt-8 space-y-6">
               {[
-                ["Media de views", formatInt(EXAMPLE_VIEWS)],
+                ["Mediana de views", formatInt(EXAMPLE_VIEWS)],
                 ["Tu rango (baile)", range ? `${eur(range.minCents)}–${eur(range.maxCents)}` : "—"],
                 [`Si pides ${eur(askCents)}, recibes`, eur(Math.round((askCents * (100 - fee)) / 100))],
               ].map(([k, v], i) => (
@@ -91,7 +91,7 @@ export default async function CreadoresPage() {
                 </div>
               ))}
             </dl>
-            <p className="relative mt-6 text-sm text-muted">Y si tu vídeo es de los 3 que más rinden frente a tu media, además, premio de la bolsa.</p>
+            <p className="relative mt-6 text-sm text-muted">Y si tu vídeo es de los 3 que más rinden frente a tu mediana de views, además, premio de la bolsa.</p>
           </div>
         </div>
       </Section>

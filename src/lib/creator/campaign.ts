@@ -81,7 +81,7 @@ export interface CreatorCampaignView {
   /** Participa (dentro o con vídeos): ve el ranking de la campaña (#102). */
   participant: boolean;
   /**
-   * Campaña con CPM: su CPM y, por red, la media de views que cuenta y la banda en la que puede proponer (CPM ±0,20,
+   * Campaña con CPM: su CPM y, por red, la mediana de views que cuenta y la banda en la que puede proponer (CPM ±0,20,
    * 20261110140000_cpm_banda.sql; la misma función que comprueba la base de datos al proponer). null sin CPM.
    */
   cpm: { cpmEur: number; prices: Record<string, { median: number | null; minCents: number | null; maxCents: number | null; midCents: number | null }> } | null;
@@ -95,7 +95,7 @@ export interface CreatorCampaignView {
 export type FormatRange = { minCents: number; maxCents: number; startCents: number; median: number };
 export interface FormatView {
   list: Format[];
-  /** Por red → formato: su banda; null si aún no tenemos su media de views en esa red. */
+  /** Por red → formato: su banda; null si aún no tenemos su mediana de views en esa red. */
   bands: Record<string, Partial<Record<Format, FormatRange | null>>>;
   /** Máximo por vídeo de la campaña (precio del creador), si lo tiene. */
   campaignMaxCents: number | null;

@@ -37,12 +37,12 @@ interface Props {
   ranges: Record<string, ProposalRange>;
   /** Estado de la campaña: una propuesta cerrada al terminarla no es un rechazo del artista. */
   campaignStatus?: string;
-  /** Campaña con CPM: propone dentro de la banda CPM ±0,20 sobre su media de views (ya va en `ranges`); null sin medir. */
+  /** Campaña con CPM: propone dentro de la banda CPM ±0,20 sobre su mediana de views (ya va en `ranges`); null sin medir. */
   /** Bandas de precio por red con CPM (sin el CPM: el creador no ve euros de la campaña). */
   cpm?: { prices: Record<string, { median: number | null; minCents: number | null; maxCents: number | null; midCents: number | null }> } | null;
   /**
    * Campaña con CPM por formato (13/11/2026): elige el formato (solo los de la campaña) y el máximo del precio sigue al
-   * formato elegido. `bands`: por red y formato; null sin su media de views medida.
+   * formato elegido. `bands`: por red y formato; null sin su mediana de views medida.
    */
   formats?: { list: Format[]; bands: Record<string, Partial<Record<Format, { minCents: number; maxCents: number; startCents: number; median: number } | null>>> } | null;
 }
@@ -333,9 +333,9 @@ export function Proposal({ campaignId, app, canApply, reason, platforms, ranges,
           {belowRange && <p className="font-semibold text-warn" role="status">Estás por debajo de tu rango</p>}
           <p className="text-subtle">
             {formats && fBand
-              ? `Con tus ${formatNumber(fBand.median)} views medias, con ${formatLabel(format).toLowerCase()} puedes pedir ${rangeText(range.minCents, Math.round(maxEur * 100))}. Más bajo, más fácil que te acepten. El artista puede aceptar, rechazar o hacerte una contraoferta.`
+              ? `Con una mediana de ${formatNumber(fBand.median)} views, con ${formatLabel(format).toLowerCase()} puedes pedir ${rangeText(range.minCents, Math.round(maxEur * 100))}. Más bajo, más fácil que te acepten. El artista puede aceptar, rechazar o hacerte una contraoferta.`
               : cpm && cpmBand?.median
-              ? `Con tus ${formatNumber(cpmBand.median)} views medias, en esta campaña tu rango empieza en ${formatMoney(range.minCents)} y el artista paga hasta ${formatMoney(Math.round(maxEur * 100))}. Más bajo, más fácil que te acepten. El artista puede aceptar, rechazar o hacerte una contraoferta.`
+              ? `Con una mediana de ${formatNumber(cpmBand.median)} views, en esta campaña tu rango empieza en ${formatMoney(range.minCents)} y el artista paga hasta ${formatMoney(Math.round(maxEur * 100))}. Más bajo, más fácil que te acepten. El artista puede aceptar, rechazar o hacerte una contraoferta.`
               : `${range.confirmed ? "Más bajo, más fácil que te acepten; más alto, mejor pagado." : `Aún no tenemos medidas las views de tu cuenta vinculada en esta red: de momento tu rango es ${rangeText(range.minCents, Math.round(maxEur * 100))}.`} El artista puede aceptar o hacerte una contraoferta.`}
           </p>
         </>

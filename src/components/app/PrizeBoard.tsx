@@ -40,8 +40,8 @@ export function PrizeBoard({ info, light = false, meId, limit = 10, audience, se
         {audience === "org"
           ? `${info.poolCents != null ? `${formatMoney(m(info.poolCents))} de la campaña` : "Parte de la campaña"} se reparte${info.poolCents != null ? "n" : ""} entre los ${info.split.length || 3} vídeos con mejor rendimiento, para que los creadores den lo mejor.${grossShown && info.poolCents != null ? ` ${formatMoney(info.poolCents)} para los creadores.` : ""}`
           : audience === "creator"
-            ? `${info.poolCents != null ? `Se reparten ${formatMoney(info.poolCents)}` : "Hay premio"} entre los ${info.split.length || 3} mejores vídeos de la campaña, según sus views ${closeText} frente a la media de views de cada creador.`
-            : `${formatPct(info.poolPct)} del presupuesto para el top ${info.split.length || 3}: el mejor vídeo de cada creador, por sus views ${closeText} frente a su media de views.`}
+            ? `${info.poolCents != null ? `Se reparten ${formatMoney(info.poolCents)}` : "Hay premio"} entre los ${info.split.length || 3} mejores vídeos de la campaña, según sus views ${closeText} frente a la mediana de views de cada creador.`
+            : `${formatPct(info.poolPct)} del presupuesto para el top ${info.split.length || 3}: el mejor vídeo de cada creador, por sus views ${closeText} frente a su mediana de views.`}
         {prizeRuleText(info.minRatio) ? ` ${prizeRuleText(info.minRatio)}` : ""}
       </p>
       {places.length > 0 ? (
@@ -77,7 +77,7 @@ export function PrizeBoard({ info, light = false, meId, limit = 10, audience, se
 
       {meId && !settled && (
         <p className={strong}>
-          {mine ? `Tu posición provisional: ${placeLabel(mine.rank)} (${ratioText(mine.ratio)} tu media${mine.measured ? ", con las views medidas tras el cierre" : ", con las views de ahora"})${mine.prize_cents ? ` · ${formatMoney(mine.prize_cents)} si se mantiene` : ""}.` : `Aún no puntúas: cuenta tu mejor vídeo publicado y verificado en esta campaña${info.minRatio > 0 ? `, si llega a ${ratioText(info.minRatio)} tu media` : ""}.`}
+          {mine ? `Tu posición provisional: ${placeLabel(mine.rank)} (${ratioText(mine.ratio)} tu mediana${mine.measured ? ", con las views medidas tras el cierre" : ", con las views de ahora"})${mine.prize_cents ? ` · ${formatMoney(mine.prize_cents)} si se mantiene` : ""}.` : `Aún no puntúas: cuenta tu mejor vídeo publicado y verificado en esta campaña${info.minRatio > 0 ? `, si llega a ${ratioText(info.minRatio)} tu mediana` : ""}.`}
         </p>
       )}
 

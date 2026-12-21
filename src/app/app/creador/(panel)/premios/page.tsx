@@ -15,7 +15,7 @@ export default async function PrizesExplained() {
   const share = (pct: number) => (pool > 0 ? `${Math.round((pct / pool) * 100)} %` : "—");
   const steps: { icon: "videos" | "stats" | "money"; title: string; text: string }[] = [
     { icon: "videos", title: "Publica tu vídeo", text: "Entras en la campaña, publicas tu vídeo en tu red y pegas el enlace. Cobras lo acordado igual, ganes o no." },
-    { icon: "stats", title: "Compites contigo mismo", text: "Al terminar la campaña miramos las views de tu vídeo y las comparamos con tus views medias. Gana quien más supere su propia media, no quien tenga más seguidores." },
+    { icon: "stats", title: "Compites contigo mismo", text: "Al terminar la campaña miramos las views de tu vídeo y las comparamos con tu mediana de views. Gana quien más supere su propia mediana, no quien tenga más seguidores." },
     { icon: "money", title: "Premio para los 3 mejores", text: `El premio de cada campaña se reparte así: el 1.º se lleva el ${share(c.prize_first_pct)}, el 2.º el ${share(c.prize_second_pct)} y el 3.º el ${share(c.prize_third_pct)}. En la ficha de cada campaña ves cuántos euros son y en qué puesto vas.` },
   ];
   return (
@@ -32,7 +32,7 @@ export default async function PrizesExplained() {
       </div>
       <Panel className="mt-6">
         <SectionTitle icon="help">Un ejemplo</SectionTitle>
-        <p className="text-sm text-foreground/80">Si normalmente haces 10.000 views y tu vídeo de la campaña llega a 30.000, has hecho 3 veces tu media. Si otro creador con 100.000 de media llega a 150.000, ha hecho 1,5 veces la suya: vas por delante de él.</p>
+        <p className="text-sm text-foreground/80">Si normalmente haces 10.000 views y tu vídeo de la campaña llega a 30.000, has hecho 3 veces tu mediana. Si otro creador con una mediana de 100.000 llega a 150.000, ha hecho 1,5 veces la suya: vas por delante de él.</p>
         <p className="mt-3 text-sm text-foreground/80">El premio llega a tu saldo de Mi cartera al cerrar la campaña. Si dos vídeos empatan, va antes el que se publicó primero.</p>
         <Link href="/app/creador/campanas" className="btn-primary mt-4 inline-flex text-sm">Ver campañas</Link>
       </Panel>

@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logActivity } from "@/lib/db";
-import { isSafeFilePath } from "@/lib/campaign-rules";
+import { isSafeFilePath, memberCan } from "@/lib/campaign-rules";
 import { INVOICE_PDF_COLUMNS, invoicePdfResponse, isGeneratedInvoice } from "@/lib/invoice-download";
 
 /**
@@ -66,8 +66,10 @@ export async function GET(req: NextRequest) {
   }
 
   // Pertenencia activa (leer sus archivos se permite aunque la organización esté pausada).
-  const { data: m } = await admin.from("organization_members").select("id").eq("user_id", s.userId).eq("org_id", orgId).eq("status", "active").maybeSingle();
+  const { data: m } = await admin.from("organization_members").select("id, role, can_review_videos").eq("user_id", s.userId).eq("org_id", orgId).eq("status", "active").maybeSingle();
   if (!m) return deny(403, "Sin permiso.");
+  // Vídeos y borradores: solo el propietario y quien tiene el permiso de vídeos (B10 de la auditoría del 21/12/2026).
+  if (kind === "video" && !memberCan(m, "videos")) return deny(403, "Para ver los vídeos necesitas el permiso de vídeos. Pídeselo al propietario de la organización.");
   // Vídeos: 60 min (si no, un vídeo largo deja de cargar a mitad); facturas: 5 min (#auditoría I5).
   const { data } = await admin.storage.from("privado").createSignedUrl(path, kind === "video" ? 3600 : 300);
   if (!data?.signedUrl) return deny(404, "No se pudo abrir el archivo. Inténtalo de nuevo en un momento.");

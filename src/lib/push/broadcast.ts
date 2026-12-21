@@ -190,3 +190,30 @@ export async function announceCampaign(campaignId: string): Promise<void> {
     reportError("announceCampaign", e, { campaignId });
   }
 }
+
+/**
+ * Evento recién publicado por Ritmya (B2 de la auditoría del 21/12/2026): como announceCampaign, aviso en el panel y push
+ * a todos los creadores aprobados, una sola vez por evento. Solo con los eventos activados. Nunca lanza.
+ */
+export async function announceEvent(eventId: string): Promise<void> {
+  try {
+    const { EVENTS_ENABLED } = await import("@/lib/events");
+    if (!EVENTS_ENABLED) return;
+    const admin = createAdminClient();
+    const { data: e, error } = await admin.from("events").select("id, title, city, status").eq("id", eventId).maybeSingle();
+    if (error) throw error;
+    if (!e || e.status !== "published") return;
+    await sendOnce(`event-announce:${e.id}`, async () => {
+      const to = await creatorIds(true);
+      if (!to.length) return true;
+      const title = `Nuevo evento: ${e.title}`;
+      const body = `«${e.title}» en ${e.city}. Entra y apúntate antes de que se acaben las plazas.`;
+      const href = `/app/creador/eventos/${e.id}`;
+      await addCreatorNotices(to, { title, body, href, kind: "event" });
+      await pushToUsers(to, { title, body, href });
+      return true;
+    });
+  } catch (e) {
+    reportError("announceEvent", e, { eventId });
+  }
+}

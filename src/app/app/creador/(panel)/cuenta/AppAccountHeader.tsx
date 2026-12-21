@@ -22,11 +22,11 @@ const ORDER: Format[] = ["dance_trend", "lipsync", "photo_trend"];
 
 /**
  * Cabecera de Cuenta en la app (diseño del 19/11/2026): foto o iniciales, nombre y cuenta principal; seguidores y
- * views medias con «Actualizar» (vuelve a medir la cuenta); lo que puede pedir por vídeo en cada formato según su tramo
+ * mediana de views con «Actualizar» (vuelve a medir la cuenta); lo que puede pedir por vídeo en cada formato según su tramo
  * de views (src/lib/cpm-tiers.ts), con «¿No estás de acuerdo? Habla con nosotros» (especificación, Cuenta).
  *
  * Con `web` (tarjeta «TikTok y precios» de Cuenta en la web): sin la fila de foto y nombre (va en la tarjeta Perfil),
- * con el título y «Actualizar» arriba, tres cajas (seguidores, views medias y avisos) y los rangos en tres columnas.
+ * con el título y «Actualizar» arriba, tres cajas (seguidores, mediana de views y avisos) y los rangos en tres columnas.
  */
 export function AppAccountHeader({ name, avatar, account, status, web = false, strikes }: { web?: boolean; /** Avisos de los últimos 90 días (caja «Avisos y penalizaciones» de la web). */ strikes?: number; name: string; avatar: string | null; account: { platform: string; handle: string; followers: number | null; median_views_30d: number | null; link_status: string | null } | null; /** Etiqueta de su perfil («Aprobado», «En revisión»…). */ status?: { label: string; tone: "ok" | "review" | "danger" } }) {
   const initials = name.split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? "").join("") || "R";
@@ -49,7 +49,7 @@ export function AppAccountHeader({ name, avatar, account, status, web = false, s
             <p className="text-xl font-extrabold tabular-nums tracking-tight">{account ? compact(account.followers) : "—"}</p>
           </div>
           <div className={box}>
-            <p className="text-xs text-muted">Views medias (30 días)</p>
+            <p className="text-xs text-muted">Mediana de views (30 días)</p>
             <p className="text-xl font-extrabold tabular-nums tracking-tight">{account?.median_views_30d != null ? formatNumber(account.median_views_30d) : "—"}</p>
           </div>
           {strikes != null && (
@@ -107,7 +107,7 @@ export function AppAccountHeader({ name, avatar, account, status, web = false, s
               <p className="text-2xl font-extrabold tabular-nums tracking-tight">{compact(account.followers)}</p>
             </div>
             <div className="vz-app-card px-4 py-3">
-              <p className="text-sm text-muted">Views medias</p>
+              <p className="text-sm text-muted">Mediana de views</p>
               <p className="text-2xl font-extrabold tabular-nums tracking-tight">{account.median_views_30d != null ? formatNumber(account.median_views_30d) : "—"}</p>
             </div>
           </div>

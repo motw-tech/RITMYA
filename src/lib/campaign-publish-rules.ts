@@ -36,20 +36,20 @@ export async function orgBillingStatus(orgId: string): Promise<BillingStatus> {
   return data as unknown as BillingStatus;
 }
 
-/** El motivo por el que no se puede publicar, según el estado de facturación; null si se puede. */
-export function billingProblemText(b: Pick<BillingStatus, "fiscal" | "paid" | "contract">, who: "admin" | "org"): string | null {
-  if (b.fiscal && (b.paid || b.contract)) return null;
-  if (who === "admin") {
-    if (!b.fiscal) return "La organización no tiene completos sus datos fiscales (razón social, NIF y dirección): no se puede publicar hasta que los rellene.";
-    return "La organización no tiene ninguna factura pagada ni contrato firmado: registra su ingreso o la fecha del contrato en su ficha antes de publicar.";
-  }
-  if (!b.fiscal) return "Antes de publicar, completa vuestros datos fiscales en «Organización».";
-  return "Antes de publicar necesitamos vuestro primer pago (o un contrato firmado con Ritmya): añade saldo en «Saldo y facturas» o escríbenos.";
+/**
+ * El motivo por el que no se puede publicar, según el estado de facturación; null si se puede. Desde el 21/12/2026
+ * (pregunta 4 de Codex) no hace falta pago previo ni contrato: solo los datos fiscales, y solo cuando han pasado los 7
+ * días desde el alta (fiscal_overdue).
+ */
+export function billingProblemText(b: Pick<BillingStatus, "fiscal" | "fiscal_overdue">, who: "admin" | "org"): string | null {
+  if (b.fiscal || !b.fiscal_overdue) return null;
+  if (who === "admin") return "La organización no ha completado sus datos fiscales (razón social, NIF y dirección) en los 7 días desde el alta: no se puede publicar hasta que los rellene.";
+  return "Han pasado los 7 días para completar vuestros datos fiscales: rellénalos en «Organización» para publicar.";
 }
 
 /**
- * A17 de la auditoría de Joan (06/12/2026): ninguna campaña se publica sin los datos fiscales de la organización y una
- * factura pagada (o un ingreso) o un contrato firmado. Lo comprueban las mismas puertas que publishRulesProblem.
+ * Lo comprueban las mismas puertas que publishRulesProblem: sin pago previo ni contrato; con los datos fiscales, o
+ * dentro de los 7 días desde el alta (pregunta 4 de Codex, 21/12/2026).
  */
 export async function billingPublishProblem(orgId: string, who: "admin" | "org"): Promise<string | null> {
   let b: BillingStatus;

@@ -189,6 +189,10 @@ pequeños pagábamos por encima de lo que valían sus views y en los grandes, po
   creador (sin pasar de lo libre). De la bolsa se descuenta **lo acordado** por vídeo. Las campañas anteriores sin
   ningún CPM siguen con su rango de siempre.
 
+## 10 ter. Redondeo (21/12/2026, pregunta 3 de Codex)
+
+Se redondea por cargo, nunca sobre un total: cada vídeo, bonus o premio se pasa a lo que paga el artista (neto ÷ (1 − %)) y se redondea al céntimo por separado; los totales (Saldo, facturas, informe y «Gastado» de cada campaña) son la suma de esas cifras. El sobreprecio antiguo del 10 % (propuestas anteriores al 11/11/2026, sección 8) se aplica antes, sobre el precio guardado. Así Saldo, facturas y campaña cuadran al céntimo (`campaignSpentShownCents` en `src/lib/economics.ts`).
+
 ## 11. Dónde está en el código
 
 - `src/lib/economics.ts`:

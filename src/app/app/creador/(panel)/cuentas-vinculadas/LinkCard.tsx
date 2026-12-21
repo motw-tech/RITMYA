@@ -52,7 +52,7 @@ export function LinkCard({ platform, account, disabled, nextRefresh = null, ever
         <>
           <dl className="mt-4 grid grid-cols-2 gap-3">
             <div className="rounded-[14px] bg-[var(--segment)] px-4 py-3"><dt className="text-[13px] text-muted">Seguidores</dt><dd className="text-xl font-extrabold tabular-nums tracking-tight">{formatNumber(account.followers)}</dd></div>
-            <div className="rounded-[14px] bg-[var(--segment)] px-4 py-3"><dt className="text-[13px] text-muted">Views medias (30 días)</dt><dd className="text-xl font-extrabold tabular-nums tracking-tight">{formatNumber(account.median_views_30d)}</dd></div>
+            <div className="rounded-[14px] bg-[var(--segment)] px-4 py-3"><dt className="text-[13px] text-muted">Mediana de views (30 días)</dt><dd className="text-xl font-extrabold tabular-nums tracking-tight">{formatNumber(account.median_views_30d)}</dd></div>
           </dl>
           {account.measured_at && <p className="mt-2 text-xs text-muted">Cifras del {formatDateEs(account.measured_at)}. Se actualizan solas {every}{nextRefresh ? `; podrás leerlas a mano a partir del ${formatDateEs(nextRefresh)}` : ""}.</p>}
         </>

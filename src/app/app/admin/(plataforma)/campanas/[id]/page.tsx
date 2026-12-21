@@ -26,7 +26,7 @@ import { fetchAll, inChunks } from "@/lib/paginate";
 import type { CreatorAccount } from "@/lib/database.types";
 import { formatDateEs, formatDateTimeEs } from "@/lib/dates";
 import { formatPct } from "@/lib/format";
-import { creatorNetCents, creatorShareCents, toOrgGross, toOrgPrice } from "@/lib/economics";
+import { campaignSpentShownCents, creatorNetCents, creatorShareCents, toOrgGross, toOrgPrice } from "@/lib/economics";
 import { viewOnLabel } from "@/lib/platforms";
 import { getCampaignFlow } from "@/lib/campaign-settings";
 import { campaignPrizeInfo } from "@/lib/prize-data";
@@ -67,7 +67,7 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
   const creatorIds = [...new Set([...apps.map((a) => a.creator_id), ...videos.map((v) => v.creator_id)])];
   // Una sola ronda: creadores por lotes de 200 ids (#auditoría I8), bolsa y solo el saldo de la organización de la
   // campaña (no org_balances() de todas).
-  const [creatorRows, accountRows, budget, orgRes, balanceRes, prizes, feeRes, pricing] = await Promise.all([
+  const [creatorRows, accountRows, budget, orgRes, balanceRes, prizes, feeRes, campaignTxs, pricing] = await Promise.all([
     inChunks(creatorIds, (ids) => admin.from("creators").select("user_id, display_name, suggested_price_cents, price_cents, audience_country, review_status").in("user_id", ids)),
     inChunks(creatorIds, (ids) => admin.from("creator_accounts").select("*").in("creator_id", ids)),
     campaignBudget(c.id),
@@ -77,6 +77,8 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
     campaignPrizeInfo(c).catch(() => "error" as const),
     // Cuota de los servicios contratados (se cobra al publicarla, una sola vez).
     c.service_fee_cents > 0 ? admin.from("org_transactions").select("amount_cents, created_at").eq("campaign_id", c.id).eq("kind", "service_fee").maybeSingle() : Promise.resolve({ data: null, error: null }),
+    // Cargos de la campaña, para «Gastado» redondeado cargo a cargo como Saldo (pregunta 3 de Codex).
+    fetchAll((from, to) => admin.from("org_transactions").select("kind, amount_cents, budget_used_cents").eq("campaign_id", c.id).in("kind", ["charge", "adjustment"]).order("id").range(from, to)),
     getPricingParams(),
   ]);
   const feeTx = must(feeRes, "cuota de servicios");
@@ -153,7 +155,7 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
       <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {[
           ["Presupuesto · total del artista", c.budget_cents != null ? formatMoney(toOrgGross(c.budget_cents, svc)) : "Sin tope", c.budget_cents != null ? `neto para influencers ${formatMoney(c.budget_cents)}` : ""],
-          ["Gastado · total del artista", formatMoney(toOrgGross(budget.spent_cents, svc)), `neto para influencers ${formatMoney(budget.spent_cents)}`],
+          ["Gastado · total del artista", formatMoney(campaignTxs.some((t) => t.kind === "charge" && t.budget_used_cents != null && -t.amount_cents !== t.budget_used_cents) ? toOrgGross(budget.spent_cents, svc) : campaignSpentShownCents(campaignTxs, svc)), `neto para influencers ${formatMoney(budget.spent_cents)}`],
           // Comprometido (Joan, 18/12/2026): todo lo que ya no está libre en la bolsa.
           ["Comprometido · total del artista", formatMoney(toOrgGross(committedCents, svc)), `gastado, aceptados sin vídeo, vídeos en revisión, bonus y premios reservados${budget.free_cents != null ? ` · libre ${formatMoney(toOrgGross(Math.max(0, budget.free_cents), svc))}` : ""}`],
           ["Pendiente de aprobar · total del artista", `${formatMoney(toOrgGross(budget.pending_cents, svc))} · ${budget.pending_videos} vídeo(s)`, `neto para influencers ${formatMoney(budget.pending_cents)}`],

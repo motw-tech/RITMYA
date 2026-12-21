@@ -150,7 +150,7 @@ export async function decideCampaign(input: { campaign_id: string; decision: "ap
     // Sound de TikTok, artista, canción y presupuesto mínimo (A4 de la auditoría de Joan).
     const badRules = await publishRulesProblem(c);
     if (badRules) return fail(`${badRules} Edita la campaña antes de aprobarla.`);
-    // A17: datos fiscales y factura pagada o contrato.
+    // Pregunta 4 de Codex: datos fiscales, o dentro de los 7 días desde el alta.
     const badBilling = await billingPublishProblem(c.org_id, "org");
     if (badBilling) return fail(badBilling);
     const { data: rows, error } = await admin.from("campaigns").update({ status: "approved", org_decided_by: g.s.userId, org_decided_at: now, ...(p.data.note !== undefined ? { org_note: note || null } : {}) }).eq("id", c.id).eq("status", "pending_approval").select("id");

@@ -356,7 +356,7 @@ export const DEFAULT_FAQ_ITEMS: FaqItem[] = [
   { q: "¿Tendré que pagar algo?", a: "Registrarte es gratis. Ves lo que recibes antes de proponer. Retirar es gratis a los {plazo_cobro} días; antes, un {comision_retirada} % de esa parte. A Revolut, gratis; a otro banco, {comision_banco}." },
   { q: "¿Puedo participar desde cualquier país?", a: "Trabajamos con influencers de España y Europa. Para cobrar necesitas una cuenta con IBAN europeo." },
   { q: "¿Qué pasa si mi vídeo no cumple el brief?", a: "El artista lo aprueba o te pide cambios. Si borras o archivas el vídeo, no podrás retirar ese dinero hasta que lo vuelvas a publicar." },
-  { q: "¿Cómo sé lo que pago?", a: "Tú decides a qué influencer pagas y cuánto, y solo se descuenta cada vídeo que apruebas. CPM máximo estimado de {cpm_maximo}." },
+  { q: "¿Cómo sé lo que pago?", a: "Tú decides a qué influencer pagas y cuánto, y solo se descuenta cada vídeo que apruebas. CPM de media en torno a {cpm_maximo} (los influencers más pequeños salen algo más caros por cada 1.000 views)." },
 ];
 
 /** CPM máximo estimado que se comunica a los artistas (mensaje de Joan, 05/12/2026): {cpm_maximo} en la web. */

@@ -149,7 +149,7 @@ export default async function HomePage() {
             {
               tag: "Artistas, sellos y managers",
               title: "Agiliza tus campañas y deja de pagar de más.",
-              points: ["Tú decides a qué influencer quieres pagar y cuánto quieres pagarle a cada uno.", `CPM máximo estimado de ${cpmEurText()}.`, "Tu dinero no sale hasta que apruebas el vídeo.", `El ${pool} premia a los 3 vídeos que más rinden.`],
+              points: ["Tú decides a qué influencer quieres pagar y cuánto quieres pagarle a cada uno.", `CPM medio estimado de ${cpmEurText()}.`, "Tu dinero no sale hasta que apruebas el vídeo.", `El ${pool} premia a los 3 vídeos que más rinden.`],
               href: "/artistas",
               cta: "Lanzar mi campaña",
             },

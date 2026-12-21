@@ -10,7 +10,7 @@ set search_path = public, extensions;
 update public.config set value = value || '{"creator_markup_pct": 10, "creator_fee_pct": 0, "artist_pct": 20}'::jsonb where key = 'commissions';
 alter table public.organizations alter column service_pct set default 20;
 
-select plan(39);
+select plan(42);
 -- Campañas de prueba sin max_videos_per_creator: sin el «1 por defecto» de la 20261114100000 (aquí se prueban varios
 -- vídeos por creador).
 alter table public.campaigns alter column max_videos_per_creator drop default;
@@ -92,6 +92,15 @@ select public.approve_video((select id from public.campaign_videos where creator
 update public.campaign_videos set decided_at = now() - interval '3 days' where creator_id = 'a2222222-2222-2222-2222-222222222222';
 select throws_like($$ select public.org_reverse_video((select id from public.campaign_videos where creator_id = 'a2222222-2222-2222-2222-222222222222'), 'a3333333-3333-3333-3333-333333333333', 'tarde') $$,
   '%más de 48 h%', '#142 pasadas 48 h la organización ya no anula');
+-- Pregunta 5 de Codex: ya cobrado, en 48 h también se anula; el creador se lo queda y lo asume Ritmya.
+update public.campaign_videos set decided_at = now() - interval '1 hour' where creator_id = 'a2222222-2222-2222-2222-222222222222';
+alter table public.earnings disable trigger user;
+update public.earnings set status = 'paid' where video_id = (select id from public.campaign_videos where creator_id = 'a2222222-2222-2222-2222-222222222222');
+alter table public.earnings enable trigger user;
+select is((public.org_reverse_video((select id from public.campaign_videos where creator_id = 'a2222222-2222-2222-2222-222222222222'), 'a3333333-3333-3333-3333-333333333333', 'Aprobado por error') ->> 'kept')::boolean, true,
+  'pregunta 5: ya cobrado, se anula y el creador se lo queda');
+select is((select status from public.earnings where video_id = (select id from public.campaign_videos where creator_id = 'a2222222-2222-2222-2222-222222222222')), 'paid', 'pregunta 5: su cobro no se toca');
+select is(public.campaign_spent('c1111111-cccc-cccc-cccc-cccccccccccc'), 0::bigint, 'pregunta 5: la organización recupera el cargo (lo asume Ritmya)');
 
 -- ---------- Avisos (#40) ----------
 select throws_like($$ select public.issue_strike('a1111111-1111-1111-1111-111111111111', 'c2222222-cccc-cccc-cccc-cccccccccccc', 'warning', 'x', null, 'a3333333-3333-3333-3333-333333333333', 'org') $$,

@@ -91,12 +91,12 @@ export async function applyToCampaign(input: { campaign_id: string; price_eur: n
     // Por abajo, el mínimo de su rango (A2 de la auditoría de Joan, 06/12/2026; sin la casilla block_below_range, desde 1 €).
     // Por arriba, el máximo de su tramo. La base de datos lo vuelve a comprobar y guarda el rango en la propuesta.
     if (cents < MIN_PRICE_CENTS) return fail("El precio mínimo por vídeo es 1 €.");
-    if ((await getCampaignFlow()).block_below_range && cents < b.min_cents) return fail(`Con ${FORMAT_INFO[priceFormat].label.toLowerCase()}, tu precio tiene que estar entre ${formatMoney(b.min_cents)} y ${formatMoney(b.max_cents)} (según tu media de views).`);
+    if ((await getCampaignFlow()).block_below_range && cents < b.min_cents) return fail(`Con ${FORMAT_INFO[priceFormat].label.toLowerCase()}, tu precio tiene que estar entre ${formatMoney(b.min_cents)} y ${formatMoney(b.max_cents)} (según tu mediana de views).`);
     if (cents > max) return fail(max < b.max_cents ? "Al artista le queda poco presupuesto en esta campaña: prueba con un precio más bajo." : `Con ${FORMAT_INFO[priceFormat].label.toLowerCase()}, en esta campaña puedes pedir como mucho ${formatMoney(max)}.`);
     // El formato con el que se ha calculado su rango queda en la propuesta (el artista ve el mismo rango).
     storedFormat = priceFormat;
   } else if (tiered) {
-    return fail(`En esta campaña tu precio sale de tu media de views y aún no la tenemos medida en ${platformLabel(p.data.platform)}. Revisa tu cuenta en Cuenta de TikTok.`);
+    return fail(`En esta campaña tu precio sale de tu mediana de views y aún no la tenemos medida en ${platformLabel(p.data.platform)}. Revisa tu cuenta en Cuenta de TikTok.`);
   } else {
     // Campañas anteriores sin ningún CPM: el rango de siempre (máximo por vídeo y lo libre).
     const capped = free != null ? { ...c, suggested_max_cents: Math.min(c.suggested_max_cents ?? Number.MAX_SAFE_INTEGER, Math.max(free, 0)) } : c;

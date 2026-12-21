@@ -79,9 +79,9 @@ export function prizeQualifies(ratio: number | null | undefined, minRatio = DEFA
   return Math.round(ratio * 10_000) / 10_000 >= minRatio;
 }
 
-/** «Solo puntúan los vídeos con al menos 1,1× la media de views de su creador.» (vacío si no hay mínimo). */
+/** «Solo puntúan los vídeos con al menos 1,1× la mediana de views de su creador.» (vacío si no hay mínimo). */
 export function prizeRuleText(minRatio = DEFAULT_PRIZE_MIN_RATIO): string {
-  return minRatio > 0 ? `Solo puntúan los vídeos con al menos ${ratioText(minRatio)} la media de views de su creador.` : "";
+  return minRatio > 0 ? `Solo puntúan los vídeos con al menos ${ratioText(minRatio)} la mediana de views de su creador.` : "";
 }
 
 export interface StandingRow {

@@ -204,7 +204,7 @@ export function VideoDecision({ videoId, status, payOn = "approval", priceCents,
             payOn === "publication" ? (
               <>¿Dar por bueno el vídeo? <strong className="text-foreground">{formatMoney(priceCents)}</strong> quedan comprometidos en el presupuesto y se cargan cuando se verifique la publicación.{leftAfter != null ? ` Quedarán ${formatMoney(leftAfter)} libres${reserveText}.` : ""}</>
             ) : (
-              <>¿Aprobar y pagar <strong className="text-foreground">{formatMoney(priceCents)}</strong> del presupuesto?{leftAfter != null ? ` Quedarán ${formatMoney(leftAfter)} libres${reserveText}.` : ""} Solo el responsable puede anularlo, en 48 h y antes de que el creador lo publique.</>
+              <>¿Aprobar y pagar <strong className="text-foreground">{formatMoney(priceCents)}</strong> del presupuesto?{leftAfter != null ? ` Quedarán ${formatMoney(leftAfter)} libres${reserveText}.` : ""} Si te equivocas, el responsable puede anularlo en las 48 h siguientes y recuperar el importe.</>
             )
           }
           yes={payOn === "publication" ? "Sí, dar por bueno" : "Sí, aprobar y pagar"}
@@ -228,7 +228,7 @@ export function VideoDecision({ videoId, status, payOn = "approval", priceCents,
   );
 }
 
-/** Anular una aprobación hecha por error (#142), solo el responsable, en 48 h y antes de que se publique (#296). */
+/** Anular una aprobación hecha por error (#142), solo el responsable, en 48 h (aunque ya esté publicado: pregunta 5 de Codex). */
 export function ReverseApproval({ videoId, amountCents, paid = true }: { videoId: string; amountCents: number | null; paid?: boolean }) {
   const { readOnly } = usePanel();
   const [open, setOpen] = useState(false);

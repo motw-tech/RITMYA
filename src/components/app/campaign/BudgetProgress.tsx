@@ -3,7 +3,7 @@ import type { campaignBar } from "@/lib/economics";
 
 type Bar = NonNullable<ReturnType<typeof campaignBar>>;
 
-const PRIZE_HINT = "Bolsa de premios: esta parte de la campaña premia a los 3 vídeos que más rinden frente a la media de cada creador.";
+const PRIZE_HINT = "Bolsa de premios: esta parte de la campaña premia a los 3 vídeos que más rinden frente a la mediana de views de cada creador.";
 
 /**
  * Presupuesto de una campaña (12/11/2026, docs/precios-y-comisiones.md), igual para el artista y el creador: el total

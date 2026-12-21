@@ -49,10 +49,10 @@ export async function notifyCollabDeadline(r: CollabDeadline): Promise<boolean> 
     toCreator = { subject: `Tu plazo acaba el ${due} · ${name}`, text: `Tienes hasta el ${due} para enviar ${what} de «${name}». Si se pasa el plazo, el artista puede cancelar la colaboración.` };
   } else if (r.action === "expire") {
     toCreator = { subject: `Se ha pasado el plazo · ${name}`, text: `No has enviado ${what} de «${name}» a tiempo. Envíalo cuanto antes: ${extended ? "el artista puede cancelar la colaboración" : "el artista decide si te da 24 h más o cancela la colaboración"}.` };
-    toOrg = { subject: `${who} no ha enviado ${what} a tiempo · ${name}`, text: `${who} no ha enviado ${what} de «${name}» en su plazo. ${extended ? "Ya le diste 24 h más: puedes cancelar sin coste" : "Puedes darle 24 h más (una vez) o cancelar sin coste"}. Si no decides en 24 h y no hay ningún vídeo entregado, se cancela sola y el importe vuelve a tu saldo libre.` };
+    toOrg = { subject: `${who} no ha enviado ${what} a tiempo · ${name}`, text: `${who} no ha enviado ${what} de «${name}» en su plazo. ${extended ? "Ya le diste 24 h más: puedes cancelar" : "Puedes darle 24 h más (una vez) o cancelar"}. Si no decides en 24 h (y no tienes ningún vídeo por revisar), se cancela sola: lo ya aprobado se mantiene y lo que no entregó vuelve a tu saldo libre.` };
   } else if (r.action === "cancel") {
     toCreator = { subject: `Colaboración cancelada · ${name}`, text: `La colaboración «${name}» se ha cancelado porque no se entregó ${what} a tiempo. Lo que ya estuviera aprobado se mantiene.` };
-    toOrg = { subject: `Colaboración cancelada sin coste · ${name}`, text: `«${name}» se ha cancelado sola: ${who} no entregó ${what} y no hubo respuesta en 24 h. El importe reservado vuelve a tu saldo libre.` };
+    toOrg = { subject: `Colaboración cancelada · ${name}`, text: `«${name}» se ha cancelado sola: ${who} no entregó ${what} y no hubo respuesta en 24 h. Lo ya aprobado se mantiene y lo que no entregó vuelve a tu saldo libre.` };
   } else return true;
 
   // Clave única de este aviso: el mismo paso puede volver a avisar con otro plazo (24 h más).

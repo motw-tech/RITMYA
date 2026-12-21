@@ -33,9 +33,11 @@ update public.campaign_applications set stage_due_at = now() - interval '2 days'
 select is((select count(*)::int from public.collab_deadlines_tick() where application_id = 'b7dddddd-dddd-dddd-dddd-dddddddddd01'), 0, 'en pausa no vence');
 select throws_like($$ select public.extend_collab_stage('b7dddddd-dddd-dddd-dddd-dddddddddd01', 'b7222222-2222-2222-2222-222222222222') $$,
   '%en pausa%', 'en pausa no se amplía');
+-- Pregunta 1 de Codex: el plazo se congela. Pausada hace 3 días con 1 día por delante: al reanudar, queda 1 día.
+update public.campaigns set paused_at = now() - interval '3 days' where id = 'b7cccccc-cccc-cccc-cccc-cccccccccc01';
 update public.campaigns set status = 'approved' where id = 'b7cccccc-cccc-cccc-cccc-cccccccccc01';
-select ok((select stage_due_at > now() + interval '23 hours' and stage_expired_at is null from public.campaign_applications where id = 'b7dddddd-dddd-dddd-dddd-dddddddddd01'),
-  'al reanudar, al menos 24 h');
+select ok((select stage_due_at between now() + interval '23 hours' and now() + interval '25 hours' and stage_expired_at is null from public.campaign_applications where id = 'b7dddddd-dddd-dddd-dddd-dddddddddd01'),
+  'al reanudar, el tiempo que quedaba al pausar');
 
 -- ---------- 2. Vídeo rechazado en «publicar» ----------
 update public.campaign_applications set collab_stage = 'publish', stage_due_at = now() + interval '20 hours' where id = 'b7dddddd-dddd-dddd-dddd-dddddddddd01';

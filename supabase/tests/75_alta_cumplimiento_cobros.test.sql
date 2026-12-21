@@ -51,16 +51,17 @@ insert into public.organizations (id, name, service_pct) values
 update public.organizations set fiscal_name = 'Sello SL', fiscal_id = 'B12345678', fiscal_address = 'Calle Mayor 1, Madrid'
  where id in ('75bbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb2', '75bbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb3', '75bbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb4');
 
-select ok((select fiscal_due_at is null from public.organizations where id = '75bbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb1'),
-  'una organización nueva sin campañas aún no tiene plazo para sus datos fiscales (A17a: cuenta desde que lanza)');
+-- Pregunta 4 de Codex (21/12/2026): 7 días desde el alta y sin pago previo ni contrato.
+select ok((select fiscal_due_at between now() + interval '6 days 23 hours' and now() + interval '7 days 1 hour' from public.organizations where id = '75bbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb1'),
+  'una organización nueva tiene 7 días desde el alta para sus datos fiscales');
 select is(public.org_billing_status('75bbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb1') - 'fiscal_due_at',
-  '{"fiscal": false, "paid": false, "contract": false, "can_publish": false, "fiscal_overdue": false}'::jsonb, 'sin datos fiscales ni pago: no publica');
+  '{"fiscal": false, "paid": false, "contract": false, "can_publish": true, "fiscal_overdue": false}'::jsonb, 'sin datos fiscales ni pago, dentro del plazo: publica');
 update public.organizations set fiscal_due_at = now() - interval '1 day' where id = '75bbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb1';
 select ok((public.org_billing_status('75bbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb1') ->> 'fiscal_overdue')::boolean, 'pasados los 7 días, el plazo ha vencido');
 update public.organizations set contract_signed_on = current_date where id = '75bbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb1';
-select ok(not (public.org_billing_status('75bbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb1') ->> 'can_publish')::boolean, 'con contrato pero sin datos fiscales: tampoco');
+select ok(not (public.org_billing_status('75bbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb1') ->> 'can_publish')::boolean, 'vencido el plazo sin datos fiscales: no publica, ni con contrato');
 
-select ok(not (public.org_billing_status('75bbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb2') ->> 'can_publish')::boolean, 'con datos fiscales y sin pago ni contrato: no');
+select ok((public.org_billing_status('75bbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb2') ->> 'can_publish')::boolean, 'con datos fiscales y sin pago ni contrato: publica');
 update public.organizations set contract_signed_on = current_date, contract_ref = 'CT-2026-01' where id = '75bbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb2';
 select ok((public.org_billing_status('75bbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb2') ->> 'can_publish')::boolean, 'datos fiscales y contrato: publica');
 
