@@ -13,6 +13,7 @@ import { maxCampaignEnd } from "@/lib/campaign-form";
 import { budgetThresholdCrossed, canCounterProposal, canRejectProposal, counterOfferProblem } from "@/lib/campaign-rules";
 import { deliverableEmail, notifyOrg, userContact } from "@/lib/notify";
 import { sendOnce } from "@/lib/cron/run";
+import type { CollabDeadline } from "@/lib/cron/collab-deadlines";
 import { getCampaignFlow } from "@/lib/campaign-settings";
 import { autoApproveSkipped, autoApproveWarns } from "@/lib/campaign-flow-limits";
 import { addCreatorNotice, pushCreatorNotice } from "@/lib/creator-notices";
@@ -961,7 +962,8 @@ export async function autoApproveDueVideos(opts: { deadline: number }): Promise<
 const QUEUE_MAX_ATTEMPTS = 5;
 
 /**
- * Envía los avisos pendientes de la cola cron_notice_queue (campañas terminadas por fecha y aprobados caducados) con
+ * Envía los avisos pendientes de la cola cron_notice_queue (campañas terminadas por fecha, aprobados caducados, plazos
+ * vencidos y plazos de las colaboraciones con pasos) con
  * hora límite: lo que no cabe, o falla, se reintenta en la siguiente pasada. Cada correo va con sendOnce, así que
  * repetir un aviso a medias (tras un corte) no duplica lo que ya salió. Las filas se reclaman antes de enviarlas
  * (claim_cron_notices: for update skip locked, reclamo de 10 minutos): dos pasadas a la vez no se pisan, y una no da
@@ -995,7 +997,11 @@ export async function drainCronNotices(opts: { deadline: number; limit?: number 
         done = await notifyReleasedVideo(r, `No se publicó en los ${r.days ?? 7} días siguientes al plazo de publicación.`, "system");
       } else if (q.kind === "counter_expired") done = await notifyCounterExpired(q.payload as unknown as CounterExpired);
       else if (q.kind === "deadline_removed") done = await notifyDeadlineRemoved(q.payload as unknown as DeadlineRemoved);
-      else done = true;
+      else if (q.kind === "collab_deadline") {
+        // Plazos de las colaboraciones con pasos (B5 / LOG-05): import dinámico, el módulo del cron importa avisos de aquí.
+        const { notifyCollabDeadline } = await import("@/lib/cron/collab-deadlines");
+        done = await notifyCollabDeadline(q.payload as unknown as CollabDeadline);
+      } else done = true;
     } catch (e) {
       reportError("cola de avisos", e, { id: q.id, kind: q.kind });
     }

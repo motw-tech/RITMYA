@@ -156,7 +156,7 @@ export const eventSchema = z
     apply_by: when("Fecha límite para apuntarse"),
     spots: z.coerce.number({ error: "Plazas: escribe un número" }).int("Plazas: sin decimales").min(1, "Plazas: mínimo 1").max(EVENT_LIMITS.maxSpots, `Plazas: máximo ${EVENT_LIMITS.maxSpots}`),
     requirements: text("Requisitos", EVENT_LIMITS.requirements).default(""),
-    image_url: z.preprocess(normalizeUrl, z.string().max(EVENT_LIMITS.image_url, "Imagen: enlace demasiado largo").url("Imagen: enlace no válido").or(z.literal("")).optional()),
+    image_url: z.preprocess(normalizeUrl, z.string().max(EVENT_LIMITS.image_url, "Imagen: enlace demasiado largo").url("Imagen: enlace no válido").regex(/^https:\/\//i, "Imagen: el enlace tiene que empezar por https://").or(z.literal("")).optional()),
   })
   .refine((d) => d.apply_by <= d.starts_at, { message: "La fecha límite para apuntarse no puede ser posterior al evento.", path: ["apply_by"] });
 

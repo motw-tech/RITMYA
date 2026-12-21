@@ -4108,6 +4108,7 @@ export type Database = {
           stage: string
         }[]
       }
+      collab_deadlines_tick_queued: { Args: never; Returns: Json }
       commission_pct: {
         Args: { p_default: number; p_key: string }
         Returns: number

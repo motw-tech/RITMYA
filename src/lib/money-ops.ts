@@ -1,4 +1,5 @@
 import "server-only";
+import { ibanHold } from "@/lib/creator/iban-hold";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -81,6 +82,17 @@ export async function decideApproval(approver: { userId: string; profile: Profil
   if (!row) return { error: "Esa petición ya no está pendiente." };
   const blocked = approvalBlocker(row, approver);
   if (blocked) return { error: blocked };
+  // Pagos pedidos antes de un cambio de IBAN desde el admin (B9 de la auditoría del 21/12/2026): la espera de 72 h se
+  // mira también al aprobar, no solo al pedirlo. Se comprueba antes de reclamar: la petición sigue pendiente.
+  if (decision === "approve" && (row.kind === "payout_paid" || row.kind === "payout_adyen")) {
+    const pp = row.payload as Record<string, unknown>;
+    const { data: payout, error: pError } = await admin.from("payouts").select("creator_id, method").eq("id", String(pp.id)).maybeSingle();
+    if (pError) return { error: dbErrorMessage(pError) };
+    if (payout && (row.kind === "payout_adyen" || payout.method !== "paypal")) {
+      const hold = await ibanHold(payout.creator_id);
+      if (hold) return { error: `${hold} La petición sigue pendiente: apruébala cuando acabe la espera.` };
+    }
+  }
   // Se reclama la petición antes de ejecutarla: dos personas a la vez no la ejecutan dos veces.
   const { data: claimed, error: claimError } = await admin
     .from("money_approvals")

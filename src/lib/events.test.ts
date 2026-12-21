@@ -58,6 +58,10 @@ describe("formulario de evento", () => {
   it("mismos límites que la base de datos", () => {
     expect(eventSchema.safeParse({ ...base, title: "x".repeat(121) }).success).toBe(false);
     expect(eventSchema.safeParse({ ...base, spots: "0" }).success).toBe(false);
+    // B11: la imagen, solo https (sin protocolo se le pone https://).
+    expect(eventSchema.safeParse({ ...base, image_url: "http://ejemplo.com/a.jpg" }).success).toBe(false);
+    expect(eventSchema.safeParse({ ...base, image_url: "https://ejemplo.com/a.jpg" }).success).toBe(true);
+    expect(eventSchema.safeParse({ ...base, image_url: "ejemplo.com/a.jpg" }).success).toBe(true);
     expect(eventSchema.safeParse({ ...base, spots: "1001" }).success).toBe(false);
     expect(eventSchema.safeParse({ ...base, kind: "fiesta" }).success).toBe(false);
   });
