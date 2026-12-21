@@ -24,7 +24,7 @@ export function CampaignCover({ image, video, className = "", rounded = "rounded
         <Image src={image} alt="" fill sizes={sizes} className="object-cover" loading={lazy ? "lazy" : "eager"} />
       ) : image ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={image} alt="" className="h-full w-full object-cover" loading={lazy ? "lazy" : undefined} decoding="async" />
+        <img src={image} alt="" className="h-full w-full object-cover" loading={lazy ? "lazy" : undefined} decoding="async" referrerPolicy="no-referrer" />
       ) : (
         <div className="flex h-full w-full items-center justify-center text-5xl opacity-70" aria-hidden="true">🎵</div>
       )}
