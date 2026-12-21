@@ -5,7 +5,7 @@ import { requireRole } from "@/lib/auth";
 import { formatDateEs } from "@/lib/dates";
 import { hasPermission } from "@/lib/admin-permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { formatEur, formatMoney, formatNumber } from "@/lib/pricing";
+import { formatMoney, formatNumber } from "@/lib/pricing";
 import { primaryAccount } from "@/lib/creators";
 import { must } from "@/lib/must";
 import { authEmails } from "@/lib/admin-data";
@@ -152,10 +152,8 @@ export default async function AdminCreators({ searchParams }: { searchParams: Pr
                 <th className="px-4 py-2">Creador</th>
                 <th className="px-4 py-2">Cuenta principal</th>
                 <th className="px-4 py-2 text-right">Media views</th>
-                <th className="px-4 py-2" title="Lo que puede pedir en cualquier campaña según su mediana de views (tabla de tramos). Cada campaña lo acota con su máximo por vídeo y lo que le queda libre.">Rango por vídeo</th>
+                <th className="px-4 py-2" title="Lo que cobra: pide dentro de este rango en cualquier campaña según su mediana de views (tabla de tramos). Cada campaña lo acota con su máximo por vídeo y lo que le queda libre.">Cobra por vídeo</th>
                 <th className="px-4 py-2">Mínimo TikTok</th>
-                <th className="px-4 py-2 text-right" title="Precio sugerido general del perfil: no es lo que puede pedir en una campaña (eso es el rango).">Sugerido</th>
-                <th className="px-4 py-2 text-right">Precio</th>
                 <th className="px-4 py-2">Audiencia</th>
                 <th className="px-4 py-2">Estado</th>
                 <th className="px-4 py-2"><span className="sr-only">Acciones</span></th>
@@ -211,8 +209,6 @@ export default async function AdminCreators({ searchParams }: { searchParams: Pr
                         );
                       })()}
                     </td>
-                    <td className="px-4 py-2 text-right">{formatEur(c.suggested_price_cents)}{c.suggested_override_cents != null && <div className="text-[11px] text-muted">manual</div>}</td>
-                    <td className="px-4 py-2 text-right font-medium">{formatEur(c.price_cents)}</td>
                     <td className="px-4 py-2 text-xs text-muted">{c.audience_country ?? "ES"} · ×{Number(c.audience_factor ?? 1).toLocaleString("es-ES")}</td>
                     <td className="px-4 py-2">{gone ? <span className="badge bg-danger/15 text-danger">Dado de baja</span> : c.review_status === "rejected" && !c.rejected_final ? <span className="badge bg-warn/15 text-warn">Cambios pedidos</span> : <StatusBadge status={c.review_status} />}</td>
                     <td className="whitespace-nowrap px-4 py-2 text-right">{!gone && <ViewAsButton userId={c.user_id} label="Ver panel" />} {!gone && canDelete && <DeleteCreatorButton id={c.user_id} name={c.display_name || emails.get(c.user_id) || "este creador"} small />}</td>

@@ -11,10 +11,10 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { fetchAll, inChunks } from "@/lib/paginate";
 import { primaryAccount } from "@/lib/creators";
 import { platformLabel } from "@/lib/platforms";
-import { formatNumber } from "@/lib/pricing";
+import { formatMoney, formatNumber } from "@/lib/pricing";
 import { eventOrgMessages } from "@/lib/event-flow";
 import { formatDateTimeEs } from "@/lib/dates";
-import { canCancelEvent, canCloseEvent, canDecideEventApplication, canMessageEventAccepted, canRemoveAcceptedFromEvent, canEditEvent, EVENT_APPLICATION_STATUS, EVENT_STATUS, eventKindLabel, eventPhase, formatEventDate, spotsLeft } from "@/lib/events";
+import { canCancelEvent, canCloseEvent, canDecideEventApplication, canMessageEventAccepted, canRemoveAcceptedFromEvent, canEditEvent, EVENT_APPLICATION_STATUS, EVENT_STATUS, eventContentText, eventKindLabel, eventPhase, formatEventDate, spotsLeft } from "@/lib/events";
 import type { CreatorAccount } from "@/lib/database.types";
 import { ApplicationDecision, EventActions, MessageAccepted, RemoveAccepted } from "./EventControls";
 
@@ -92,6 +92,7 @@ export default async function OrgEventDetail({ params, searchParams }: { params:
             </div>
             <h1 className=" text-2xl font-semibold">{e.title}</h1>
             <p className="text-sm text-foreground/80"><Icon name="clock" size={14} className="inline" /> {formatEventDate(e.starts_at)} · {e.venue} ({e.city})</p>
+            {(e.content_types?.length > 0 || e.budget_cents != null) && <p className="text-sm text-foreground/80">{e.content_types?.length ? `Buscas ${eventContentText(e.content_types)}` : "Sin contenido indicado"}{e.budget_cents != null ? ` · presupuesto ${formatMoney(e.budget_cents)}` : ""}</p>}
             <p className="text-xs text-muted">Apuntarse hasta el {formatEventDate(e.apply_by)} · {EVENT_STATUS[e.status].hint}</p>
             <div className="flex flex-wrap gap-2 pt-1">
               {!editNo && <Link href={`/app/artista/eventos/${e.id}/editar`} className="btn-secondary min-h-11 text-xs">{e.status === "draft" ? "Editar y enviar a revisión" : "Editar"}</Link>}

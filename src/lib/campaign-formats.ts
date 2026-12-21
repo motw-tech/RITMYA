@@ -121,6 +121,19 @@ export function rangeText(minCents: number, maxCents: number): string {
   return minCents >= maxCents ? formatMoney(maxCents) : `de ${formatMoney(minCents).replace(/\s?€$/, "")} a ${formatMoney(maxCents)}`;
 }
 
+/**
+ * Lo que puede pedir por vídeo un creador con esa mediana de views, por formato («Fotos de 12 a 40 € · …»), según la
+ * tabla de tramos (cpm-tiers.ts). Es lo que cobra de verdad; el «sugerido» antiguo (1 € por 1.000 views) ya no (Joan,
+ * 18/12/2026: con 244.000 views el admin decía «244 €»). null sin mediana.
+ */
+export function tierRangesText(median: number | null | undefined): string | null {
+  const parts = FORMATS.flatMap((f) => {
+    const r = tierRangeCents(median, f);
+    return r ? [`${FORMAT_INFO[f].label} ${rangeText(r.minCents, r.maxCents)}`] : [];
+  });
+  return parts.length ? parts.join(" · ") : null;
+}
+
 /** Resumen para el listado: el mínimo más bajo y el máximo más alto de sus formatos. null sin bandas. */
 export function bandsSpan(bands: ({ minCents: number; maxCents: number } | null)[]): { minCents: number; maxCents: number } | null {
   const ok = bands.filter((b): b is { minCents: number; maxCents: number } => b != null);

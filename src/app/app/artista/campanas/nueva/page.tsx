@@ -17,7 +17,8 @@ const TYPES: { key: string; title: string; text: string; tag?: string; soon?: bo
   { key: "macro", title: "Macroinfluencers", text: "Perfiles grandes con precio fijo por vídeo.", href: "/app/artista/macroinfluencers" },
   // Activado en el bloque 6b (22/12/2026): guion → borrador → publicar, con 24 h por paso.
   { key: "musica", title: "Creadores de contenido de música", text: "Cuentas que hablan de música y recomiendan canciones.", href: "/app/artista/macroinfluencers?tipo=musica" },
-  { key: "eventos", title: "Eventos", text: "Crea contenido con influencers para promocionar tu canción o tu concierto.", soon: true },
+  // Activado con el audio de Joan del 18/12/2026: el artista crea el evento y Ritmya lo activa.
+  { key: "eventos", title: "Eventos", text: "Listening party, concierto o grabación con influencers. Dinos qué contenido buscas, tu presupuesto y la ciudad, y Ritmya lo activa.", href: "/app/artista/eventos/nuevo" },
 ];
 
 export default async function NewOrgCampaign({ searchParams }: { searchParams: Promise<{ tipo?: string }> }) {

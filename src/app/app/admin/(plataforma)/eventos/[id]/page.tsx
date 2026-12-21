@@ -7,7 +7,8 @@ import { hasPermission } from "@/lib/admin-permissions";
 import { must } from "@/lib/must";
 import { fetchAll, inChunks } from "@/lib/paginate";
 import { formatDateTimeEs } from "@/lib/dates";
-import { canCancelEvent, EVENT_APPLICATION_STATUS, EVENT_STATUS, eventKindLabel, formatEventDate, spotsLeft } from "@/lib/events";
+import { canCancelEvent, EVENT_APPLICATION_STATUS, EVENT_STATUS, eventContentText, eventKindLabel, formatEventDate, spotsLeft } from "@/lib/events";
+import { formatMoney } from "@/lib/pricing";
 import { EventCancelButton, EventReviewButtons } from "../EventAdminButtons";
 
 /** Ficha de un evento para el admin: datos, revisión, solicitudes y cancelar. */
@@ -37,7 +38,7 @@ export default async function AdminEventDetail({ params }: { params: Promise<{ i
       <PageTitle title={e.title} intro={`${eventKindLabel(e.kind)} · ${org?.name ?? "Organización"} · ${e.city}`} actions={<span className={`badge ${st.light}`}>{st.label}</span>} />
       {e.status === "pending_review" && canManage && (
         <Card title="Revisión" className="mb-6">
-          <p className="mb-3 text-sm text-muted">Comprueba que la descripción, las fechas, el lugar y los requisitos son claros. Al publicarlo, los creadores aprobados lo ven y pueden apuntarse.</p>
+          <p className="mb-3 text-sm text-muted">El artista nos pide activar este evento: mira el tipo, el contenido que busca, su presupuesto y la ciudad, y decide cómo activarlo (influencers, TikTok o con el artista). Al publicarlo, los creadores aprobados lo ven y pueden apuntarse.</p>
           <EventReviewButtons id={e.id} />
         </Card>
       )}
@@ -50,6 +51,8 @@ export default async function AdminEventDetail({ params }: { params: Promise<{ i
             <dt className="text-muted">Fecha</dt><dd>{formatEventDate(e.starts_at)}</dd>
             <dt className="text-muted">Apuntarse hasta</dt><dd>{formatEventDate(e.apply_by)}</dd>
             <dt className="text-muted">Lugar</dt><dd>{e.venue} ({e.city})</dd>
+            <dt className="text-muted">Contenido</dt><dd>{eventContentText(e.content_types) || "—"}</dd>
+            <dt className="text-muted">Presupuesto</dt><dd>{e.budget_cents != null ? formatMoney(e.budget_cents) : "—"}</dd>
             <dt className="text-muted">Plazas</dt><dd>{accepted} aceptados de {e.spots} · {spotsLeft(e.spots, accepted)} libres</dd>
             <dt className="text-muted">Imagen</dt><dd className="break-all">{e.image_url ? <a href={e.image_url} target="_blank" rel="noopener noreferrer" className="text-brand hover:underline">{e.image_url}</a> : "—"}</dd>
             <dt className="text-muted">Enviado</dt><dd>{formatDateTimeEs(e.submitted_at)}</dd>

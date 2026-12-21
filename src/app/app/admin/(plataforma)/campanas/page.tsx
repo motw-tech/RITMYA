@@ -10,9 +10,10 @@ import { CAMPAIGN_STATUS, CAMPAIGN_STATUSES, OPEN_CAMPAIGN_STATES } from "@/lib/
 import { formatDateEs } from "@/lib/dates";
 import { formatEur } from "@/lib/pricing";
 import { toOrgGross } from "@/lib/economics";
+import { budgetUsedCents } from "@/lib/campaign-rules";
 import { must, mustCount } from "@/lib/must";
 import { z } from "@/lib/validation";
-import type { CampaignStatus } from "@/lib/database.types";
+import type { CampaignBudget, CampaignStatus } from "@/lib/database.types";
 import { CampaignRowActions } from "./CampaignForms";
 import { hasPermission } from "@/lib/admin-permissions";
 
@@ -81,6 +82,16 @@ export default async function AdminCampaigns({ searchParams }: { searchParams: P
   const campaignPct = await campaignServicePcts(campaigns, (orgId) => (orgId ? orgPct.get(orgId) : 0));
   const stats = campaigns.length ? must(await admin.rpc("admin_campaign_stats", { p_ids: campaigns.map((c) => c.id) }), "propuestas por campaña") ?? [] : [];
   const byCampaign = new Map(stats.map((s) => [s.campaign_id, s]));
+  // Presupuesto comprometido de cada campaña (Joan, 18/12/2026): gastado + aceptados sin vídeo + vídeos en revisión +
+  // bonus y premios reservados, la misma cuenta que la ficha. Una lectura por campaña de la página; si falla, «—».
+  const committed = new Map(
+    await Promise.all(
+      campaigns.map(async (c) => {
+        const { data, error } = await admin.rpc("campaign_budget", { p_campaign: c.id });
+        return [c.id, error || !data ? null : budgetUsedCents(data as unknown as CampaignBudget) + Number((data as unknown as CampaignBudget).pending_cents ?? 0)] as const;
+      }),
+    ),
+  );
   // Lista vacía: el texto dice qué filtro la deja vacía.
   const orgFilter = f.org ? orgName.get(f.org) ?? "esa organización" : null;
   const emptyTitle = f.pendiente
@@ -121,7 +132,7 @@ export default async function AdminCampaigns({ searchParams }: { searchParams: P
         <div className="overflow-x-auto rounded-[var(--radius-card)] border border-border bg-surface">
           <table className="w-full text-sm">
             <thead className="bg-background text-left text-xs uppercase tracking-wide text-muted">
-              <tr><th className="px-4 py-2">Campaña</th><th className="px-4 py-2">Organización</th><th className="px-4 py-2 text-right">Presupuesto (total del artista)</th><th className="px-4 py-2 text-right">Apuntados</th><th className="px-4 py-2">Fechas</th><th className="px-4 py-2">Estado</th><th className="px-4 py-2"><span className="sr-only">Acciones</span></th></tr>
+              <tr><th className="px-4 py-2">Campaña</th><th className="px-4 py-2">Organización</th><th className="px-4 py-2 text-right">Presupuesto (total del artista)</th><th className="px-4 py-2 text-right" title="Gastado, aceptados sin vídeo, vídeos en revisión, bonus y premios reservados (total del artista).">Comprometido</th><th className="px-4 py-2 text-right">Apuntados</th><th className="px-4 py-2">Fechas</th><th className="px-4 py-2">Estado</th><th className="px-4 py-2"><span className="sr-only">Acciones</span></th></tr>
             </thead>
             <tbody className="divide-y divide-border">
               {campaigns.map((c) => {
@@ -137,6 +148,24 @@ export default async function AdminCampaigns({ searchParams }: { searchParams: P
                     <td className="px-4 py-2"><Link href={`/app/admin/artistas/${c.org_id}`} className="hover:underline">{orgName.get(c.org_id) ?? "—"}</Link></td>
                     {/* Presupuesto total (lo que paga la organización), como en la ficha. */}
                     <td className="px-4 py-2 text-right">{c.budget_cents ? formatEur(toOrgGross(c.budget_cents, campaignPct.get(c.id) ?? 0)) : "—"}</td>
+                    <td className="px-4 py-2 text-right">
+                      {(() => {
+                        const used = committed.get(c.id);
+                        if (used == null) return "—";
+                        const pct = c.budget_cents ? Math.min(100, Math.round((used / c.budget_cents) * 100)) : null;
+                        return (
+                          <>
+                            {formatEur(toOrgGross(used, campaignPct.get(c.id) ?? 0))}
+                            {pct != null && (
+                              <div className="ml-auto mt-1 h-1.5 w-20 overflow-hidden rounded-full bg-border" role="img" aria-label={`${pct} % del presupuesto comprometido`}>
+                                <span className="block h-full rounded-full bg-brand" style={{ width: `${Math.max(2, pct)}%` }} />
+                              </div>
+                            )}
+                            {pct != null && <div className="text-[11px] text-muted">{pct} %</div>}
+                          </>
+                        );
+                      })()}
+                    </td>
                     <td className="px-4 py-2 text-right">
                       {st?.accepted ?? 0} <span className="text-xs text-muted">/ {st?.applications ?? 0}</span>
                       {st?.requested ? <div className="text-[11px] text-warn">{st.requested} por decidir</div> : null}
