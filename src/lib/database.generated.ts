@@ -3865,6 +3865,7 @@ export type Database = {
           id: string
         }[]
       }
+      admin_override_on: { Args: never; Returns: boolean }
       admin_pending_ids: {
         Args: { p_kind: string; p_limit?: number; p_offset?: number }
         Returns: {
@@ -3884,12 +3885,56 @@ export type Database = {
           views_measured_at: string
         }[]
       }
+      admin_readmit_application: {
+        Args: {
+          p_actor: string
+          p_application: string
+          p_cents: number
+          p_reason: string
+        }
+        Returns: Json
+      }
+      admin_reopen_video: {
+        Args: {
+          p_actor: string
+          p_reason: string
+          p_video: string
+        }
+        Returns: Json
+      }
       admin_request_payout: {
         Args: { p_actor: string; p_creator: string; p_fee_pct: number }
         Returns: Json
       }
+      admin_reverse_video: {
+        Args: {
+          p_actor: string
+          p_reason: string
+          p_video: string
+        }
+        Returns: Json
+      }
       admin_set_campaign_budget: {
         Args: { p_actor: string; p_budget?: number; p_campaign: string }
+        Returns: Json
+      }
+      admin_set_campaign_end: {
+        Args: {
+          p_actor: string
+          p_campaign: string
+          p_end: string
+          p_reason: string
+        }
+        Returns: Json
+      }
+      admin_set_collab_stage: {
+        Args: {
+          p_actor: string
+          p_application: string
+          p_due: string
+          p_reason: string
+          p_stage: string
+        }
         Returns: Json
       }
       application_band_for: {

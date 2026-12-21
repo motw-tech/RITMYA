@@ -17,6 +17,7 @@ import { PublicationPanel } from "@/components/app/PublicationPanel";
 import { AdjustApplicationAdmin, ApplicationDecision, DeleteCampaignButton, EditCampaignForm, ReleaseCommitmentAdmin, RemoveCreatorAdmin, StatusButtons, StrikeAdmin, VideoReview } from "../CampaignForms";
 import { budgetUsedCents, canRequestChanges, isOverdue, overdueExit } from "@/lib/campaign-rules";
 import { ClientTabs, TabLink, TabPanel } from "@/components/app/ClientTabs";
+import { CampaignEndAdmin, CollabStageAdmin, CollabStepAdmin, ReadmitCreatorAdmin, ReopenVideoAdmin, ReverseVideoAdmin } from "../OverrideForms";
 import { BudgetRequestButtons, CampaignReviewButtons, ChangeRequestButtons } from "../RevisionButtons";
 import { FIELD_LABEL, MIN_BRIEF, type ChangeField } from "@/lib/campaign-form";
 import { platformLabel } from "@/lib/platforms";
@@ -73,6 +74,8 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
   const budgetRequests = must(budgetReqRes, "ampliaciones de presupuesto") ?? [];
   const c = must(cRes, "campaña");
   if (!c) notFound();
+  // Colaboraciones: guiones y borradores enviados, para decidirlos desde aquí (21/12/2026).
+  const collabSteps = c.collab_type ? must(await admin.from("collab_steps").select("id, application_id, kind, piece, body, file_path, created_at").eq("campaign_id", c.id).eq("status", "submitted").order("created_at"), "pasos de la colaboración") ?? [] : [];
   const creatorIds = [...new Set([...apps.map((a) => a.creator_id), ...videos.map((v) => v.creator_id)])];
   // Una sola ronda: creadores por lotes de 200 ids (#auditoría I8), bolsa y solo el saldo de la organización de la
   // campaña (no org_balances() de todas).
@@ -179,7 +182,19 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
                     {a.status === "accepted" && <AdjustApplicationAdmin id={a.id} campaignId={c.id} deadlineLocal={isoToMadridLocal(a.deadline_at)} format={a.format} formats={[...new Set([...campaignFormats(c), ...(a.format ? [a.format] : [])])].map((f) => ({ value: f, label: formatLabel(f) }))} />}
                     {a.status === "accepted" && <RemoveCreatorAdmin id={a.id} campaignId={c.id} />}
                     {a.status === "accepted" && <StrikeAdmin creatorId={a.creator_id} campaignId={c.id} canPenalize={canMoney} />}
+                    {/* Ritmya puede meterle siempre (baja, rechazo, retirada o pendiente; sin límites de la campaña). */}
+                    {a.status !== "accepted" && <ReadmitCreatorAdmin applicationId={a.id} campaignId={c.id} defaultEur={(() => { const n = a.agreed_cents ?? a.counter_cents ?? a.proposed_cents; return n != null ? toOrgPrice(n, svc) / 100 : null; })()} />}
+                    {a.status === "accepted" && c.collab_type && <CollabStageAdmin applicationId={a.id} campaignId={c.id} stage={a.collab_stage} dueLocal={isoToMadridLocal(a.stage_due_at ?? new Date(now.getTime() + 86_400_000).toISOString())} />}
                   </div>}
+                  {a.status === "accepted" && c.collab_type && a.collab_stage && <p className="mt-1 text-xs text-muted">Colaboración: vídeo {a.collab_piece} · paso «{({ script: "guion", draft: "borrador", publish: "publicar" } as Record<string, string>)[a.collab_stage] ?? a.collab_stage}»{a.stage_due_at ? ` hasta el ${formatDateTimeEs(a.stage_due_at)}` : ""}{a.stage_expired_at ? " · VENCIDO" : ""}</p>}
+                  {collabSteps.filter((st) => st.application_id === a.id).map((st) => (
+                    <div key={st.id} className="mt-2 rounded-lg border border-border bg-background p-2 text-xs">
+                      <p className="font-semibold">{st.kind === "script" ? "Guion" : "Borrador"} del vídeo {st.piece}, enviado el {formatDateTimeEs(st.created_at)}</p>
+                      {st.body && <p className="mt-1 whitespace-pre-wrap text-muted">{st.body}</p>}
+                      {st.file_path && <p className="mt-1"><PrivateFileLink path={st.file_path} label="Ver archivo" /></p>}
+                      {canManage && <div className="mt-2"><CollabStepAdmin stepId={st.id} campaignId={c.id} /></div>}
+                    </div>
+                  ))}
                 </div>
     );
   };
@@ -201,6 +216,9 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
                   {canManage && <div className="mt-2"><VideoReview id={v.id} campaignId={c.id} status={v.status} priceLabel={price != null ? gp(price) : undefined} creatorName={cr(v.creator_id)?.display_name ?? undefined} payOn={flow.pay_on} changesBlocked={canRequestChanges(v.status, c, todayMadrid()) ?? undefined} canApprove={canMoney} /></div>}
                   {/* Aprobado sin pagar ni verificar (abono al publicar): si no se va a publicar, se libera lo comprometido (#F2). */}
                   {canManage && v.status === "approved" && !v.earning_id && !v.payment_pending_at && v.publication_status !== "verified" && <div className="mt-2"><ReleaseCommitmentAdmin videoId={v.id} campaignId={c.id} priceLabel={price != null ? gp(price) : undefined} /></div>}
+                  {/* Ritmya anula una aprobación cuando sea y vuelve a revisar un vídeo rechazado o anulado (21/12/2026). */}
+                  {canManage && canMoney && v.status === "approved" && <div className="mt-2"><ReverseVideoAdmin videoId={v.id} campaignId={c.id} priceLabel={price != null ? gp(price) : undefined} /></div>}
+                  {canManage && (v.status === "rejected" || v.status === "cancelled") && <div className="mt-2"><ReopenVideoAdmin videoId={v.id} campaignId={c.id} /></div>}
                   <PublicationPanel v={v} by="admin" light readOnly={!canManage} canMoney={canMoney} />
                 </div>
     );
@@ -248,6 +266,8 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
           <Card title="Estado">
             <p className="mb-3 text-sm text-muted">{st.hint}{c.org_decided_at ? ` · decidido el ${formatDateTimeEs(c.org_decided_at)}` : ""}</p>
             {canManage && <StatusButtons id={c.id} status={c.status} orgPaused={orgPaused} />}
+            {/* Sin el tope de un mes y también terminada o cancelada (la reabre). */}
+            {canManage && ["approved", "active", "paused", "finished", "cancelled"].includes(c.status) && <div className="mt-2"><CampaignEndAdmin campaignId={c.id} closed={c.status === "finished" || c.status === "cancelled"} endDate={c.end_date} today={todayMadrid()} /></div>}
             {/* Propuesta por la organización: se publica o se devuelve aquí, igual que desde la bandeja. */}
             {canManage && c.status === "pending_review" && (
               <div className="mt-3">
