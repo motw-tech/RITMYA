@@ -85,7 +85,7 @@ export function MacroCard({ orgId, macro, canPropose, type = "macro" }: { orgId:
             <span className="min-w-0 text-muted [overflow-wrap:anywhere]">@{a.handle}</span>
             <span className="ml-auto text-xs text-muted">
               {a.followers != null ? `${formatNumber(a.followers)} seguidores` : ""}
-              {a.median != null ? ` · ${formatNumber(a.median)} views de media` : ""}
+              {a.median != null ? ` · ${formatNumber(a.median)} views de mediana` : ""}
             </span>
           </li>
         ))}

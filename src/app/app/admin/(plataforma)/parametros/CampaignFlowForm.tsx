@@ -44,7 +44,7 @@ export function CampaignFlowForm({ initial, version: initialVersion, readers }: 
         </div>
         {num("min_budget_eur", "Presupuesto mínimo de una campaña (€)", "En lo que escribe el artista (con el servicio de Ritmya dentro). Se exige al crearla, al editarla y al publicarla. 0 = sin mínimo.")}
         <div>
-          <label className="label" htmlFor="flow-prize_min_ratio">Mínimo para entrar en el ranking de premios (× la media)</label>
+          <label className="label" htmlFor="flow-prize_min_ratio">Mínimo para entrar en el ranking de premios (× la mediana)</label>
           <input id="flow-prize_min_ratio" type="text" inputMode="decimal" className="input" value={ratio} onChange={(e) => setRatio(e.target.value)} aria-invalid={errors.prize_min_ratio ? true : undefined} aria-describedby={errors.prize_min_ratio ? "flow-prize_min_ratio-err" : undefined} />
           {errors.prize_min_ratio && <p id="flow-prize_min_ratio-err" role="alert" className="mt-1 text-xs text-danger">{errors.prize_min_ratio}</p>}
           <p className="help">Múltiplo de su mediana para puntuar (1,1 = +10 %). De {PRIZE_RATIO_LIMITS[0]} a {PRIZE_RATIO_LIMITS[1]}.</p>

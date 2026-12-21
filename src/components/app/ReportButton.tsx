@@ -5,8 +5,8 @@ import { REPORT_REASONS, type ReportTarget } from "@/lib/reports";
 
 /**
  * «Reportar» (App Store 1.2): un enlace discreto que abre un pequeño formulario con el motivo y, si se quiere, un
- * comentario. El aviso llega a la bandeja del admin. Desde el 06/12/2026 (C8 / A12 de la auditoría de Joan, decisión 2)
- * solo sale en la app de iOS: en la web no hay ni «Denunciar» ni «Bloquear».
+ * comentario. El aviso llega a la bandeja del admin. Sale en la web, Android e iOS (APP-01, decisión del 21/12/2026;
+ * antes, desde el 06/12, solo en iOS).
  */
 export function ReportButton({ target, id, label = "Reportar" }: { target: ReportTarget; id: string; label?: string }) {
   const uid = useId();

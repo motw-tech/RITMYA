@@ -102,9 +102,9 @@ export function StepPrice({
         </h1>
         <p className="au-muted mt-3 text-base text-white/70">
           {median ? (
-            <>Con tus <strong className="au-fg text-white">{formatNumber(median)} views de media</strong> en los últimos 30 días. Mueve la barra para ver cuánto cobrarías según tus views.</>
+            <>Con tus <strong className="au-fg text-white">{formatNumber(median)} views de mediana</strong> en los últimos 30 días. Mueve la barra para ver cuánto cobrarías según tus views.</>
           ) : (
-            <>Lo calculamos con la media de views de tus vídeos de los últimos 30 días.</>
+            <>Lo calculamos con la mediana de views de tus vídeos de los últimos 30 días.</>
           )}
         </p>
       </div>

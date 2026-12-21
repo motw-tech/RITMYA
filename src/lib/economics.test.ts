@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { artistPriceCents, campaignBar, campaignLeftNet, fromOrgGross, orgCpmToNet, orgInputToNet, orgTxShownCents, toOrgGross, toOrgGrossCpm, toOrgGrossParts, creatorFacingBudget, creatorShareCents, deliveryLabel, prizeReservedCents, toCreatorView, serviceFee, split, videoPrice, videosInBudget, withdrawFee } from "@/lib/economics";
+import { artistPriceCents, campaignBar, campaignSpentShownCents, campaignLeftNet, fromOrgGross, orgCpmToNet, orgInputToNet, orgTxShownCents, toOrgGross, toOrgGrossCpm, toOrgGrossParts, creatorFacingBudget, creatorShareCents, deliveryLabel, prizeReservedCents, toCreatorView, serviceFee, split, videoPrice, videosInBudget, withdrawFee } from "@/lib/economics";
 
 describe("split", () => {
   it("modelo actual: el creador cobra el precio y la bolsa paga exactamente eso", () => {
@@ -207,5 +207,16 @@ describe("redondeo simétrico y reparto al céntimo (auditoría Codex DIN-02/03)
     expect(parts.reduce((a, b) => a + b, 0)).toBe(toOrgGross(12500, 20));
     expect(parts).toEqual([7813, 4687, 3125]);
     expect(toOrgGrossParts([5000, 3000, 2000], 0)).toEqual([5000, 3000, 2000]);
+  });
+});
+
+describe("campaignSpentShownCents (pregunta 3: redondeo por cargo)", () => {
+  it("suma cada cargo ya en bruto, como Saldo", () => {
+    const txs = [{ budget_used_cents: 3333 }, { budget_used_cents: 3333 }, { budget_used_cents: 3333 }];
+    expect(campaignSpentShownCents(txs, 20)).toBe(3 * toOrgGross(3333, 20));
+    expect(campaignSpentShownCents(txs, 20)).toBe(12498);
+  });
+  it("las anulaciones restan y los movimientos sin bolsa no cuentan", () => {
+    expect(campaignSpentShownCents([{ budget_used_cents: 10000 }, { budget_used_cents: -10000 }, { budget_used_cents: null }], 20)).toBe(0);
   });
 });

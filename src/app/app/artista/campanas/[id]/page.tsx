@@ -9,14 +9,14 @@ import { Notice, Panel, SectionTitle } from "@/components/app/creator/ui";
 import { CampaignCover } from "@/components/app/creator/CampaignCover";
 import { Icon, type IconName } from "@/components/app/icons";
 import { ClientTabs, TabLink, TabPanel } from "@/components/app/ClientTabs";
-import { isAppRequest, isIosAppRequest, requestDownloads } from "@/lib/in-app";
+import { isAppRequest, requestDownloads } from "@/lib/in-app";
 import { campaignFormats, FORMAT_INFO, type Format } from "@/lib/campaign-formats";
 import { FormatIcon } from "@/components/app/FormatIcon";
 import { nicheLabel } from "@/lib/niches";
 import { requireRole } from "@/lib/auth";
 import { getMyOrg, getOrgForCampaign } from "@/lib/orgs";
 import { CAMPAIGN_STATUS } from "@/lib/org-types";
-import { applicationStatusOf, VIDEO_STATUS, campaignBar, deliveryLabel, toOrgGross, toOrgPrice, toOrgRange, videoPrice } from "@/lib/economics";
+import { applicationStatusOf, VIDEO_STATUS, campaignBar, campaignSpentShownCents, deliveryLabel, toOrgGross, toOrgPrice, toOrgRange, videoPrice } from "@/lib/economics";
 import { campaignBudget, orgFreeBalance } from "@/lib/campaign-flow";
 import { countsForMax } from "@/lib/creator/rules";
 import { acceptBudgetProblem, bonusPoolLeft, budgetUsedCents, campaignEditMode, campaignOpenForCreators, canApproveVideo, countsForDeadline, canExtendBudget, canRequestChanges, canReverseApproval, fitPhrase, isOverdue, memberCan, overdueExit, upcomingPrizeReserveCents, videosThatFit } from "@/lib/campaign-rules";
@@ -76,7 +76,7 @@ function platformOf(url: string): { label: string; icon: IconName } {
 }
 
 export default async function ArtistCampaignDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ t?: string; estado?: string; creador?: string; p?: string; creada?: string; ampliar?: string; sound?: string }> }) {
-  const [s, { id }, sp, inApp, iosApp, downloads] = await Promise.all([requireRole("artist"), params, searchParams, isAppRequest(), isIosAppRequest(), requestDownloads()]);
+  const [s, { id }, sp, inApp, downloads] = await Promise.all([requireRole("artist"), params, searchParams, isAppRequest(), requestDownloads()]);
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   // Auditoría 14/11/2026: campañas, propuestas y vídeos guardan importes en neto; el artista ya no los lee con su sesión
   // (RLS) sino aquí, en el servidor, y la campaña se valida contra su organización antes de pintar nada.
@@ -243,7 +243,8 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   const free = budget.free_cents != null ? budget.free_cents - upcomingPrizes : null;
   // Terminada o cancelada, lo no usado ya volvió al saldo libre: la tarjeta enseña lo gastado, no «Quedan».
   const closed = c.status === "finished" || c.status === "cancelled";
-  const spentGross = toOrgGross(budget.spent_cents, pct);
+  // Cada cargo redondeado por separado, como Saldo (pregunta 3 de Codex). Cargos antiguos con sobreprecio: como antes.
+  const spentGross = txs.some((t) => t.kind === "charge" && t.budget_used_cents != null && -t.amount_cents !== t.budget_used_cents) ? toOrgGross(budget.spent_cents, pct) : campaignSpentShownCents(txs, pct);
   // Cerrada, sigue reservado lo que aún se puede pagar: vídeos aprobados por publicar (y sus bonus) y los premios hasta
   // el reparto. «Lo demás volvió a tu saldo» no lo era todo (pruebas del 01/12/2026).
   const stillReserved = closed ? toOrgGross(budget.pending_cents + (budget.unpaid_cents ?? 0) + (budget.bonus_reserved_cents ?? 0) + (budget.prize_reserved_cents ?? 0), pct) : 0;
@@ -354,7 +355,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   };
   /*
     Propuestas (12/11/2026): el artista ve quién propone —nombre, foto y @ con enlace a su perfil— además de sus cifras
-    (views medias, seguidores, país de su audiencia, nichos). Antes (07/11) iba anónimo hasta aceptar.
+    (mediana de views, seguidores, país de su audiencia, nichos). Antes (07/11) iba anónimo hasta aceptar.
   */
   const statsLine = (uid: string) => {
     const m = main(uid) as (CreatorAccount & { followers?: number | null }) | null;
@@ -367,7 +368,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
         {m ? (
           <>
             {m.url ? <a href={m.url} target="_blank" rel="noreferrer" className="font-medium text-brand hover:underline">@{m.handle}</a> : <span className="font-medium text-foreground/80">@{m.handle}</span>}
-            {` · ${formatNumber(m.median_views_30d)} views medias${m.followers != null ? ` · ${formatNumber(m.followers)} seguidores` : ""}`}
+            {` · ${formatNumber(m.median_views_30d)} views de mediana${m.followers != null ? ` · ${formatNumber(m.followers)} seguidores` : ""}`}
           </>
         ) : "sin cuenta"}
         {x?.city ? ` · ${x.city}` : ""}
@@ -387,7 +388,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
     const x = cr(uid);
     return (
       <p className="truncate text-xs text-muted">
-        {m ? `@${m.handle} · ${formatNumber(m.median_views_30d)} views medias` : "sin cuenta"}
+        {m ? `@${m.handle} · ${formatNumber(m.median_views_30d)} views de mediana` : "sin cuenta"}
         {x?.niches?.length ? ` · ${x.niches.map(nicheLabel).join(", ")}` : ""}
         {m?.url ? <> · <a href={m.url} target="_blank" rel="noreferrer" className="text-brand hover:underline">ver perfil</a></> : null}
       </p>
@@ -655,7 +656,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                             {isCounter && a.decided_at ? ` · Contraoferta enviada${byWho(a) ? ` ${byWho(a)}` : ""} el ${formatDateTimeEs(a.decided_at)}.` : ""}
                           </p>
                           {/* Solo en la app de iOS, un «Reportar» discreto (App Store 1.2; C8 / A12 de la auditoría de Joan). */}
-                          {iosApp && <div className="mt-2"><ReportButton target="creator" id={a.creator_id} /></div>}
+                          <div className="mt-2"><ReportButton target="creator" id={a.creator_id} /></div>
                           {!ritmyaPicks && <div className="mt-3"><ProposalDecision applicationId={a.id} status={a.status} range={grossRange(a.creator_id, a.platform, a.format)} rangeLabel={rangeLabel(a.format)} proposedCents={gp(a.proposed_cents)} freeCents={gp(free)} blocked={openNo ?? fullNo} acceptBlocked={acceptBudgetProblem(free, a.proposed_cents)} suggestedCents={gp(suggested)} bonusPct={legacyBonus && commissions ? LEGACY_BONUS_PCT : null} bonusPoolLeftCents={gp(poolLeft)} maxPerCreator={c.max_videos_per_creator} minCents={toOrgPrice(flow.block_below_range && a.band_min_cents != null ? Math.max(MIN_PRICE_CENTS, a.band_min_cents) : MIN_PRICE_CENTS, pct)} maxCents={a.band_max_cents != null ? toOrgPrice(a.band_max_cents, pct) : null} /></div>}
                         </li>
                       );

@@ -13,7 +13,7 @@ import type { OutreachLead, OutreachSearch, OutreachSeed } from "@/lib/database.
 /**
  * Agente de captación de creadores (Admin → Creadores → Captación).
  *  1. `discover`: lanza cada búsqueda activa en TikTok (Apify, un actor de búsqueda por hashtag o texto), agrupa los
- *     vídeos por autor y guarda a cada creador nuevo con su email de la bio (si lo publica), seguidores y media de views.
+ *     vídeos por autor y guarda a cada creador nuevo con su email de la bio (si lo publica), seguidores y mediana de views.
  *  2. `send`: escribe a los contactos nuevos con email (los de más seguidores primero) hasta el límite diario,
  *     y manda el recordatorio a quien no se ha registrado ni dado de baja pasados `follow_up_days`.
  *  3. `markSignups`: cruza los emails con las cuentas creadas para contar registros.

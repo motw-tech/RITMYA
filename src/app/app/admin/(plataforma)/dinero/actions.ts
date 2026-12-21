@@ -276,7 +276,7 @@ const statsSchema = z
     age_45: pct,
     countries: z.string().trim().max(300).optional(), // "ES 62, MX 12, AR 8"
     audience_country: z.string().trim().max(10).optional(),
-    // Views medias por vídeo para actualizar la cuenta de TikTok y el sugerido (#176).
+    // Mediana de views por vídeo para actualizar la cuenta de TikTok y el sugerido (#176).
     account_median: optionalInt(0, 1_000_000_000),
     apply_to_account: z.literal("1").optional(),
     // Periodo de las estadísticas: lo fija el equipo al revisar (el creador ya no lo escribe, #116).

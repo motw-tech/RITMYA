@@ -7,7 +7,8 @@ import { requireRole } from "@/lib/auth";
 import { getMyOrg, getOrgCampaignList } from "@/lib/orgs";
 import { CAMPAIGN_STATUS, OPEN_CAMPAIGN_STATES } from "@/lib/org-types";
 import { formatMoney, formatNumber } from "@/lib/pricing";
-import { campaignBar, toOrgGross } from "@/lib/economics";
+import { campaignBar, campaignSpentShownCents, toOrgGross } from "@/lib/economics";
+import { fetchAll } from "@/lib/paginate";
 import { canExtendBudget, upcomingPrizeReserveCents } from "@/lib/campaign-rules";
 import { formatDateEs } from "@/lib/dates";
 import { campaignServicePcts } from "@/lib/campaign-service";
@@ -28,10 +29,17 @@ export default async function ArtistCampaigns({ searchParams }: { searchParams: 
   // campaign_budget: «quedan» es lo mismo que «Libre» en la ficha, con lo comprometido descontado (vídeos en
   // revisión, aprobados sin pagar y bonus reservados), no solo lo gastado. Solo service_role: getMyOrg ya comprobó
   // que la persona es miembro de la organización.
-  const [campaigns, countRows] = await Promise.all([
+  const [campaigns, countRows, chargeRows] = await Promise.all([
     bundle ? getOrgCampaignList(bundle.org.id) : [],
     bundle ? createAdminClient().rpc("org_campaign_counts", { p_org: bundle.org.id }).then((r) => must(r, "contadores de las campañas") ?? []) : [],
+    // Cargos de cada campaña: «Gastado» cargo a cargo, como Saldo (pregunta 3 de Codex).
+    bundle ? fetchAll((from, to) => createAdminClient().from("org_transactions").select("campaign_id, kind, amount_cents, budget_used_cents").eq("org_id", bundle.org.id).not("budget_used_cents", "is", null).in("kind", ["charge", "adjustment"]).order("id").range(from, to)) : [],
   ]);
+  const chargesOf = (id: string) => chargeRows.filter((t) => t.campaign_id === id);
+  const spentShown = (id: string, spentNet: number, pct: number | null | undefined) => {
+    const txs = chargesOf(id);
+    return txs.some((t) => t.kind === "charge" && -t.amount_cents !== t.budget_used_cents) ? toOrgGross(spentNet, pct) : campaignSpentShownCents(txs, pct);
+  };
   const countsBy = new Map(countRows.map((r) => [r.campaign_id, r]));
   const ZERO = { requested: 0, countered: 0, accepted: 0, submitted: 0, changes_requested: 0, approved: 0, views: 0, publications_review: 0, budget: null };
   const countsOf = (id: string) => countsBy.get(id) ?? ZERO;
@@ -59,7 +67,7 @@ export default async function ArtistCampaigns({ searchParams }: { searchParams: 
   // Cada campaña con su % de servicio (fijado al crearla, 05/12/2026); el resumen suma lo de cada una.
   const pcts = await campaignServicePcts(campaigns, () => bundle?.org.service_pct);
   const pctOf = (id: string) => pcts.get(id) ?? bundle?.org.service_pct;
-  const paidGross = campaigns.reduce((a, c) => a + (toOrgGross(budgetOf(c.id)?.spent_cents ?? 0, pctOf(c.id)) ?? 0), 0);
+  const paidGross = campaigns.reduce((a, c) => a + spentShown(c.id, budgetOf(c.id)?.spent_cents ?? 0, pctOf(c.id)), 0);
   const cpm = totalViews > 0 && paidGross > 0 ? paidGross / totalViews * 1000 : null;
   const pendingIds = new Set(toReview.filter((x) => x.proposals || x.vids || x.pubsToReview || x.approval).map((x) => x.c.id));
   const isOwner = bundle?.membership.role === "owner";
@@ -73,7 +81,7 @@ export default async function ArtistCampaigns({ searchParams }: { searchParams: 
     const usedVideos = b ? b.spent_cents + (b.unpaid_cents ?? 0) + committed : 0;
     const bar = campaignBar(c.budget_cents, prizes, usedVideos, pct, committed);
     const closed = c.status === "finished" || c.status === "cancelled";
-    const spentGross = toOrgGross(b?.spent_cents ?? 0, pct);
+    const spentGross = spentShown(c.id, b?.spent_cents ?? 0, pct);
     // Como en la ficha: cerrada, sigue reservado lo que aún se puede pagar (vídeos aprobados por publicar, bonus y premios).
     const stillReserved = closed && b ? toOrgGross(b.pending_cents + (b.unpaid_cents ?? 0) + (b.bonus_reserved_cents ?? 0) + (b.prize_reserved_cents ?? 0), pct) : 0;
     const spentPct = bar && bar.total > 0 ? Math.min(100, Math.round((spentGross / bar.total) * 100)) : 0;

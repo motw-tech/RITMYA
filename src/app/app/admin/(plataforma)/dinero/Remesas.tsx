@@ -16,7 +16,6 @@ const BATCH_STATUS: Record<string, { label: string; tone: string }> = {
 };
 
 /** Últimos 4 caracteres a la vista (IBAN, NIF) para quien no paga cobros: sabe de quién es sin ver el dato entero. */
-const lastFour = (v: string) => (v ? `···${v.replace(/\s+/g, "").slice(-4)}` : "");
 
 /**
  * Admin → Cobros: pagar los cobros con factura recibida en una remesa SEPA (#56), con titular, IBAN y NIF a la vista.
@@ -55,7 +54,7 @@ export async function Remesas({ canPay }: { canPay: boolean }) {
     const c = creatorById.get(p.creator_id);
     const f = (c?.fiscal ?? {}) as { fiscal_name?: string; tax_id?: string; iban?: string };
     const net = p.net_cents ?? p.amount_cents;
-    return { id: p.id, creator: c?.display_name ?? p.creator_id.slice(0, 8), holder: f.fiscal_name ?? "—", iban: f.iban ? (canPay ? formatIban(f.iban) : lastFour(f.iban)) : "", ibanOk: isValidIban(f.iban), taxId: canPay ? (f.tax_id ?? "") : lastFour(f.tax_id ?? ""), net: formatMoney(net), netCents: net, invoice: p.invoice_number, adyenRef: p.transfer_provider_ref, approvalPending: awaiting.has(p.id) };
+    return { id: p.id, creator: c?.display_name ?? p.creator_id.slice(0, 8), holder: f.fiscal_name ?? "—", iban: f.iban ? formatIban(f.iban) : "", ibanOk: isValidIban(f.iban), taxId: f.tax_id ?? "", net: formatMoney(net), netCents: net, invoice: p.invoice_number, adyenRef: p.transfer_provider_ref, approvalPending: awaiting.has(p.id) };
   });
   const debtor = sepaDebtorFromEnv();
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Madrid" }).format(new Date());
@@ -65,7 +64,7 @@ export async function Remesas({ canPay }: { canPay: boolean }) {
       <p className="mb-3 text-xs text-muted">
         Cobros con la factura recibida, listos para pagar. Genera el fichero SEPA (pain.001), súbelo a la banca online de {debtor ? `la cuenta ${formatIban(debtor.iban)}` : "Ritmya"} y, cuando el banco lo ejecute, confirma la remesa: los cobros pasan a pagados con la referencia de la remesa y avisamos a cada creador.
       </p>
-      {!canPay && <p className="mb-3 text-xs text-muted">Solo puedes consultar: generar, enviar, confirmar o anular remesas y pagar con Adyen exige el permiso «Pagar cobros». IBAN y NIF se muestran enmascarados.</p>}
+      {!canPay && <p className="mb-3 text-xs text-muted">Solo puedes consultar: generar, enviar, confirmar o anular remesas y pagar con Adyen exige el permiso «Pagar cobros».</p>}
       {rows.length ? <RemesaForm rows={rows} defaultDate={today} sepaReady={!!debtor} adyen={!!adyenPayoutsConfig()} canPay={canPay} /> : <p className="text-sm text-muted">No hay cobros con factura recibida pendientes de pagar.</p>}
       {batches?.length ? (
         <div className="mt-5 border-t border-border pt-4">

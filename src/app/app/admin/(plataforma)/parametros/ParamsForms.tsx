@@ -169,8 +169,8 @@ export function RemeasurePanel() {
     });
   return (
     <div className="space-y-3 text-sm">
-      <p className="text-muted">Vuelve a leer con Chartex todas las cuentas de TikTok con la regla de ahora (últimos 30 días, solo vídeos con canción y sin publicidad). Cambia la media y con ella el rango por tramos de cada creador en las campañas y su sugerido de referencia; también trae su foto de TikTok si no ha subido una suya. Tarda unos segundos por cuenta; no cierres la página hasta que termine.</p>
-      <ConfirmButton label="Volver a medir todas" className="btn-primary text-xs" pending={pending} confirmLabel="Sí, volver a medir" effect="Se vuelven a leer todas las cuentas de TikTok y cambian la media, el rango por tramos y el sugerido de cada creador (se respetan los sugeridos fijados a mano y las fotos que haya subido el creador)." onConfirm={run} />
+      <p className="text-muted">Vuelve a leer con Chartex todas las cuentas de TikTok con la regla de ahora (últimos 30 días, solo vídeos con canción y sin publicidad). Cambia la mediana y con ella el rango por tramos de cada creador en las campañas y su sugerido de referencia; también trae su foto de TikTok si no ha subido una suya. Tarda unos segundos por cuenta; no cierres la página hasta que termine.</p>
+      <ConfirmButton label="Volver a medir todas" className="btn-primary text-xs" pending={pending} confirmLabel="Sí, volver a medir" effect="Se vuelven a leer todas las cuentas de TikTok y cambian la mediana, el rango por tramos y el sugerido de cada creador (se respetan los sugeridos fijados a mano y las fotos que haya subido el creador)." onConfirm={run} />
       {progress && (
         <div className="rounded-lg border border-border p-3 text-xs" role="status">
           <p>{progress.done ? "Terminado" : "Midiendo…"}: <strong>{progress.measured}</strong> medidas{progress.total != null ? ` de ${progress.total}` : ""}{progress.failed.length ? ` · ${progress.failed.length} no se han podido leer` : ""}.</p>

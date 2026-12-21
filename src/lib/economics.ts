@@ -368,6 +368,16 @@ export function orgCpmToNet(grossEur: number | null, currentNetEur: number | nul
 }
 
 /**
+ * «Gastado» de una campaña como lo ve el artista (pregunta 3 de Codex, 21/12/2026): cada cargo (vídeo, bonus, premio y
+ * sus anulaciones) se pasa a bruto y se redondea por separado, y luego se suma. Es la misma regla que Saldo y facturas
+ * (orgTxShownCents), así que las tres cifras cuadran al céntimo. Antes se convertía la suma de netos y podía diferir unos
+ * céntimos (3 vídeos de 33,33 € netos al 20 %: 124,98 € en Saldo y 124,99 € en la campaña).
+ */
+export function campaignSpentShownCents(txs: { budget_used_cents: number | null }[], servicePct: number | null | undefined): number {
+  return txs.reduce((sum, t) => sum + (t.budget_used_cents ? toOrgGross(t.budget_used_cents, servicePct) : 0), 0);
+}
+
+/**
  * Importe de un movimiento de la organización tal como lo ve el artista, o null si no se le enseña: los ingresos (y
  * sus anulaciones) por lo que se pagó; el servicio de Ritmya (y su anulación) no se enseña; el resto (vídeos, premios,
  * ajustes, devoluciones y servicios contratados, que se cobran en neto: charge_campaign_service_fee) en bruto. `reversedKind` = tipo del movimiento que anula (si es una anulación).

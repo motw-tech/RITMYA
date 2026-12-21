@@ -13,7 +13,7 @@ import { Conciliacion } from "./Conciliacion";
 import { must, mustCount } from "@/lib/must";
 import { creatorNames } from "@/lib/admin-data";
 import { invoiceFree } from "@/lib/creator/validation";
-import { isRevolutIban, maskIban } from "@/lib/creator/fiscal";
+import { isRevolutIban } from "@/lib/creator/fiscal";
 import { formatIban } from "@/lib/invoices";
 import { adminPayoutStatusText, waitingFor } from "@/lib/admin-labels";
 import { payoutBreakdown } from "@/lib/money";
@@ -136,7 +136,7 @@ export default async function AdminMoney({ searchParams }: { searchParams: Promi
                       <span className={`badge ml-2 ${p.status === "paid" ? "bg-ok/15 text-ok" : p.status === "rejected" ? "bg-danger/15 text-danger" : "bg-warn/15 text-warn"}`}>{adminPayoutStatusText(p)}</span>
                     </p>
                     <p className="text-xs text-muted">
-                      {p.method === "paypal" ? <><strong className="break-all text-foreground">PayPal {canPay ? (p.destination ?? paypalOf.get(p.creator_id) ?? "—") : "(oculto)"}</strong> (particular, sin factura) · </> : p.destination ? <>IBAN <strong className="select-all whitespace-nowrap font-mono text-foreground">{canPay ? formatIban(p.destination) : maskIban(p.destination)}</strong>{isRevolutIban(p.destination) ? (p.destination_revtag ? <> (Revolut <strong className="select-all text-foreground">@{p.destination_revtag}</strong>)</> : " (Revolut)") : ""}{particular.has(p.creator_id) ? " (particular, sin factura)" : ""} · </> : null}
+                      {p.method === "paypal" ? <><strong className="break-all text-foreground">PayPal {p.destination ?? paypalOf.get(p.creator_id) ?? "—"}</strong> (particular, sin factura) · </> : p.destination ? <>IBAN <strong className="select-all whitespace-nowrap font-mono text-foreground">{formatIban(p.destination)}</strong>{isRevolutIban(p.destination) ? (p.destination_revtag ? <> (Revolut <strong className="select-all text-foreground">@{p.destination_revtag}</strong>)</> : " (Revolut)") : ""}{particular.has(p.creator_id) ? " (particular, sin factura)" : ""} · </> : null}
                       Pedido el {formatDateTimeEs(p.requested_at)}
                       {p.status === "invoice_received" ? ` · factura recibida ${waitingFor(p.invoice_received_at ?? p.updated_at)}` : ""}
                       {p.paid_at ? ` · pagado el ${formatDateTimeEs(p.paid_at)}${p.paid_by ? ` por ${payerName.get(p.paid_by) ?? "alguien del equipo"}` : ""}` : ""}

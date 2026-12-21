@@ -134,7 +134,7 @@ function CampaignVideos({ c, app, videos, userId, flow, editable, upload, profil
             {c.max_videos_per_creator != null ? ` · ${used} de ${c.max_videos_per_creator} vídeos` : ""}
           </p>
           {editable && app?.bonus_target_views && app.bonus_cents ? (
-            <p className="text-xs text-subtle">Bonus: <strong className="text-brand">+{formatMoney(app.bonus_cents)}</strong> por cada vídeo que llegue a {formatNumber(app.bonus_target_views)} views a los {flow.bonus_day} días ({Number(app.bonus_multiplier ?? 2).toLocaleString("es-ES")}× tu media) y siga publicado.</p>
+            <p className="text-xs text-subtle">Bonus: <strong className="text-brand">+{formatMoney(app.bonus_cents)}</strong> por cada vídeo que llegue a {formatNumber(app.bonus_target_views)} views a los {flow.bonus_day} días ({Number(app.bonus_multiplier ?? 2).toLocaleString("es-ES")}× tu mediana) y siga publicado.</p>
           ) : null}
         </div>
         {canSubmit && !maxReached && <VideoSubmit campaignId={c.id} userId={userId} platform={platform} compact={videos.length > 0} />}

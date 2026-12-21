@@ -33,6 +33,6 @@ describe("mergePanel (N6: textos del panel guardados frente a los del código)",
 
   it("la Ayuda por defecto no repite los textos que Joan marcó como erróneos", () => {
     const all = JSON.stringify([DEFAULT_PANEL.help_faq, DEFAULT_PANEL.help_guides, DEFAULT_PANEL.help_rules]);
-    for (const bad of ["Cuentas vinculadas", "Mi dinero", "Ninguna si esperas", "te asigna", "para siempre", "código en la bio", "mediana"]) expect(all).not.toContain(bad);
+    for (const bad of ["Cuentas vinculadas", "Mi dinero", "Ninguna si esperas", "te asigna", "para siempre", "código en la bio", "media de views", "views medias"]) expect(all).not.toContain(bad);
   });
 });

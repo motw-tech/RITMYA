@@ -1,5 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
+import { announceEvent } from "@/lib/push/broadcast";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -52,8 +54,10 @@ export async function publishEvent(input: { id: string; version?: string }): Pro
   if (!ev) return { ok: false, error: p.data.version ? CHANGED : "El evento ya no está en revisión o acaba de cambiar: recarga." };
   await audit(g.s.userId, "event.published", "event", ev.id);
   await notifyOrg(ev.org_id, `Evento publicado: ${ev.title}`, `Ritmya ha revisado y publicado «${ev.title}». Los creadores ya pueden verlo y apuntarse; te avisamos de cada solicitud.`, orgEventHref(ev.id), { kind: "event" });
+  // Aviso a los creadores aprobados (B2), como al publicar una campaña.
+  after(() => announceEvent(ev.id));
   refresh(ev.id);
-  return { ok: true, info: "Publicado. Avisamos a la organización." };
+  return { ok: true, info: "Publicado. Avisamos a la organización y a los creadores." };
 }
 
 /** Devuelve el evento a la organización (vuelve a borrador) con lo que tiene que cambiar. */

@@ -11,7 +11,7 @@ import { cpmEurText } from "@/lib/site-content";
 export async function generateMetadata(): Promise<Metadata> {
   // SEO de la página de artistas (auditoría de Joan, 05/12/2026): la home es para influencers y esta, para artistas.
   return pageMetadata("artistas", {
-    title: `Campañas de música en TikTok con CPM máximo estimado de ${cpmText} · RITMYA`,
+    title: `Campañas de música en TikTok con CPM medio estimado de ${cpmText} · RITMYA`,
     absoluteTitle: true,
     description: ARTISTS_DESCRIPTION,
     keywords: ARTISTS_KEYWORDS,
@@ -33,7 +33,7 @@ export default async function ArtistasPage() {
       <Hero
         eyebrow={meta.eyebrow || "Para artistas y sellos"}
         title={meta.title || "Agiliza tus campañas y deja de pagar de más."}
-        intro={meta.intro || `Lanza tu canción con influencers reales. Tú decides a quién pagas y cuánto. Solo pagas los vídeos que apruebas. CPM máximo estimado de ${cpmText}.`}
+        intro={meta.intro || `Lanza tu canción con influencers reales. Tú decides a quién pagas y cuánto. Solo pagas los vídeos que apruebas. CPM medio estimado de ${cpmText}.`}
       >
         <Link href="/registro?tipo=artista" className="btn-primary btn-lg">
           Lanzar mi campaña <Arrow dir="up-right" />
@@ -49,9 +49,9 @@ export default async function ArtistasPage() {
             { title: "Influencers con cara", text: "Audiencia propia, no cuentas de edits. Ves sus métricas reales y un resumen de su contenido antes de aceptar su propuesta." },
             { title: "Tú decides a quién pagas", text: "Tú decides a qué influencer quieres pagar y cuánto quieres pagarle a cada uno: aceptas su precio, haces una contraoferta o rechazas." },
             { title: "Tu dinero no sale hasta que apruebas", text: "Cada influencer publica su vídeo siguiendo tu brief y pega el enlace. Comprobamos que es de su cuenta; solo se descuenta cuando apruebas el vídeo, al precio que viste en la propuesta." },
-            { title: `CPM máximo estimado de ${cpmText}`, text: "Los rangos de precio van según el alcance de cada perfil, así que no pagas de más. Un perfil con muchas visitas puede pedir lo que vale." },
+            { title: `CPM medio estimado de ${cpmText}`, text: "Los rangos de precio van según el alcance de cada perfil, así que no pagas de más. Un perfil con muchas visitas puede pedir lo que vale." },
             { title: "Todo en tu panel", text: "Propuestas, influencers dentro, vídeos, lo que queda y lo comprometido de cada campaña, en una pantalla y con tu equipo." },
-            { title: "Bolsa de premios", text: `El ${formatPct(commissions.prize_pool_pct)} de cada campaña${Number(commissions.prize_pool_max_eur) > 0 ? ` (hasta ${Number(commissions.prize_pool_max_eur).toLocaleString("es-ES")} € por campaña)` : ""} premia a los 3 vídeos que más rinden frente a la media de su influencer (${formatPct(commissions.prize_first_pct)}, ${formatPct(commissions.prize_second_pct)} y ${formatPct(commissions.prize_third_pct)}). Lo que no se adjudique vuelve a tu saldo.` },
+            { title: "Bolsa de premios", text: `El ${formatPct(commissions.prize_pool_pct)} de cada campaña${Number(commissions.prize_pool_max_eur) > 0 ? ` (hasta ${Number(commissions.prize_pool_max_eur).toLocaleString("es-ES")} € por campaña)` : ""} premia a los 3 vídeos que más rinden frente a la mediana de views de su influencer (${formatPct(commissions.prize_first_pct)}, ${formatPct(commissions.prize_second_pct)} y ${formatPct(commissions.prize_third_pct)}). Lo que no se adjudique vuelve a tu saldo.` },
           ]}
         />
       </Section>

@@ -318,7 +318,7 @@ export function proposalRangeFor(
 export const CAMPAIGN_CPM_LIMITS = { min: 0.1, max: 1000 } as const;
 
 /**
- * Precio por vídeo en una campaña con CPM (misma regla que cpm_price_cents en SQL): media de views / 1000 × CPM,
+ * Precio por vídeo en una campaña con CPM (misma regla que cpm_price_cents en SQL): mediana de views / 1000 × CPM,
  * redondeado a múltiplos de round_to_eur y entre min_eur y max_eur. Sin factor de audiencia (el CPM lo fija el
  * artista). null sin media o sin CPM.
  */
@@ -336,7 +336,7 @@ export function cpmPriceCents(
 }
 
 /**
- * Media de views que cuenta para el precio con CPM (y para el ranking): la misma que creator_reference_median en SQL
+ * Mediana de views que cuenta para el precio con CPM (y para el ranking): la misma que creator_reference_median en SQL
  * (cuentas medidas de la red del producto; primero las vinculadas, luego la red de la propuesta, luego TikTok).
  */
 export function cpmMedianFor(accounts: { platform: string; median_views_30d: number | null; link_status?: string | null }[], platform: string): number | null {

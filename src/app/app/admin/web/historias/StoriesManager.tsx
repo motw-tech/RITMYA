@@ -51,7 +51,7 @@ export function StoriesManager({ initial, hasDraft, version, navLinks }: { initi
                   )}
                 </Field>
                 <Field label={k.kind === "result" ? "Artista" : "Nombre del creador"}>{(p) => <input {...p} className="input" maxLength={60} value={k.title} onChange={(e) => card(i, { title: e.target.value })} />}</Field>
-                <Field className="sm:col-span-2" label={k.kind === "result" ? "Canción / campaña" : "Quién es (p. ej. “Creadora · 120K views de media”)"}>
+                <Field className="sm:col-span-2" label={k.kind === "result" ? "Canción / campaña" : "Quién es (p. ej. “Creadora · 120K views de mediana”)"}>
                   {(p) => <input {...p} className="input" maxLength={80} value={k.subtitle} onChange={(e) => card(i, { subtitle: e.target.value })} />}
                 </Field>
                 <Field className="sm:col-span-2" label="Texto alternativo de la imagen" help={k.kind === "result" ? "P. ej. “Portada de Canción de Artista”. Vacío = decorativa." : "P. ej. “Foto de Laura”. Vacío = decorativa."}>

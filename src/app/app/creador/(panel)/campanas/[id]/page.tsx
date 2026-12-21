@@ -22,7 +22,7 @@ import { LeaveButton } from "./LeaveButton";
 import { BonusHint } from "@/components/app/creator/BonusHint";
 import { getCampaignFlow } from "@/lib/campaign-settings";
 import { formatDateEs, formatDateTimeEs } from "@/lib/dates";
-import { isAppRequest, isIosAppRequest } from "@/lib/in-app";
+import { isAppRequest } from "@/lib/in-app";
 import { ReportButton } from "@/components/app/ReportButton";
 import { SUSPENDED_TEXT } from "@/lib/creator/server";
 import { LinkifiedText } from "@/components/app/LinkifiedText";
@@ -55,7 +55,7 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
   const { c, app } = v;
   const bundle = await bundleP;
   const net = creatorFacingBudget(c.budget_cents, Number(c.platform_pct));
-  const [flow, prizes, commissions, pcts, inApp, iosApp] = await Promise.all([flowP, v.extra.prizes, getCommissions(), campaignPctsFor([c]), isAppRequest(), isIosAppRequest()]);
+  const [flow, prizes, commissions, pcts, inApp] = await Promise.all([flowP, v.extra.prizes, getCommissions(), campaignPctsFor([c]), isAppRequest()]);
   // Barra con el total que puso el artista: premios desde el inicio y lo usado en vídeos (docs/precios-y-comisiones.md).
   const prizesNet = prizeReservedCents(c);
   const bar = campaignBar(c.budget_cents, prizesNet, Math.max(0, v.spent - prizesNet), pcts.get(c.id) ?? 20);
@@ -195,7 +195,7 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
             )}
             {leave && <div className="text-center">{leave}</div>}
             {/* Solo en la app de iOS, un «Reportar» discreto (App Store 1.2; C8 / A12 de la auditoría de Joan). */}
-            {iosApp && <div className="text-center"><ReportButton target="campaign" id={c.id} /></div>}
+            <div className="text-center"><ReportButton target="campaign" id={c.id} /></div>
             {outNotice}
             {collabStage && collabType && (
               <CollabSteps campaignId={c.id} userId={s.userId} type={collabType} stage={collabStage} clock={stageClock({ collab_stage: app!.collab_stage, stage_due_at: app!.stage_due_at, stage_expired_at: app!.stage_expired_at, stage_extended: app!.stage_extended }, new Date(), c.status === "paused")} steps={collabSteps} canSend={review === "approved" && !paused} />

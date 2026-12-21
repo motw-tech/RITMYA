@@ -50,7 +50,7 @@ export default async function CreatorStats() {
       <PageTitle title="Estadísticas" subtitle="Lo que has ganado y tu audiencia." />
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4">
-        <StatCard className="order-last col-span-2 md:order-none md:col-span-1" label="Views medias (30 días)" value={formatNumber(main?.median_views_30d)} hint={main ? `${platformLabel(main.platform)} · @${main.handle}` : "Conecta tu TikTok"} />
+        <StatCard className="order-last col-span-2 md:order-none md:col-span-1" label="Mediana de views (30 días)" value={formatNumber(main?.median_views_30d)} hint={main ? `${platformLabel(main.platform)} · @${main.handle}` : "Conecta tu TikTok"} />
         <StatCard label="Ganado por vídeos" value={formatMoney(totals.cents)} hint={`${totals.paid} ${totals.paid === 1 ? "vídeo abonado" : "vídeos abonados"} a tu saldo`} />
         <StatCard label="Ganado en premios" value={formatMoney(bonusTotal)} hint="Bolsa de premios y bonus" />
       </div>
