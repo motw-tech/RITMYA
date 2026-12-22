@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<!-- Capturas de App Store (versión de diciembre de 2026). 1290×2796 (iPhone 6,9"/6,7"). Se elige la pantalla con ?s=1..5
+     y se exporta con Edge sin ventana (appstore/exportar-capturas.ps1). Las pantallas recrean la app real (AppShell,
+     globals.css .vz-app) con datos inventados. -->
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@700;800;900&family=Plus+Jakarta+Sans:wght@500;600;700;800&family=JetBrains+Mono:wght@600&display=block" rel="stylesheet">
+<style>
+:root{--bg:#fbf8f3;--fg:#14213d;--navy2:#2a3757;--cream:#f4efe7;--muted:#5b6478;--border:#ece6dc;--brand:#ff5a36;--ink:#c7462a;--on:#160804;--seg:#ede6da;--ok:#15803d;--danger:#c0392b;--S:2.3}
+*{box-sizing:border-box;margin:0}
+html,body{width:1290px;height:2796px;overflow:hidden;font-family:'Plus Jakarta Sans',sans-serif;color:var(--fg)}
+svg{display:block;flex:none}
+.s{display:none;position:absolute;inset:0;overflow:hidden}
+.bgc{position:absolute;inset:0;background:radial-gradient(110% 60% at 0% 0%,#ff8a5c 0%,#ff5a36 42%,#e8345a 100%)}
+.bgc.alt{background:radial-gradient(110% 60% at 100% 0%,#ff8a5c 0%,#ff5a36 40%,#d92e63 100%)}
+.bgc.night{background:radial-gradient(110% 60% at 0% 0%,#2c3e6b 0%,#14213d 55%,#0b1326 100%)}
+.blob{position:absolute;border-radius:50%;filter:blur(10px);opacity:.35;background:#ffd2b8}
+.wave{position:absolute;left:0;right:0;opacity:.16}
+.head{position:absolute;left:100px;right:100px;top:150px;color:#fff;z-index:2}
+.kick{display:inline-flex;align-items:center;gap:16px;background:rgba(255,255,255,.18);border:2px solid rgba(255,255,255,.35);color:#fff;border-radius:999px;padding:14px 30px;font-weight:800;font-size:34px;letter-spacing:.02em;margin-bottom:40px}
+.head h1{font-family:'Outfit',sans-serif;font-weight:900;font-size:128px;line-height:.98;letter-spacing:-.035em}
+.head h1 em{font-style:normal;color:#160804;background:#fff;padding:0 22px;border-radius:26px;display:inline-block;transform:rotate(-2deg);margin-top:8px}
+.night .head h1 em,.head.n h1 em{color:#fff;background:var(--brand)}
+.head p{font-size:44px;line-height:1.32;margin-top:38px;font-weight:600;opacity:.95;max-width:1000px}
+/* Teléfono */
+.phone{position:absolute;left:171px;top:770px;width:948px;height:2004px;background:#0c0c0f;border-radius:150px;padding:22px;box-shadow:0 80px 140px rgba(40,6,10,.45),inset 0 0 0 4px #2b2b31;z-index:1}
+.phone.tl{transform:rotate(-3deg)}.phone.tr{transform:rotate(3deg)}
+.scr{width:904px;height:1960px;border-radius:128px;overflow:hidden;position:relative;background:var(--bg)}
+.app{position:absolute;left:0;top:0;width:393px;height:852px;transform:scale(var(--S));transform-origin:0 0;font-size:15px;background:var(--bg)}
+.isl{position:absolute;top:11px;left:50%;transform:translateX(-50%);width:124px;height:36px;border-radius:20px;background:#000;z-index:9}
+.sb{height:54px;display:flex;justify-content:space-between;align-items:center;padding:6px 34px 0 46px;font-weight:700;font-size:16px}
+.sb .r{display:flex;gap:6px;align-items:center}
+.hd{height:64px;display:flex;align-items:center;gap:12px;padding:0 20px}
+.logo{font-family:'Outfit',sans-serif;font-weight:800;font-size:22px;letter-spacing:-.03em;position:relative}
+.logo b{color:var(--brand);font-weight:800}
+.round{width:44px;height:44px;border-radius:50%;border:1px solid var(--border);background:#fff;display:flex;align-items:center;justify-content:center}
+.wal{margin-left:auto;height:44px;border-radius:999px;border:1px solid var(--border);background:#fff;padding:0 16px;display:flex;align-items:center;gap:8px;font-weight:700;font-size:15px}
+.plus{width:44px;height:44px;border-radius:50%;background:var(--fg);color:var(--cream);display:flex;align-items:center;justify-content:center;position:relative}
+.main{padding:8px 20px 0}
+h2.pt{font-size:30px;font-weight:800;letter-spacing:-.035em;line-height:1.1;margin-bottom:18px}
+.h2{font-size:17.25px;font-weight:800;letter-spacing:-.02em;margin-bottom:12px}
+.card{border-radius:18px;border:1px solid var(--border);background:#fff}
+.chips{display:flex;gap:8px;margin-bottom:16px}
+.chip{height:40px;border-radius:999px;border:1px solid var(--border);background:#fff;padding:0 15px;display:flex;align-items:center;gap:6px;font-size:14px;font-weight:600;white-space:nowrap}
+.chip.on{background:var(--fg);border-color:var(--fg);color:var(--cream)}
+.btn{min-height:52px;border-radius:14px;background:var(--brand);color:var(--on);font-size:16px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 20px}
+.btn.gh{background:#fff;border:1px solid var(--border);color:var(--fg)}
+.tag{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:5px 11px;font-size:12.5px;font-weight:600}
+.tag.navy{background:var(--fg);color:var(--cream)}
+.track{height:5px;border-radius:99px;background:var(--seg);overflow:hidden}.track i{display:block;height:100%;background:var(--brand);border-radius:99px}
+.muted{color:var(--muted)}
+.dark{border-radius:18px;background:var(--fg);color:var(--cream)}
+.cover{border-radius:16px;position:relative;overflow:hidden;flex:none}
+.cover::after{content:"";position:absolute;inset:0;background:radial-gradient(circle at 70% 25%,rgba(255,255,255,.35),transparent 45%)}
+.tabs{position:absolute;left:0;right:0;bottom:0;height:110px;background:#fff;border-top:1px solid var(--border);display:flex;padding-bottom:34px}
+.tabs>div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:12px;font-weight:600;color:var(--muted)}
+.tabs>div.on{color:var(--ink)}
+.tabs .c{justify-content:flex-start}
+.tabs .cc{width:64px;height:64px;border-radius:50%;background:var(--brand);color:var(--on);border:4px solid #fff;margin-top:-26px;box-shadow:0 8px 20px rgba(255,90,54,.35);display:flex;align-items:center;justify-content:center}
+.dot{position:absolute;width:9px;height:9px;border-radius:50%;background:var(--brand);border:2px solid #fff;right:-4px;top:-2px}
+.seg{display:flex;gap:2px;border-radius:16px;background:var(--seg);padding:4px}
+.seg>div{flex:1;min-height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:12.5px;font-weight:700;color:var(--muted);line-height:1.15;position:relative;padding:0 4px}
+.seg>div.on{background:#fff;color:var(--fg);box-shadow:0 1px 3px rgba(20,33,61,.1)}
+.seg .sd{position:absolute;width:8px;height:8px;border-radius:50%;background:var(--brand);top:6px;right:6px}
+.input{border:1px solid var(--border);border-radius:10px;background:#fff;min-height:48px;padding:0 14px;display:flex;align-items:center;font-size:15px}
+/* Etiquetas flotantes */
+.float{position:absolute;z-index:3;background:#fff;border-radius:44px;padding:30px 40px;display:flex;align-items:center;gap:26px;box-shadow:0 40px 80px rgba(40,6,10,.35);font-weight:800;font-size:44px;color:var(--fg);white-space:nowrap}
+.float small{display:block;font-size:30px;font-weight:600;color:var(--muted);margin-top:4px}
+.float .ic{width:96px;height:96px;border-radius:30px;display:flex;align-items:center;justify-content:center;flex:none}
+.float.dk{background:var(--fg);color:#fff}.float.dk small{color:#c9cfdd}
+</style></head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+ <defs>
+  <symbol id="i-list" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 12h8M8 15h5"/></symbol>
+  <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+  <symbol id="i-wallet" viewBox="0 0 24 24"><rect x="3" y="5.5" width="18" height="14" rx="3"/><path d="M21 10h-4a2.5 2.5 0 0 0 0 5h4"/></symbol>
+  <symbol id="i-dance" viewBox="0 0 24 24"><circle cx="13" cy="4.5" r="2"/><path d="M13 7.5 11 13l3 3v5M11 13l-3 2-2 4M12.5 9 17 11l2-3M12 9.5 8 9 6 6"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M9 21h6"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></symbol>
+  <symbol id="i-trophy" viewBox="0 0 24 24"><path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M9 21h6M10 17h4"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-bank" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7L11.5 6.8M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.5-1.5"/></symbol>
+ </defs>
+</svg>
+
+<template id="t-status"><div class="isl"></div><div class="sb"><span>9:41</span><span class="r"><svg width="18" height="12" viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1" fill="#14213d"/><rect x="5" y="5" width="3" height="7" rx="1" fill="#14213d"/><rect x="10" y="2.5" width="3" height="9.5" rx="1" fill="#14213d"/><rect x="15" y="0" width="3" height="12" rx="1" fill="#14213d"/></svg><svg width="27" height="13" viewBox="0 0 27 13"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="#14213d" opacity=".4"/><rect x="2" y="2" width="20" height="9" rx="2" fill="#14213d"/><rect x="24.5" y="4" width="2" height="5" rx="1" fill="#14213d" opacity=".4"/></svg></span></div></template>
+
+<!-- ===================== 1 · Campañas ===================== -->
+<section class="s" id="s1"><div class="bgc"></div>
+  <div class="blob" style="width:700px;height:700px;right:-260px;top:520px"></div>
+  <div class="head">
+    <div class="kick"><svg width="38" height="38" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><use href="#i-music"/></svg>Para creadores</div>
+    <h1>Cobra por crear<br><em>vídeos con música</em></h1>
+    <p>Artistas y sellos te pagan por usar su canción en TikTok e Instagram.</p>
+  </div>
+  <div class="phone"><div class="scr"><div class="app">
+    <div data-status></div>
+    <div class="hd"><div class="logo">ritmy<b>a</b></div>
+      <div class="wal"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-wallet"/></svg>360 €</div>
+      <div class="plus" style="margin-left:0"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><use href="#i-plus"/></svg></div></div>
+    <div class="main">
+      <h2 class="pt">Campañas</h2>
+      <div class="h2">Abiertas</div>
+      <div class="chips"><div class="chip on">Todas</div><div class="chip"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-dance"/></svg>Baile</div><div class="chip"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-mic"/></svg>Lip sync</div><div class="chip"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-camera"/></svg>Fotos</div></div>
+      <div class="card" style="padding:12px;margin-bottom:12px">
+        <div style="display:flex;gap:16px"><div class="cover" style="width:132px;height:132px;background:linear-gradient(135deg,#7b5cff,#ff5a8a)"></div>
+          <div style="flex:1;padding-top:2px"><span class="tag navy"><svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-trophy"/></svg>Hasta 300 € extra</span>
+            <div style="font-size:18px;font-weight:800;line-height:1.2;letter-spacing:-.02em;margin-top:6px">Noches de verano</div>
+            <div class="muted" style="font-size:14px;margin-top:2px;display:flex;align-items:center;gap:4px">Luna Vega · <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-dance"/></svg>Baile</div>
+            <div class="track" style="margin-top:10px"><i style="width:45%"></i></div>
+            <div class="muted" style="font-size:13px;margin-top:6px">45 % completada · Quedan 19 días</div></div></div>
+        <div class="btn" style="margin-top:12px">Participar</div></div>
+      <div class="card" style="padding:12px;margin-bottom:12px">
+        <div style="display:flex;gap:16px"><div class="cover" style="width:132px;height:132px;background:linear-gradient(135deg,#ffb347,#ff5a36)"></div>
+          <div style="flex:1;padding-top:2px">
+            <div style="font-size:18px;font-weight:800;line-height:1.2;letter-spacing:-.02em">Fuego lento</div>
+            <div class="muted" style="font-size:14px;margin-top:2px;display:flex;align-items:center;gap:4px">Dúo Marea · <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-mic"/></svg>Lip sync</div>
+            <div class="track" style="margin-top:10px"><i style="width:12%"></i></div>
+            <div class="muted" style="font-size:13px;margin-top:6px">12 % completada · Quedan 26 días</div></div></div>
+        <div class="btn" style="margin-top:12px">Participar</div></div>
+      <div class="card" style="padding:12px">
+        <div style="display:flex;gap:16px"><div class="cover" style="width:132px;height:132px;background:linear-gradient(135deg,#21d4fd,#2152ff)"></div>
+          <div style="flex:1;padding-top:2px"><span class="tag navy"><svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-trophy"/></svg>Hasta 150 € extra</span>
+            <div style="font-size:18px;font-weight:800;line-height:1.2;letter-spacing:-.02em;margin-top:6px">Otra vez tú</div>
+            <div class="muted" style="font-size:14px;margin-top:2px">Sara Alba · Baile o lip sync</div></div></div></div>
+    </div>
+    <div data-tabs="1"></div>
+  </div></div></div>
+  <div class="float" style="left:40px;top:2120px;transform:rotate(-4deg)"><div class="ic" style="background:#fff1ec"><svg width="56" height="56" fill="none" stroke="#ff5a36" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-music"/></svg></div><div>Campañas nuevas<small>de artistas y sellos</small></div></div>
+</section>
+
+<!-- ===================== 2 · Tu precio ===================== -->
+<section class="s" id="s2"><div class="bgc alt"></div>
+  <div class="blob" style="width:640px;height:640px;left:-280px;top:620px"></div>
+  <div class="head">
+    <h1>Tú pones<br><em>el precio</em></h1>
+    <p>Propón cuánto quieres cobrar por tu vídeo. El artista acepta o te hace una contraoferta.</p>
+  </div>
+  <div class="phone tr"><div class="scr"><div class="app">
+    <div data-status></div>
+    <div class="hd"><div class="round"><svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-back"/></svg></div>
+      <div class="wal"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-wallet"/></svg>360 €</div>
+      <div class="plus"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><use href="#i-plus"/></svg></div></div>
+    <div class="main">
+      <div class="muted" style="font-size:13px;display:flex;align-items:center;gap:5px"><svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-dance"/></svg>Baile · Quedan 19 días · 45 % completada</div>
+      <div style="display:flex;gap:12px;margin-top:12px;align-items:flex-start">
+        <div class="cover" style="width:80px;height:80px;background:linear-gradient(135deg,#7b5cff,#ff5a8a)"></div>
+        <div style="flex:1"><div style="font-size:24px;font-weight:800;line-height:1.1;letter-spacing:-.03em">Noches de verano</div><div class="muted" style="font-size:15px;margin-top:2px">Luna Vega</div>
+          <div style="color:var(--ink);font-size:15px;font-weight:600;margin-top:4px;display:flex;align-items:center;gap:4px"><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-music"/></svg>Sonido</div></div>
+        <div style="width:56px;text-align:center;font-size:11px;font-weight:600"><div style="width:48px;height:48px;border-radius:50%;background:var(--fg);color:var(--cream);display:flex;align-items:center;justify-content:center;margin:0 auto 4px"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-dance"/></svg></div>Baile</div></div>
+      <div class="card" style="padding:20px;margin-top:16px">
+        <div style="font-size:15px;font-weight:700">Tu precio por vídeo</div>
+        <div style="font-size:56px;font-weight:800;line-height:1;letter-spacing:-.04em;margin-top:8px">120 €</div>
+        <div class="muted" style="font-size:15px;margin-top:8px">Recibes 108 €</div>
+        <div style="display:flex;gap:14px;align-items:center;margin-top:20px"><div class="input" style="width:104px;min-height:42px;font-weight:600">120</div>
+          <div style="flex:1;height:8px;border-radius:99px;background:linear-gradient(90deg,#ff5a36 62%,#ece6dc 62%);position:relative"><span style="position:absolute;left:62%;top:50%;width:22px;height:22px;border-radius:50%;background:#ff5a36;border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.2);transform:translate(-50%,-50%)"></span></div></div></div>
+      <div class="btn" style="margin-top:16px"><svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-dance"/></svg>Participar por 120 €</div>
+      <div class="muted" style="font-size:14px;text-align:center;margin-top:10px">El artista acepta o te hace una contraoferta.</div>
+      <div class="dark" style="padding:14px 16px;margin-top:16px;display:flex;gap:12px;align-items:center;font-size:15px;font-weight:600"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-trophy"/></svg>Hasta 300 € extra si tu vídeo es de los que mejor funcionan</div>
+    </div>
+    <div data-tabs="2"></div>
+  </div></div></div>
+  <div class="float" style="right:40px;top:2330px;transform:rotate(3deg)"><div class="ic" style="background:#e6f4ea"><svg width="58" height="58" fill="none" stroke="#15803d" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><use href="#i-check"/></svg></div><div>Propuesta aceptada<small>Luna Vega · 120 € por vídeo</small></div></div>
+</section>
+
+<!-- ===================== 3 · Publica ===================== -->
+<section class="s" id="s3"><div class="bgc"></div>
+  <div class="blob" style="width:620px;height:620px;right:-240px;top:700px"></div>
+  <div class="head">
+    <h1>Publica y<br><em>pega el enlace</em></h1>
+    <p>Sube el vídeo a tu cuenta. Nosotros comprobamos la publicación y te avisamos.</p>
+  </div>
+  <div class="phone tl"><div class="scr"><div class="app">
+    <div data-status></div>
+    <div class="hd"><div class="logo">ritmy<b>a</b></div>
+      <div class="wal"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-wallet"/></svg>360 €</div>
+      <div class="plus"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><use href="#i-plus"/></svg></div></div>
+    <div class="main">
+      <h2 class="pt">Mis campañas</h2>
+      <div class="seg"><div>Solicitudes</div><div>Ofertas</div><div class="on" style="flex-grow:1.8">Pendientes de publicar<span class="sd"></span></div><div>Terminadas</div></div>
+      <div class="card" style="padding:16px;margin-top:16px">
+        <div style="display:flex;justify-content:space-between;gap:10px"><div><div style="font-size:17px;font-weight:800;letter-spacing:-.02em">Noches de verano</div><div class="muted" style="font-size:14px;margin-top:2px;display:flex;gap:4px;align-items:center">Luna Vega · <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-dance"/></svg>Baile</div></div><div style="font-size:24px;font-weight:800;letter-spacing:-.03em">120 €</div></div>
+        <div class="dark" style="padding:12px 16px;margin-top:12px"><div style="font-size:14px;display:flex;gap:6px;align-items:center"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-clock"/></svg>Te quedan para publicarlo</div><div style="font-size:36px;font-weight:800;letter-spacing:-.03em;margin-top:2px">48 h</div><div style="height:6px;border-radius:99px;background:var(--navy2);margin-top:8px;overflow:hidden"><i style="display:block;width:66%;height:100%;background:var(--brand);border-radius:99px"></i></div></div>
+        <div style="font-size:14px;font-weight:600;margin-top:14px">Enlace de tu TikTok</div>
+        <div class="input" style="margin-top:8px;border-color:var(--brand);box-shadow:0 0 0 3px rgba(255,90,54,.15);font-size:14px">tiktok.com/@maria.baila/video/7451…</div>
+        <div class="btn" style="margin-top:10px">Enviar vídeo</div>
+        <div style="color:var(--ink);font-size:14px;font-weight:600;margin-top:8px;min-height:36px;display:flex;align-items:center">Ver requisitos de la campaña</div>
+      </div>
+      <div class="card" style="padding:16px;margin-top:12px;display:flex;justify-content:space-between;align-items:center"><div><div style="font-size:17px;font-weight:800">Fuego lento</div><div class="muted" style="font-size:14px">Dúo Marea · Lip sync</div></div><div style="font-size:24px;font-weight:800">90 €</div></div>
+    </div>
+    <div data-tabs="3"></div>
+  </div></div></div>
+  <div class="float dk" style="right:40px;top:610px;transform:rotate(3deg)"><div class="ic" style="background:#ff5a36"><svg width="56" height="56" fill="none" stroke="#160804" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><use href="#i-check"/></svg></div><div>Vídeo verificado<small>Te avisamos al aprobarlo</small></div></div>
+</section>
+
+<!-- ===================== 4 · Cartera ===================== -->
+<section class="s" id="s4"><div class="bgc alt"></div>
+  <div class="blob" style="width:640px;height:640px;left:-260px;top:900px"></div>
+  <div class="head">
+    <h1>Cobra en<br><em>tu cartera</em></h1>
+    <p>Cada vídeo aprobado suma. Lo retiras por transferencia a tu banco.</p>
+  </div>
+  <div class="phone tr"><div class="scr"><div class="app">
+    <div data-status></div>
+    <div class="hd"><div class="round"><svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-back"/></svg></div>
+      <div class="wal"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-wallet"/></svg>1.250 €</div>
+      <div class="plus"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><use href="#i-plus"/></svg></div></div>
+    <div class="main">
+      <h2 class="pt">Mi cartera</h2>
+      <div class="dark" style="padding:20px">
+        <div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:15px;font-weight:600;opacity:.85">Total en tu cartera</span><span style="width:40px;height:40px;border-radius:50%;border:1px solid rgba(244,239,231,.3);display:flex;align-items:center;justify-content:center;font-weight:700">?</span></div>
+        <div style="font-size:44px;font-weight:800;letter-spacing:-.04em;line-height:1.1;margin-top:2px">1.250 €</div>
+        <div style="font-size:14px;margin-top:8px">
+          <div style="display:flex;justify-content:space-between;padding:10px 0;border-top:1px solid rgba(244,239,231,.15)"><span style="opacity:.85">De campañas de hace más de 30 días</span><b>800 €</b></div>
+          <div style="display:flex;justify-content:space-between;padding:10px 0;border-top:1px solid rgba(244,239,231,.15)"><span style="opacity:.85">De campañas de hace menos de 30 días</span><b>450 €</b></div>
+          <div style="display:flex;justify-content:space-between;padding:10px 0;border-top:1px solid rgba(244,239,231,.15)"><span style="opacity:.85">Ya cobrado en anteriores retiros</span><b>2.300 €</b></div></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px">
+          <div class="btn" style="flex-direction:column;min-height:76px;gap:2px;padding:8px 10px;text-align:center"><span style="font-size:15px;font-weight:800">Cobro anticipado</span><span style="font-size:11.5px;font-weight:500">Cobra todo ya · 7,5 %</span></div>
+          <div class="btn" style="flex-direction:column;min-height:76px;gap:2px;padding:8px 10px;text-align:center"><span style="font-size:15px;font-weight:800">Sin comisión</span><span style="font-size:11.5px;font-weight:500">Desde 50 €</span></div></div></div>
+      <div class="card" style="margin-top:16px;overflow:hidden">
+        <div style="padding:12px 16px;display:flex;justify-content:space-between;font-weight:600"><span>Movimientos</span><span class="muted" style="font-size:14px;display:flex;gap:6px;align-items:center">12 <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" style="transform:rotate(180deg)"><use href="#i-chev"/></svg></span></div>
+        <div style="padding:0 16px">
+          <div style="display:flex;justify-content:space-between;padding:10px 0;border-top:1px solid var(--border)"><div><div style="font-size:14px;font-weight:600">Vídeo aprobado · Noches de verano</div><div class="muted" style="font-size:12px">17 de diciembre · Disponible</div></div><b style="color:var(--ok)">+120 €</b></div>
+          <div style="display:flex;justify-content:space-between;padding:10px 0;border-top:1px solid var(--border)"><div><div style="font-size:14px;font-weight:600">Premio · Otra vez tú</div><div class="muted" style="font-size:12px">12 de diciembre · Disponible</div></div><b style="color:var(--ok)">+75 €</b></div>
+          <div style="display:flex;justify-content:space-between;padding:10px 0;border-top:1px solid var(--border)"><div><div style="font-size:14px;font-weight:600">Vídeo aprobado · Fuego lento</div><div class="muted" style="font-size:12px">9 de diciembre · Pendiente</div></div><b style="color:var(--ok)">+90 €</b></div>
+        </div></div>
+    </div>
+    <div data-tabs="0"></div>
+  </div></div></div>
+  <div class="float" style="right:46px;top:600px;transform:rotate(4deg)"><div class="ic" style="background:#e6f4ea"><svg width="56" height="56" fill="none" stroke="#15803d" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-wallet"/></svg></div><div>+120 €<small>Vídeo aprobado</small></div></div>
+</section>
+
+<!-- ===================== 5 · Artistas ===================== -->
+<section class="s" id="s5"><div class="bgc night"></div>
+  <div class="blob" style="width:700px;height:700px;right:-280px;top:560px;background:#ff5a36;opacity:.25"></div>
+  <div class="head n">
+    <div class="kick"><svg width="38" height="38" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><use href="#i-mic"/></svg>Para artistas y sellos</div>
+    <h1>Haz que tu canción<br><em>suene en TikTok</em></h1>
+    <p>Lanza una campaña, elige a los creadores y sigue las views en directo.</p>
+  </div>
+  <div class="phone tl" style="top:880px"><div class="scr"><div class="app">
+    <div data-status></div>
+    <div class="hd"><div class="round"><svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-back"/></svg></div></div>
+    <div class="main">
+      <div style="display:flex;gap:12px;align-items:center"><div class="cover" style="width:64px;height:64px;background:linear-gradient(135deg,#7b5cff,#ff5a8a)"></div>
+        <div><div style="font-size:24px;font-weight:800;letter-spacing:-.03em;line-height:1.1">Noches de verano</div><div class="muted" style="font-size:14px">Luna Vega · Baile · hasta el 31 dic.</div><span style="display:inline-block;margin-top:4px;border-radius:99px;padding:2px 10px;font-size:11px;font-weight:600;background:rgba(255,90,54,.15);color:var(--ink)">En marcha</span></div></div>
+      <div class="dark" style="padding:20px;margin-top:16px">
+        <div style="font-size:14px;opacity:.8">Views gracias a tu campaña</div>
+        <div style="font-size:40px;font-weight:800;letter-spacing:-.04em;line-height:1.1">1,2 M</div>
+        <div style="font-size:12px;opacity:.75">8 vídeos publicados · 12 creadores dentro</div>
+        <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-top:16px"><div><div style="font-size:20px;font-weight:800">Quedan 1.800 €</div><div style="font-size:12px;opacity:.75">de 3.000 €</div></div><div style="font-size:12px;opacity:.75">Completada al 40 %</div></div>
+        <div style="height:8px;border-radius:99px;background:var(--navy2);margin-top:8px;display:flex;overflow:hidden"><i style="width:40%;background:#ff5a36"></i><i style="width:10%;background:rgba(255,90,54,.4)"></i></div>
+        <div class="btn" style="margin-top:16px">Ver estadísticas</div></div>
+      <div style="border-radius:18px;border:1px solid var(--border);background:#fff;margin-top:16px">
+        <div class="seg" style="margin:12px 12px 0"><div class="on">Solicitudes<span class="sd"></span></div><div>Pendientes de publicar</div><div>Aprobaciones</div></div>
+        <div style="padding:14px 16px 16px">
+          <div style="border-radius:18px;border:1px solid var(--border);padding:14px">
+            <div style="display:flex;gap:10px;align-items:flex-start"><div style="width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,#ffb199,#ff5a36);flex:none"></div>
+              <div style="flex:1"><div style="font-weight:600">María Ruiz</div><div class="muted" style="font-size:12px;line-height:1.35"><b style="color:var(--ink);font-weight:500">@maria.baila</b> · 25 mil views medias · 80 mil seguidores · Madrid</div></div>
+              <div style="text-align:right"><div class="muted" style="font-size:11px">Baile · propone</div><div style="font-size:24px;font-weight:700;letter-spacing:-.03em;line-height:1">90 €</div><div class="muted" style="font-size:11px">por vídeo</div></div></div>
+            <div style="display:flex;gap:6px;margin-top:12px"><div class="btn" style="min-height:44px;font-size:13px;font-weight:600;padding:0 10px;flex:1.5;white-space:nowrap"><svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><use href="#i-check"/></svg>Aceptar 90 €</div><div class="btn gh" style="min-height:44px;font-size:13px;font-weight:600;padding:0 12px;flex:1">Contraoferta</div><div class="btn gh" style="min-height:44px;font-size:13px;font-weight:600;padding:0 10px;border:0;color:var(--danger)">Rechazar</div></div>
+          </div></div></div>
+    </div>
+    <div data-tabs="a"></div>
+  </div></div></div>
+  <div class="float" style="right:40px;top:700px;transform:rotate(4deg)"><div class="ic" style="background:#fff1ec"><svg width="56" height="56" fill="none" stroke="#ff5a36" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-eye"/></svg></div><div>1,2 M views<small>en 8 vídeos</small></div></div>
+</section>
+
+<script>
+const ic = (id, s, w) => `<svg width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"><use href="#i-${id}"/></svg>`;
+// Barra de abajo: 1 = Campañas (centro), 2 = Campañas (ficha), 3 = Mis campañas, 0 = ninguna, a = artista (Mis campañas).
+function tabs(k) {
+  const art = k === "a";
+  const left = k === "3" || art, center = k === "1" || k === "2";
+  return `<div class="tabs"><div class="${left ? "on" : ""}"><span style="position:relative">${ic("list", 24, left ? 2.1 : 1.8)}${k === "3" || art ? '<span class="dot"></span>' : ""}</span>Mis campañas</div>
+    <div class="c ${center ? "on" : ""}"><span class="cc">${art ? ic("plus", 30, 2.2) : ic("music", 26, 2.2)}</span>${art ? "Crear" : "Campañas"}</div>
+    <div>${ic("user", 24, 1.8)}Cuenta</div></div>`;
+}
+const st = document.getElementById("t-status").innerHTML;
+document.querySelectorAll("[data-status]").forEach((el) => (el.outerHTML = st));
+document.querySelectorAll("[data-tabs]").forEach((el) => (el.outerHTML = tabs(el.dataset.tabs)));
+const n = new URLSearchParams(location.search).get("s") || "1";
+document.getElementById("s" + n).style.display = "block";
+</script>
+</body></html>

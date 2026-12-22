@@ -1,0 +1,23 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "web-local",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["node_modules/next/dist/bin/next", "dev", "-p", "3100"],
+      "port": 3100
+    },
+    {
+      "name": "web-rediseno",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["D:/GitHub/Viralizamos/.claude/worktrees/rediseno/node_modules/next/dist/bin/next", "dev", "D:/GitHub/Viralizamos/.claude/worktrees/rediseno", "-p", "3110"],
+      "port": 3110
+    },
+    {
+      "name": "web-app-fluida",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["D:/GitHub/Viralizamos/.claude/worktrees/app-fluida/node_modules/next/dist/bin/next", "dev", "D:/GitHub/Viralizamos/.claude/worktrees/app-fluida", "-p", "3120"],
+      "port": 3120
+    }
+  ]
+}
