@@ -12,6 +12,8 @@ import { creatorNetCents, creatorShareCents } from "@/lib/economics";
 import { anonymizePrizeInfo, campaignPrizeInfo } from "@/lib/prize-data";
 import { myPrizeText } from "@/components/app/creator/AppPrizePool";
 import { PublishLink } from "./PublishLink";
+import { ChangeFormat } from "../campanas/[id]/ChangeFormat";
+import { isHeld, videoMoneyView } from "@/lib/creator/video-money";
 import { formatMoney } from "@/lib/pricing";
 import { reportError } from "@/lib/db";
 import { getMyCreator } from "@/lib/creators";
@@ -30,6 +32,8 @@ import { isAppRequest } from "@/lib/in-app";
 export const metadata = { title: "Mis campañas" };
 
 const SEGMENT_IDS = ["solicitudes", "ofertas", "pendientes", "terminadas"] as const;
+
+const TAG_TONE = { ok: "vz-app-tag-ok", review: "vz-app-tag-review", danger: "vz-app-tag-danger" };
 
 /** «hace 2 h», «hace 1 día»… */
 function since(iso: string | null): string {
@@ -59,7 +63,7 @@ export default async function MyCampaigns({ searchParams }: { searchParams: Prom
   const admin = createAdminClient();
   const supabase = await createClient();
   // Todo lo que no depende de otra consulta, a la vez (audio de Joan, 10/12/2026: la app «va lenta»).
-  const [sp, todo, bundle, { data: strikes }, { data: requested, error: e1 }, { data: videos, error: e2 }, inApp, { data: accepted }, { data: changeVids }, { data: boosts }] = await Promise.all([
+  const [sp, todo, bundle, { data: strikes }, { data: requested, error: e1 }, { data: videos, error: e2 }, inApp, { data: myApps }, { data: changeVids }, { data: boosts }, { data: moneyRows, error: e3 }] = await Promise.all([
     searchParams,
     creatorTodo(s.userId),
     getMyCreator(s.userId),
@@ -67,7 +71,7 @@ export default async function MyCampaigns({ searchParams }: { searchParams: Prom
     admin.from("campaign_applications").select("id, campaign_id, proposed_cents, markup_pct, format, created_at").eq("creator_id", s.userId).eq("status", "requested").order("created_at", { ascending: false }).limit(30),
     admin
       .from("campaign_videos")
-      .select("id, campaign_id, status, publication_status, views, created_at, org_comment")
+      .select("id, campaign_id, application_id, status, publication_status, views, created_at, org_comment")
       .eq("creator_id", s.userId)
       .in("status", ["submitted", "approved", "rejected"])
       .is("replaced_by", null)
@@ -75,17 +79,22 @@ export default async function MyCampaigns({ searchParams }: { searchParams: Prom
       .limit(40),
     isAppRequest(),
     // Lo que cobra en cada campaña en la que está dentro (ya sin el sobreprecio ni la comisión) y el motivo de los rechazos.
-    admin.from("campaign_applications").select("campaign_id, agreed_cents, markup_pct, creator_fee_pct, deadline_at").eq("creator_id", s.userId).eq("status", "accepted").limit(100),
+    admin.from("campaign_applications").select("campaign_id, status, agreed_cents, markup_pct, creator_fee_pct, deadline_at, format").eq("creator_id", s.userId).limit(300),
     admin.from("campaign_videos").select("id, org_comment").eq("creator_id", s.userId).eq("status", "changes_requested").limit(50),
     // Boost code pedido por el artista y aún sin enviar (especificación de RITMYA).
     admin.from("campaign_videos").select("id, campaign_id").eq("creator_id", s.userId).not("boost_requested_at", "is", null).is("boost_code", null).order("boost_requested_at").limit(20),
+    // En qué está el dinero de cada vídeo aprobado (en la cartera, retenido y por qué…) y su importe.
+    admin.rpc("creator_video_money", { p_creator: s.userId }),
   ]);
-  if (e1 || e2) reportError("MyCampaigns", e1 ?? e2, { userId: s.userId });
+  if (e1 || e2 || e3) reportError("MyCampaigns", e1 ?? e2 ?? e3, { userId: s.userId });
+  const appOf = (campaignId: string) => (myApps ?? []).find((x) => x.campaign_id === campaignId);
+  const accepted = (myApps ?? []).filter((x) => x.status === "accepted");
+  const moneyOf = (videoId: string) => (moneyRows ?? []).find((m) => m.video_id === videoId);
   const netOf = (campaignId: string) => {
-    const a = (accepted ?? []).find((x) => x.campaign_id === campaignId);
+    const a = accepted.find((x) => x.campaign_id === campaignId);
     return a ? creatorNetCents(a.agreed_cents, a.markup_pct, a.creator_fee_pct) : null;
   };
-  const deadlineOf = (campaignId: string) => (accepted ?? []).find((x) => x.campaign_id === campaignId)?.deadline_at ?? null;
+  const deadlineOf = (campaignId: string) => accepted.find((x) => x.campaign_id === campaignId)?.deadline_at ?? null;
   const reasonOf = (videoId: string) => (changeVids ?? []).find((v) => v.id === videoId)?.org_comment ?? null;
 
   const counters = todo.filter((t) => t.kind === "counter");
@@ -93,11 +102,15 @@ export default async function MyCampaigns({ searchParams }: { searchParams: Prom
   // Terminadas: primero lo que está en revisión (enviado, o aprobado y sin verificar la publicación) y después lo cobrado.
   const finished = (videos ?? [])
     .filter((v) => !(v.status === "approved" && (v.publication_status === "pending" || v.publication_status === "failed")))
-    .map((v) => ({ ...v, state: v.status === "rejected" ? ("rejected" as const) : v.publication_status === "verified" ? ("paid" as const) : ("review" as const) }))
+    .map((v) => {
+      const m = moneyOf(v.id);
+      const money = v.status === "approved" ? videoMoneyView(m?.state) : null;
+      return { ...v, money, held: isHeld(m?.state), cents: m?.cents ?? null, state: v.status === "rejected" ? ("rejected" as const) : money || v.publication_status === "verified" ? ("paid" as const) : ("review" as const) };
+    })
     .sort((a, b) => (a.state === "review" ? 0 : 1) - (b.state === "review" ? 0 : 1));
 
   const ids = [...new Set([...todo.filter((t) => t.kind !== "event").map((t) => t.campaignId), ...(requested ?? []).map((a) => a.campaign_id), ...finished.map((v) => v.campaign_id), ...(boosts ?? []).map((b) => b.campaign_id)])];
-  const { data: camps } = ids.length ? await admin.from("campaigns").select("id, name, artist_name, formats, content_type, budget_cents, prize_pool_pct, prize_split, prizes_settled_at, prizes_awarded_cents, prizes_released_cents, prizes_note, prizes_no_balance_at").in("id", ids) : { data: [] };
+  const { data: camps } = ids.length ? await admin.from("campaigns").select("id, name, artist_name, kind, formats, content_type, budget_cents, prize_pool_pct, prize_split, prizes_settled_at, prizes_awarded_cents, prizes_released_cents, prizes_note, prizes_no_balance_at").in("id", ids) : { data: [] };
   // Posición en la bolsa de premios de las campañas de Terminadas (solo las que tienen bolsa); si falla, sin caja.
   const prizeCamps = (camps ?? []).filter((c) => c.prize_pool_pct && finished.some((v) => v.campaign_id === c.id && v.state !== "rejected"));
   const prizeText = new Map<string, string>();
@@ -111,7 +124,8 @@ export default async function MyCampaigns({ searchParams }: { searchParams: Prom
   const camp = (id: string) => camps?.find((c) => c.id === id);
   const head = (id: string, format?: string | null) => {
     const c = camp(id);
-    const f = format ?? c?.formats?.[0] ?? c?.content_type;
+    // El formato con el que participa, no el primero de la campaña (26/12/2026: salía «Fotos» a quien hacía un vídeo).
+    const f = format ?? appOf(id)?.format ?? (c?.formats?.length === 1 ? c.formats[0] : c?.formats?.length ? null : c?.content_type);
     return (
       <div className="min-w-0">
         <p className="truncate text-[17px] font-extrabold">{c?.name ?? "Campaña"}</p>
@@ -201,6 +215,11 @@ export default async function MyCampaigns({ searchParams }: { searchParams: Prom
         const hours = hoursLeft(t.kind === "changes" ? deadlineOf(t.campaignId) : t.deadline);
         const net = netOf(t.campaignId);
         const reason = t.kind === "changes" ? reasonOf(t.id) : null;
+        const c = camp(t.campaignId);
+        const format = appOf(t.campaignId)?.format;
+        const photo = format === "photo_trend";
+        // Solo antes de enviar el vídeo (o si le piden cambios); en las colaboraciones directas lo acuerdan con el artista.
+        const formatPicker = isFormat(format) && !s.viewingAs && c?.kind !== "macro" && (t.kind === "first" || t.kind === "changes") ? <ChangeFormat campaignId={t.campaignId} current={format} formats={(c?.formats ?? []).filter(isFormat)} /> : null;
         return (
           <li key={t.id} className="vz-app-card p-4">
             <div className="flex items-start justify-between gap-3">
@@ -218,7 +237,8 @@ export default async function MyCampaigns({ searchParams }: { searchParams: Prom
                   <p className="text-sm font-bold">Qué tienes que cambiar:</p>
                   <p className="mt-1 whitespace-pre-wrap text-[15px] text-foreground/85">{reason ?? (t.kind === "failed" ? "El enlace no es de un vídeo publicado en tu cuenta o no cumple los requisitos. Revisa que esté público y pega el enlace correcto." : "Revisa los requisitos de la campaña y vuelve a publicarlo.")}</p>
                   {hours !== null && <p className="mt-2 text-sm font-semibold text-brand-ink">Te quedan {hours} h para volver a publicarlo</p>}
-                  {!s.viewingAs && <PublishLink campaignId={t.campaignId} videoId={t.kind === "failed" ? t.id : undefined} label="Enviar de nuevo" />}
+                  {formatPicker}
+                  {!s.viewingAs && <PublishLink campaignId={t.campaignId} videoId={t.kind === "failed" ? t.id : undefined} label="Enviar de nuevo" photo={photo} />}
                 </div>
               </details>
             ) : (
@@ -232,7 +252,8 @@ export default async function MyCampaigns({ searchParams }: { searchParams: Prom
                     </div>
                   </div>
                 )}
-                {!s.viewingAs && <PublishLink campaignId={t.campaignId} videoId={t.kind === "publish" ? t.id : undefined} />}
+                {formatPicker}
+                {!s.viewingAs && <PublishLink campaignId={t.campaignId} videoId={t.kind === "publish" ? t.id : undefined} photo={photo} />}
               </>
             )}
             <Link href={`/app/creador/campanas/${t.campaignId}#requisitos`} className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-brand-ink">Ver requisitos de la campaña</Link>
@@ -247,7 +268,9 @@ export default async function MyCampaigns({ searchParams }: { searchParams: Prom
   const terminadas = finished.length ? (
     <ul className="space-y-3 md:grid md:grid-cols-2 md:items-start md:gap-3.5 md:space-y-0">
       {finished.map((v) => {
-        const net = v.state === "rejected" ? null : netOf(v.campaign_id);
+        // El importe de ese vídeo: con más de uno en la campaña, cada uno tiene su precio.
+        const net = v.state === "rejected" ? null : v.cents ?? netOf(v.campaign_id);
+        const tag = v.state === "review" ? { label: "En revisión", tone: "review" } : v.state === "rejected" ? { label: "Rechazado", tone: "danger" } : v.money ?? { label: "Aprobado", tone: "ok" };
         const prize = v.state !== "rejected" ? prizeText.get(v.campaign_id) : undefined;
         return (
           <li key={v.id} className="vz-app-card p-4">
@@ -256,9 +279,10 @@ export default async function MyCampaigns({ searchParams }: { searchParams: Prom
               {net != null && <span className="shrink-0 text-xl font-extrabold tabular-nums">{formatMoney(net)}</span>}
             </div>
             <div className="mt-3 flex items-center justify-between gap-3 text-sm">
-              {v.state === "review" ? <span className="vz-app-tag vz-app-tag-review">En revisión</span> : v.state === "paid" ? <span className="vz-app-tag vz-app-tag-ok">Aprobado · en tu cartera</span> : <span className="vz-app-tag vz-app-tag-danger">Rechazado</span>}
+              <span className={`vz-app-tag ${TAG_TONE[tag.tone as keyof typeof TAG_TONE]}`}>{v.held && net != null ? `Retenido: ${formatMoney(net)}` : tag.label}</span>
               {v.views != null && v.state === "paid" && <span className="text-muted tabular-nums">{v.views.toLocaleString("es-ES")} views</span>}
             </div>
+            {v.money?.why && <p className="mt-2 text-sm text-muted">{v.money.why}</p>}
             {v.state === "rejected" && v.org_comment && <p className="mt-2 text-sm text-muted">Motivo: {v.org_comment}</p>}
             {prize && (
               <p className="vz-app-dark mt-3 flex items-center gap-2 px-4 py-3 text-sm font-semibold">

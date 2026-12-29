@@ -166,7 +166,7 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
   const [formatBriefs, setFormatBriefs] = useState<FormatBriefs>(() => parseFormatBriefs(v?.format_briefs));
   const [briefTab, setBriefTab] = useState<Format | null>(null);
   const activeBrief = briefTab && formats.includes(briefTab) ? briefTab : formats[0] ?? null;
-  const setFormatBrief = (fmt: Format, key: "brief" | "video_url", value: string) => setFormatBriefs((cur) => ({ ...cur, [fmt]: { ...cur[fmt], [key]: value } }));
+  const setFormatBrief = (fmt: Format, key: "brief" | "video_url" | "sound_url", value: string) => setFormatBriefs((cur) => ({ ...cur, [fmt]: { ...cur[fmt], [key]: value } }));
   // Quién puede participar: «Cualquiera / Solo chicos / Solo chicas» y, escondido, filtrar por ciudad.
   const [targetGender, setTargetGender] = useState<string>(v?.target_gender ?? "any");
   const [targetCities, setTargetCities] = useState<string[]>(() => [...(v?.target_cities ?? [])]);
@@ -237,11 +237,13 @@ export function CampaignFields({ v, budget, errors, cpm = { editable: true }, se
           <div id="format-brief-panel" role={formats.length > 1 ? "tabpanel" : undefined} className="grid gap-2">
             <label className="sr-only" htmlFor="format-brief-video">Vídeo de referencia</label>
             <input className="input" id="format-brief-video" type="url" inputMode="url" value={formatBriefs[activeBrief]?.video_url ?? ""} onChange={(e) => setFormatBrief(activeBrief, "video_url", e.target.value)} placeholder="Vídeo de referencia (enlace de TikTok, opcional)" maxLength={CAMPAIGN_LIMITS.url} />
+            <label className="sr-only" htmlFor="format-brief-sound">Sonido de este formato</label>
+            <input className="input" id="format-brief-sound" type="url" inputMode="url" value={formatBriefs[activeBrief]?.sound_url ?? ""} onChange={(e) => setFormatBrief(activeBrief, "sound_url", e.target.value)} placeholder="Sonido solo para este formato (si es distinto, opcional)" maxLength={CAMPAIGN_LIMITS.url} />
             <label className="sr-only" htmlFor="format-brief-text">Instrucciones</label>
             <textarea className="input min-h-24" id="format-brief-text" value={formatBriefs[activeBrief]?.brief ?? ""} onChange={(e) => setFormatBrief(activeBrief, "brief", e.target.value)} placeholder={`Qué tiene que hacer quien elija ${FORMAT_INFO[activeBrief].label.toLowerCase()}`} maxLength={CAMPAIGN_LIMITS.formatBrief} />
           </div>
           <Err errors={errors} name="format_briefs" />
-          <p className="help">{formats.length > 1 ? "Cada formato tiene su vídeo de referencia y sus instrucciones. El influencer ve las del formato que elija." : "El influencer las ve junto a la descripción de la campaña."}</p>
+          <p className="help">{formats.length > 1 ? "Cada formato tiene su vídeo de referencia, su sonido y sus instrucciones. El influencer ve los del formato que elija; sin sonido propio, el de la campaña (los informes de audio miden el de la campaña)." : "El influencer las ve junto a la descripción de la campaña."}</p>
         </fieldset>
       )}
       {/* Solo TikTok por ahora (reunión del 09/11/2026). */}

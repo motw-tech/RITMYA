@@ -81,3 +81,9 @@ export async function resolveSoundUrl<T extends string | null | undefined>(raw: 
   if (!raw || !isShortTikTok(raw)) return raw;
   return expandShortVideoUrl(raw);
 }
+
+/** Lo mismo con los sonidos propios de cada formato (format_briefs). `post`: alguno abre una publicación, no un sonido. */
+export async function resolveFormatSounds<T extends { sound_url?: string }>(briefs: Partial<Record<string, T>>, isPost: (url: string) => boolean): Promise<{ briefs: Partial<Record<string, T>>; post: boolean }> {
+  const entries = await Promise.all(Object.entries(briefs).map(async ([f, b]) => [f, b?.sound_url ? { ...b, sound_url: await resolveSoundUrl(b.sound_url) } : b] as const));
+  return { briefs: Object.fromEntries(entries) as Partial<Record<string, T>>, post: entries.some(([, b]) => !!b?.sound_url && isPost(b.sound_url)) };
+}

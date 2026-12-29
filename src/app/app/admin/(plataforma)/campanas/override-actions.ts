@@ -11,12 +11,14 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { permissionError } from "@/lib/admin-permissions";
 import { dbErrorMessage, reportError } from "@/lib/db";
 import { audit } from "@/lib/audit";
-import { fromOrgPrice } from "@/lib/economics";
+import { creatorNetCents, fromOrgPrice } from "@/lib/economics";
+import { FORMAT_INFO, FORMATS } from "@/lib/campaign-formats";
+import { formatMoney } from "@/lib/pricing";
 import { campaignServicePct } from "@/lib/campaign-service";
 import { reverseVideoApproval } from "@/lib/campaign-flow";
 import { addCreatorNotice, pushCreatorNotice } from "@/lib/creator-notices";
 import { sendEmail, simpleMail } from "@/lib/email";
-import { userContact } from "@/lib/notify";
+import { notifyOrg, userContact } from "@/lib/notify";
 import { siteUrl } from "@/lib/env";
 import { formatDateEs, formatDateTimeEs } from "@/lib/dates";
 import { madridLocalToIso } from "@/lib/events";
@@ -80,6 +82,48 @@ export async function readmitCreatorAdmin(input: { application_id: string; campa
   refresh(r.campaign_id);
   const closed = r.campaign_status === "finished" || r.campaign_status === "cancelled";
   return { ok: true, info: closed ? "Dentro. La campaña está cerrada: reábrela con una fecha de fin nueva para que pueda enviar su vídeo." : "Dentro. Se lo hemos dicho al creador." };
+}
+
+/**
+ * Otro vídeo para quien ya está dentro («pack de 2 vídeos», 29/12/2026): cuántos, a qué precio, en qué formato y con
+ * cuántos días. Lo reserva en el presupuesto de la campaña y se lo dice al creador y al artista.
+ */
+export async function offerVideosAdmin(input: { application_id: string; campaign_id: string; count: number; price_eur: number; format: string | null; days: number; reason: string }): Promise<OverrideResult> {
+  const { s, denied } = await guard();
+  if (denied) return fail(denied);
+  const p = z.object({
+    application_id: id,
+    campaign_id: id,
+    count: z.number({ error: "Indica cuántos vídeos." }).int("Indica cuántos vídeos.").min(1, "Como mínimo, 1 vídeo.").max(10, "Como mucho, 10 vídeos."),
+    price_eur: z.number({ error: "Indica el precio por vídeo." }).min(1, "Mínimo 1 €.").max(100000),
+    format: z.enum(FORMATS).nullable(),
+    days: z.number({ error: "Indica los días para entregarlo." }).int("Días enteros.").min(1, "Como mínimo, 1 día.").max(90, "Como mucho, 90 días."),
+    reason,
+  }).safeParse(input);
+  if (!p.success) return fail(p.error.issues[0]?.message ?? "Datos no válidos.");
+  const admin = createAdminClient();
+  const { data: app } = await admin.from("campaign_applications").select("campaign_id, markup_pct, creator_fee_pct, campaigns(organizations(service_pct))").eq("id", p.data.application_id).maybeSingle();
+  if (!app || app.campaign_id !== p.data.campaign_id) return fail("Ese creador no es de esta campaña.");
+  // El precio se escribe como lo ve el artista y se guarda en neto, como al meterle en la campaña.
+  const cents = fromOrgPrice(Math.round(p.data.price_eur * 100), await campaignServicePct(app.campaign_id, Number(app.campaigns?.organizations?.service_pct ?? 0)));
+  if (cents == null) return fail("Precio no válido.");
+  const { data, error } = await admin.rpc("admin_offer_videos", { p_application: p.data.application_id, p_actor: s.userId, p_count: p.data.count, p_cents: cents, p_format: p.data.format ?? "", p_days: p.data.days, p_reason: p.data.reason });
+  if (error) return fail(dbErrorMessage(error));
+  const r = data as { creator_id: string; campaign_id: string; org_id: string; campaign_name: string; deadline_at: string };
+  const n = p.data.count;
+  const videos = n === 1 ? "otro vídeo" : `${n} vídeos más`;
+  const what = p.data.format ? ` (${FORMAT_INFO[p.data.format].label.toLowerCase()})` : "";
+  const until = formatDateTimeEs(r.deadline_at);
+  const net = formatMoney(creatorNetCents(cents, app.markup_pct, app.creator_fee_pct));
+  await tellCreator(r.creator_id, `Queremos ${videos} tuyo${n === 1 ? "" : "s"} · ${r.campaign_name}`, `Ritmya te ofrece hacer ${videos}${what} en «${r.campaign_name}». Recibirás ${net}${n === 1 ? "" : " por cada uno"}. Tienes hasta el ${until}. Si no te interesa, no tienes que hacer nada: lo que ya entregaste no cambia.`, r.campaign_id);
+  try {
+    const { data: cr } = await admin.from("creators").select("display_name").eq("user_id", r.creator_id).maybeSingle();
+    await notifyOrg(r.org_id, `${n === 1 ? "Otro vídeo" : `${n} vídeos más`} de ${cr?.display_name ?? "un creador"} · ${r.campaign_name}`, `Ritmya ha pactado ${videos}${what} con ${cr?.display_name ?? "un creador"} en «${r.campaign_name}» a ${formatMoney(Math.round(p.data.price_eur * 100))} por vídeo. Queda reservado en el presupuesto y lo revisas como los demás.`, `/app/artista/campanas/${r.campaign_id}?t=creadores`, { email: false });
+  } catch (e) {
+    reportError("ofrecer otro vídeo: aviso al artista", e, { campaignId: r.campaign_id });
+  }
+  refresh(r.campaign_id);
+  return { ok: true, info: `Hecho: puede enviar ${videos} hasta el ${until}. Se lo hemos dicho al creador y al artista.` };
 }
 
 /** 3, 7. Nueva fecha de fin (sin el tope de un mes); si estaba terminada o cancelada, se reabre. */

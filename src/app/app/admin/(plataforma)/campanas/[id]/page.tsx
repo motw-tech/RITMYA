@@ -17,7 +17,7 @@ import { PublicationPanel } from "@/components/app/PublicationPanel";
 import { AdjustApplicationAdmin, ApplicationDecision, DeleteCampaignButton, EditCampaignForm, ReleaseCommitmentAdmin, RemoveCreatorAdmin, StatusButtons, StrikeAdmin, VideoReview } from "../CampaignForms";
 import { budgetUsedCents, canRequestChanges, isOverdue, overdueExit } from "@/lib/campaign-rules";
 import { ClientTabs, TabLink, TabPanel } from "@/components/app/ClientTabs";
-import { CampaignEndAdmin, CollabStageAdmin, CollabStepAdmin, ReadmitCreatorAdmin, ReopenVideoAdmin, ReverseVideoAdmin } from "../OverrideForms";
+import { CampaignEndAdmin, CollabStageAdmin, CollabStepAdmin, OfferVideosAdmin, ReadmitCreatorAdmin, ReopenVideoAdmin, ReverseVideoAdmin } from "../OverrideForms";
 import { BudgetRequestButtons, CampaignReviewButtons, ChangeRequestButtons } from "../RevisionButtons";
 import { FIELD_LABEL, MIN_BRIEF, type ChangeField } from "@/lib/campaign-form";
 import { platformLabel } from "@/lib/platforms";
@@ -169,6 +169,7 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
                     {a.counter_cents != null && <span>Contraoferta: <strong className="text-foreground">{gp(a.counter_cents)}</strong> para el artista · {cp(a.counter_cents, a)}{a.counter_note ? ` (${a.counter_note})` : ""}</span>}
                     {a.agreed_cents != null && <span>Acordado: <strong className="text-ok">{gp(a.agreed_cents)}</strong> para el artista · {cp(a.agreed_cents, a)}</span>}
                   </div>
+                  {a.videos_allowed > 1 && <p className="mt-1 text-xs text-muted">Vídeos pactados: <strong className="text-foreground">{a.videos_allowed}</strong> · {videos.filter((v) => v.application_id === a.id && v.status === "approved").length} aprobados</p>}
                   {a.message && <p className="mt-1 text-xs text-muted">«{a.message}»</p>}
                   {a.status === "accepted" && a.deadline_at && (
                     <p className={`mt-1 text-xs ${overdue(a) ? "font-semibold text-danger" : "text-muted"}`}>
@@ -180,6 +181,7 @@ export default async function AdminCampaignDetail({ params, searchParams }: { pa
                   {canManage && <div className="mt-2 flex flex-wrap items-center gap-2">
                     <ApplicationDecision id={a.id} campaignId={c.id} status={a.status} expectedCents={a.status === "countered" ? a.counter_cents : a.proposed_cents} priceLabel={gp(a.status === "countered" ? a.counter_cents : a.proposed_cents)} minCents={toOrgPrice(Math.max(MIN_PRICE_CENTS, a.band_min_cents ?? MIN_PRICE_CENTS), svc)} floorCents={toOrgPrice(flow.block_below_range && a.band_min_cents != null ? Math.max(MIN_PRICE_CENTS, a.band_min_cents) : MIN_PRICE_CENTS, svc)} maxCents={a.band_max_cents != null ? toOrgPrice(a.band_max_cents, svc) : null} startCents={toOrgPrice(a.proposed_cents, svc)} />
                     {a.status === "accepted" && <AdjustApplicationAdmin id={a.id} campaignId={c.id} deadlineLocal={isoToMadridLocal(a.deadline_at)} format={a.format} formats={[...new Set([...campaignFormats(c), ...(a.format ? [a.format] : [])])].map((f) => ({ value: f, label: formatLabel(f) }))} />}
+                    {a.status === "accepted" && c.kind !== "macro" && <OfferVideosAdmin applicationId={a.id} campaignId={c.id} defaultEur={a.agreed_cents != null ? toOrgPrice(a.agreed_cents, svc) / 100 : null} format={a.format} formats={campaignFormats(c).map((f) => ({ value: f, label: formatLabel(f) }))} days={c.delivery_days ?? 3} />}
                     {a.status === "accepted" && <RemoveCreatorAdmin id={a.id} campaignId={c.id} />}
                     {a.status === "accepted" && <StrikeAdmin creatorId={a.creator_id} campaignId={c.id} canPenalize={canMoney} />}
                     {/* Ritmya puede meterle siempre (baja, rechazo, retirada o pendiente; sin límites de la campaña). */}

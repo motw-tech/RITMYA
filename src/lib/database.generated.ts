@@ -283,6 +283,7 @@ export type Database = {
           stage_warned_at: string | null
           status: string
           updated_at: string
+          videos_allowed: number
         }
         Insert: {
           account_handle?: string | null
@@ -318,6 +319,7 @@ export type Database = {
           stage_warned_at?: string | null
           status?: string
           updated_at?: string
+          videos_allowed?: number
         }
         Update: {
           account_handle?: string | null
@@ -353,6 +355,7 @@ export type Database = {
           stage_warned_at?: string | null
           status?: string
           updated_at?: string
+          videos_allowed?: number
         }
         Relationships: [
           {
@@ -3849,6 +3852,18 @@ export type Database = {
         }[]
       }
       admin_money_totals: { Args: never; Returns: Json }
+      admin_offer_videos: {
+        Args: {
+          p_actor: string
+          p_application: string
+          p_cents: number
+          p_count: number
+          p_days: number
+          p_format: string
+          p_reason: string
+        }
+        Returns: Json
+      }
       admin_org_stats: {
         Args: { p_ids: string[] }
         Returns: {
@@ -3952,6 +3967,13 @@ export type Database = {
           a: Database["public"]["Tables"]["campaign_applications"]["Row"]
         }
         Returns: number
+      }
+      application_video_due: {
+        Args: {
+          a: Database["public"]["Tables"]["campaign_applications"]["Row"]
+          p_redo?: boolean
+        }
+        Returns: boolean
       }
       apply_budget_requests: {
         Args: {
@@ -4366,6 +4388,10 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      creator_change_format: {
+        Args: { p_campaign: string; p_creator: string; p_format: string }
+        Returns: Json
+      }
       creator_deleted: { Args: { p_creator: string }; Returns: boolean }
       creator_earning_breakdown: {
         Args: { p_creator: string }
@@ -4469,6 +4495,14 @@ export type Database = {
           p_platform: Database["public"]["Enums"]["platform"]
         }
         Returns: number
+      }
+      creator_video_money: {
+        Args: { p_creator: string }
+        Returns: {
+          cents: number
+          state: string
+          video_id: string
+        }[]
       }
       creator_video_totals: { Args: { p_creator: string }; Returns: Json }
       decide_collab_step: {

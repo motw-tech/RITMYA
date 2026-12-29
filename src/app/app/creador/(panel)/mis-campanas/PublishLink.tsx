@@ -10,7 +10,7 @@ import { submitPublication } from "../videos/publication-actions";
  * `videoId` corrige el enlace de un vídeo ya aprobado (submitPublication); si no, envía el vídeo a la campaña
  * (submitVideoLink), también para volver a enviarlo tras un rechazo.
  */
-export function PublishLink({ campaignId, videoId, label = "Enviar vídeo" }: { campaignId: string; videoId?: string; label?: string }) {
+export function PublishLink({ campaignId, videoId, label, photo = false }: { campaignId: string; videoId?: string; label?: string; /** Participa con fotos: el enlace es de una publicación de fotos. */ photo?: boolean }) {
   const id = useId();
   const [url, setUrl] = useState("");
   const [msg, setMsg] = useState<Msg>(null);
@@ -28,8 +28,8 @@ export function PublishLink({ campaignId, videoId, label = "Enviar vídeo" }: { 
   return (
     <div className="mt-3 space-y-2">
       <label className="block text-sm font-semibold" htmlFor={`${id}-url`}>Enlace de tu TikTok</label>
-      <input id={`${id}-url`} className="input min-h-12 w-full text-[15px]" placeholder="https://www.tiktok.com/@tu_usuario/video/…" value={url} onChange={(e) => setUrl(e.target.value)} maxLength={400} inputMode="url" enterKeyHint="send" autoCapitalize="none" autoCorrect="off" />
-      <button type="button" className="vz-app-btn w-full" disabled={pending || url.trim().length < 10} onClick={send}>{pending ? "Enviando…" : label}</button>
+      <input id={`${id}-url`} className="input min-h-12 w-full text-[15px]" placeholder={`https://www.tiktok.com/@tu_usuario/${photo ? "photo" : "video"}/…`} value={url} onChange={(e) => setUrl(e.target.value)} maxLength={400} inputMode="url" enterKeyHint="send" autoCapitalize="none" autoCorrect="off" />
+      <button type="button" className="vz-app-btn w-full" disabled={pending || url.trim().length < 10} onClick={send}>{pending ? "Enviando…" : label ?? (photo ? "Enviar fotos" : "Enviar vídeo")}</button>
       <FormMessage msg={msg} className="text-sm" />
     </div>
   );

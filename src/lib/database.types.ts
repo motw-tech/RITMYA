@@ -181,6 +181,8 @@ export interface CreatorMoneySummary {
   requested_net_cents: number;
   requested_gross_cents: number;
   open_payouts: number;
+  /** Disponible pero retenido (earning_on_hold): fuera de available_cents. */
+  held_cents?: number;
   pending_bonus_cents?: number;
   bonus_cents?: number;
   /** Borradores en revisión, al precio acordado. */

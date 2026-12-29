@@ -61,6 +61,12 @@ export const isLiveApplication = (status: string | null | undefined) => status =
 // «Cambios pedidos» no cuenta: el enlace nuevo lo sustituye (submit_video_link), igual que en SQL.
 export const countsForMax = (status: string) => status === "submitted" || status === "approved";
 
+/** Máximo de vídeos de un creador en la campaña: el de la campaña o, si es mayor, el que Ritmya ha pactado con él. */
+export const maxVideosFor = (campaignMax: number | null, app: { videos_allowed?: number | null } | null | undefined): number | null => (campaignMax == null ? null : Math.max(campaignMax, app?.videos_allowed ?? 1));
+
+/** ¿Sigue reservado su precio en la bolsa? Mientras le quede algún vídeo pactado por enviar (application_reserved_cents). */
+export const reservationLeft = (app: { videos_allowed?: number | null } | null | undefined, videos: { status: string }[]): boolean => videos.filter((v) => countsForMax(v.status)).length < (app?.videos_allowed ?? 1);
+
 /**
  * ¿Puede subir un borrador (o una nueva versión) ahora? Misma regla en la ficha de campaña, «Mis vídeos» y «Te toca»
  * (D1-4), alineada con submit_video: dentro de la campaña, campaña en marcha y sin terminar (end_date), perfil
@@ -72,7 +78,7 @@ export function uploadState(
   freeCents: number | null,
   app: { status: string; agreed_cents: number | null } | null | undefined,
   approved: boolean,
-  /** ¿Sigue viva su reserva? Sí mientras no tenga un vídeo en revisión o aprobado (application_reserved_cents en SQL). */
+  /** ¿Sigue viva su reserva? (reservationLeft) */
   reservationLive = true,
 ): { isIn: boolean; canUpload: boolean; budgetShort: boolean } {
   const isIn = app?.status === "accepted";

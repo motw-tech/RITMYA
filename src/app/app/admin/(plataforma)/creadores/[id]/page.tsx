@@ -24,6 +24,7 @@ import { DeleteCreatorButton } from "../DeleteCreatorButton";
 import { ViewAsButton } from "@/components/app/ViewAsButton";
 import { CreatorAccountRow, CreatorAccountStatusForm, CreatorMacroForm, CreatorProfileForm, CreatorReviewForm, DeletedCreatorPayoutForm } from "./CreatorAdminForms";
 import { AddEarningForm, EarningStatusButtons, LinkStatusButtons, PrivateFileLink } from "../../dinero/AdminMoneyForms";
+import { heldReasonAdmin } from "@/lib/creator/video-money";
 import { earningStatusText, payoutBreakdown } from "@/lib/money";
 import type { CreatorMoneySummary } from "@/lib/database.types";
 import { referralLink } from "@/lib/referrals";
@@ -53,7 +54,7 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const admin = createAdminClient();
-  const [creatorRes, profileRes, accountsRes, historyRes, { data: userRes }, earningsRes, payoutsRes, statsRes, referredRes, strikesRes, privRes, moneyRes, campaigns, pricingVersion, checklist] = await Promise.all([
+  const [creatorRes, profileRes, accountsRes, historyRes, { data: userRes }, earningsRes, payoutsRes, statsRes, referredRes, strikesRes, privRes, moneyRes, videoMoneyRes, campaigns, pricingVersion, checklist] = await Promise.all([
     admin.from("creators").select("*").eq("user_id", id).maybeSingle(),
     admin.from("profiles").select("*").eq("id", id).maybeSingle(),
     admin.from("creator_accounts").select("*").eq("creator_id", id).order("created_at"),
@@ -66,6 +67,8 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
     admin.from("creator_strikes").select("*").eq("creator_id", id).order("created_at", { ascending: false }).limit(50),
     admin.from("creator_private").select("internal_note, internal_rating, min_override_note, min_override_at, min_override_by, below_minimum_at").eq("user_id", id).maybeSingle(),
     admin.rpc("creator_money_summary", { p_creator: id }),
+    // Qué vídeos tienen el dinero retenido y por qué (29/12/2026).
+    admin.rpc("creator_video_money", { p_creator: id }),
     // Todas las campañas del selector de bonus (solo id y nombre), sin el corte silencioso en 300.
     canAdjust ? fetchAll((a, b) => admin.from("campaigns").select("id, name").in("status", ["approved", "active", "paused", "finished"]).order("created_at", { ascending: false }).order("id").range(a, b)) : Promise.resolve([] as { id: string; name: string }[]),
     getPricingVersion(),
@@ -82,6 +85,7 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
   const referred = must(referredRes, "referidos") ?? [];
   const strikes = must(strikesRes, "avisos") ?? [];
   const priv = must(privRes, "notas internas");
+  const heldOf = new Map((must(videoMoneyRes, "dinero por vídeo") ?? []).map((m) => [m.video_id, heldReasonAdmin(m.state)]));
   const money = must(moneyRes, "resumen de dinero") as unknown as CreatorMoneySummary | null;
   const referrerRes = creator.referred_by ? await admin.from("creators").select("user_id, display_name, fiscal").eq("user_id", creator.referred_by).maybeSingle() : null;
   const referrer: { user_id: string; display_name: string | null; fiscal: unknown } | null = referrerRes ? must(referrerRes, "padrino") : null;
@@ -203,8 +207,8 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
           </Card>
 
           <Card title="Dinero: movimientos y cobros">
-            <div className="mb-4 grid gap-2 text-xs sm:grid-cols-4">
-              {([["Generado", money?.generated_cents ?? 0, "bruto"], ["Disponible", money?.available_cents ?? 0, money?.reserved_cents ? `+ ${formatMoney(money.reserved_cents)} en cobro` : "sin pedir"], ["Pendiente", money?.pending_cents ?? 0, "retenido"], ["Pagado", money?.paid_net_cents ?? 0, `neto · ${formatMoney(money?.paid_gross_cents ?? 0)} bruto`]] as const).map(([l, v, hint]) => (
+            <div className="mb-4 grid gap-2 text-xs sm:grid-cols-3 lg:grid-cols-5">
+              {([["Generado", money?.generated_cents ?? 0, "bruto"], ["Disponible", money?.available_cents ?? 0, money?.reserved_cents ? `+ ${formatMoney(money.reserved_cents)} en cobro` : "sin pedir"], ["Retenido", money?.held_cents ?? 0, "no lo puede cobrar: motivo en cada movimiento"], ["Pendiente", money?.pending_cents ?? 0, "sin confirmar"], ["Pagado", money?.paid_net_cents ?? 0, `neto · ${formatMoney(money?.paid_gross_cents ?? 0)} bruto`]] as const).map(([l, v, hint]) => (
                 <div key={l} className="rounded-lg border border-border px-3 py-2"><p className="text-muted">{l}</p><p className="text-base font-bold">{formatMoney(v)}</p><p className="text-[11px] text-muted">{hint}</p></div>
               ))}
             </div>
@@ -225,7 +229,7 @@ export default async function AdminCreatorDetail({ params }: { params: Promise<{
                         <td className="py-1.5">{fmtDate(e.created_at)}</td>
                         <td>{adminEarningKindLabel(e)}</td>
                         <td className="text-muted">{[e.campaign_name, e.sound].filter(Boolean).join(" · ") || e.description || "—"}</td>
-                        <td>{earningStatusText(e)}</td>
+                        <td>{earningStatusText(e)}{e.video_id && e.status === "available" && !e.payout_id && heldOf.get(e.video_id) ? <span className="block text-[11px] text-danger">{heldOf.get(e.video_id)}</span> : null}</td>
                         <td className="text-right font-medium">{formatMoney(e.amount_cents)}</td>
                         <td className="text-right">{canAdjust ? <EarningStatusButtons id={e.id} status={e.status} locked={!!e.payout_id} linkedToVideo={!!e.video_id} amountLabel={formatMoney(e.amount_cents)} /> : e.payout_id ? <span className="text-xs text-muted">en cobro</span> : null}</td>
                       </tr>

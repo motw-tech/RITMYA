@@ -909,6 +909,22 @@ async function notifyDeadlineRemoved(r: DeadlineRemoved): Promise<boolean> {
   return creator && org;
 }
 
+/** Venció el plazo de un vídeo de más (admin_offer_videos): se retira la oferta; sigue dentro con lo que ya entregó. */
+async function notifyExtraVideoExpired(r: DeadlineRemoved & { deadline_at?: string }): Promise<boolean> {
+  // Con el plazo en la clave: a un mismo creador se le puede ofrecer (y vencer) más de una vez.
+  const key = `extra-video-expired:${r.application_id}:${r.deadline_at ?? ""}`;
+  const creator = await tellCreatorWithPush(r.creator_id, key, {
+    subject: `Se acabó el plazo de tu nuevo vídeo · ${r.campaign_name}`,
+    text: `No entregaste a tiempo el nuevo vídeo que te ofrecimos en «${r.campaign_name}», así que hemos retirado la oferta. Lo que ya entregaste sigue igual.`,
+    cta: { label: "Ver mis campañas", href: `${siteUrl()}/app/creador/mis-campanas` },
+  });
+  const org = await sendOnce(`${key}:org`, async () => {
+    await notifyOrg(r.org_id, `Vídeo no entregado · ${r.campaign_name}`, `${await creatorName(r.creator_id)} no entregó a tiempo el nuevo vídeo de «${r.campaign_name}»: lo reservado vuelve al presupuesto. Sus otros vídeos siguen igual.`, `/app/artista/campanas/${r.campaign_id}`, { kind: "deadline", email: false });
+    return true;
+  });
+  return creator && org;
+}
+
 /** Tarea horaria: contraofertas sin respuesta y creadores fuera de plazo (expire_deadlines_queued); los avisos van a la cola. */
 export async function expireDeadlines(): Promise<{ counters_expired: number; deadline_removed: number }> {
   const { data, error } = await createAdminClient().rpc("expire_deadlines_queued");
@@ -1007,6 +1023,7 @@ export async function drainCronNotices(opts: { deadline: number; limit?: number 
         done = await notifyReleasedVideo(r, `No se publicó en los ${r.days ?? 7} días siguientes al plazo de publicación.`, "system");
       } else if (q.kind === "counter_expired") done = await notifyCounterExpired(q.payload as unknown as CounterExpired);
       else if (q.kind === "deadline_removed") done = await notifyDeadlineRemoved(q.payload as unknown as DeadlineRemoved);
+      else if (q.kind === "extra_video_expired") done = await notifyExtraVideoExpired(q.payload as unknown as DeadlineRemoved & { deadline_at?: string });
       else if (q.kind === "collab_deadline") {
         // Plazos de las colaboraciones con pasos (B5 / LOG-05): import dinámico, el módulo del cron importa avisos de aquí.
         const { notifyCollabDeadline } = await import("@/lib/cron/collab-deadlines");

@@ -6,7 +6,8 @@ import { VideoList } from "@/components/app/creator/VideoList";
 import { requireRole } from "@/lib/auth";
 import { formatMoney, formatNumber } from "@/lib/pricing";
 import { platformLabel } from "@/lib/platforms";
-import { countsForMax, publishBlockText, uploadState } from "@/lib/creator/rules";
+import { soundFor } from "@/lib/campaign-form";
+import { countsForMax, maxVideosFor, publishBlockText, reservationLeft, uploadState } from "@/lib/creator/rules";
 import { availabilityOf } from "@/lib/creator/campaign";
 import { creatorReview, SUSPENDED_TEXT } from "@/lib/creator/server";
 import { getVideoTotals } from "@/lib/money";
@@ -53,7 +54,7 @@ export default async function CreatorVideos() {
   const avail = await availabilityOf(running);
   const uploadOf = (c: Campaign) => {
     const a = avail.get(c.id);
-    const live = !videosOf(c.id).some((v) => v.status === "submitted" || v.status === "approved");
+    const live = reservationLeft(rawAppOf(c.id), videosOf(c.id));
     return { ...uploadState(c, a?.availability ?? "cerrada", a?.free ?? null, rawAppOf(c.id), review?.review_status === "approved", live), orgPaused: !!a?.orgPaused };
   };
   // Sin el perfil aprobado tampoco puede pegar el enlace de la publicación (submit_publication).
@@ -116,7 +117,10 @@ const CLOSED: Record<string, string> = { paused: "En pausa", finished: "Terminad
 function CampaignVideos({ c, app, videos, userId, flow, editable, upload, profileBlock, publishBlock }: { c: Campaign; app: (CampaignApplication & { net_cents: number | null }) | null; videos: CampaignVideo[]; userId: string; flow: CampaignFlowSettings; editable: boolean; upload?: { canUpload: boolean; budgetShort: boolean; orgPaused?: boolean }; profileBlock?: string; publishBlock?: string | null }) {
   const platform = app?.platform ?? "tiktok";
   const used = videos.filter((v) => countsForMax(v.status)).length;
-  const maxReached = c.max_videos_per_creator != null && used >= c.max_videos_per_creator;
+  const max = maxVideosFor(c.max_videos_per_creator, app);
+  const maxReached = max != null && used >= max;
+  // El sonido de su formato, si la campaña tiene uno propio para él (29/12/2026).
+  const sound = soundFor(c, app?.format);
   const state = !editable ? (CLOSED[c.status] ?? (app?.status === "accepted" ? "Cerrada" : "Ya no participas")) : null;
   // Puede subir (borrador nuevo o nueva versión): campaña sin terminar, perfil aprobado y bolsa que cubra su precio.
   const canSubmit = editable && !!upload?.canUpload && !upload.budgetShort;
@@ -130,8 +134,8 @@ function CampaignVideos({ c, app, videos, userId, flow, editable, upload, profil
           <p className="text-xs text-subtle">
             {[c.artist_name, c.song_title].filter(Boolean).join(" – ")} · {platformLabel(platform)}
             {app?.agreed_cents ? (app.net_cents != null && app.net_cents < app.agreed_cents ? <> · tu precio <strong className="text-ok">{formatMoney(app.agreed_cents)}</strong> por vídeo publicado <span className="text-[11px]">(recibirás {formatMoney(app.net_cents)})</span></> : <> · cobras <strong className="text-ok">{formatMoney(app.agreed_cents)}</strong> por vídeo publicado</>) : null}
-            {c.sound_url ? <> · <a href={c.sound_url} target="_blank" rel="noreferrer noopener" className="text-brand hover:underline">sound</a></> : null}
-            {c.max_videos_per_creator != null ? ` · ${used} de ${c.max_videos_per_creator} vídeos` : ""}
+            {sound ? <> · <a href={sound} target="_blank" rel="noreferrer noopener" className="text-brand hover:underline">sound</a></> : null}
+            {max != null ? ` · ${used} de ${max} vídeos` : ""}
           </p>
           {editable && app?.bonus_target_views && app.bonus_cents ? (
             <p className="text-xs text-subtle">Bonus: <strong className="text-brand">+{formatMoney(app.bonus_cents)}</strong> por cada vídeo que llegue a {formatNumber(app.bonus_target_views)} views a los {flow.bonus_day} días ({Number(app.bonus_multiplier ?? 2).toLocaleString("es-ES")}× tu mediana) y siga publicado.</p>

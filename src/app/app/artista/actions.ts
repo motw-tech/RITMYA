@@ -11,7 +11,7 @@ import { ACTIVE_ORG_COOKIE, orgGuard, orgOwners, type OrgGuard } from "@/lib/org
 import { adminRecipients, contactNotificationMail, sendEmail, sendEmails, simpleMail } from "@/lib/email";
 import { closeCampaign, decideApplication, extendCampaignBudget, reduceCampaignBudget, finishCampaign, issueStrike, orgFreeBalance, orgVideoDecisionBlocked, removeCreatorFromCampaign, reverseVideoApproval, reviewVideo, setCampaignPause } from "@/lib/campaign-flow";
 import { briefProblem, campaignContentRow, campaignContentSchema, campaignDiff, campaignRulesProblems, durationProblem, endDateProblem, CHANGE_REQUEST_FIELDS, CAMPAIGN_LIMITS, FIELD_LABEL, firstIssue, firstProblem, formatsProblem, isTikTokPostUrl, normalizeUrl, SOUND_IS_POST } from "@/lib/campaign-form";
-import { isShortTikTok, resolveSoundUrl } from "@/lib/scraping/short-links";
+import { isShortTikTok, resolveFormatSounds, resolveSoundUrl } from "@/lib/scraping/short-links";
 import { billingPublishProblem, orgBillingStatus, publishRulesProblem, sendToReviewProblem, SOUND_NOT_RESOLVED } from "@/lib/campaign-publish-rules";
 import { campaignEditMode, canApproveCampaign, extendedDeadlineIso, isOverdue, overdueExit, memberCan, MIN_REVIEW_COMMENT, WARNING_REASONS, WARNING_REASONS_FOR_CREATOR } from "@/lib/campaign-rules";
 import { madridDayEndIso } from "@/lib/dates";
@@ -365,6 +365,9 @@ export async function createCampaignOrg(_prev: CampaignFormState, formData: Form
   // El enlace corto del sound se guarda ya abierto (A13); si TikTok no responde, se guarda tal cual y se avisa.
   p.data.sound_url = (await resolveSoundUrl(p.data.sound_url)) || undefined;
   if (isTikTokPostUrl(p.data.sound_url)) return { error: SOUND_IS_POST, fieldErrors: { sound_url: SOUND_IS_POST } };
+  const sounds = await resolveFormatSounds(p.data.format_briefs, isTikTokPostUrl);
+  if (sounds.post) return { error: SOUND_IS_POST, fieldErrors: { format_briefs: SOUND_IS_POST } };
+  p.data.format_briefs = sounds.briefs;
   const soundShort = !!p.data.sound_url && isShortTikTok(p.data.sound_url);
   // Sin brief no se envía a revisión (#F12), salvo con «Creadme el trend» (el brief lo escribe Ritmya).
   const noBrief = briefProblem(p.data.brief, { trendByRitmya: services.trend });
@@ -438,6 +441,9 @@ export async function updateCampaignOrg(_prev: CampaignFormState, formData: Form
     if (isTikTokPostUrl(p.data.sound_url)) return { error: SOUND_IS_POST, fieldErrors: { sound_url: SOUND_IS_POST } };
     soundShort = !!p.data.sound_url && isShortTikTok(p.data.sound_url);
   }
+  const sounds = await resolveFormatSounds(p.data.format_briefs, isTikTokPostUrl);
+  if (sounds.post) return { error: SOUND_IS_POST, fieldErrors: { format_briefs: SOUND_IS_POST } };
+  p.data.format_briefs = sounds.briefs;
   const soundNote = soundShort ? ` ${SOUND_NOT_RESOLVED}` : "";
   const net = campaignMoneyToNet(campaignContentRow(p.data), pct, c);
   if ("error" in net) return { error: net.error, fieldErrors: { [net.field]: net.error } };

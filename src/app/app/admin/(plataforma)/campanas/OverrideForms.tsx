@@ -4,7 +4,7 @@
  * enseña el resultado. Ningún flujo queda bloqueado para el admin (21/12/2026).
  */
 import { useState, useTransition, type ReactNode } from "react";
-import { decideCollabStepAdmin, readmitCreatorAdmin, reopenVideoAdmin, reverseVideoAdmin, setCampaignEndAdmin, setCollabStageAdmin, type OverrideResult } from "./override-actions";
+import { decideCollabStepAdmin, offerVideosAdmin, readmitCreatorAdmin, reopenVideoAdmin, reverseVideoAdmin, setCampaignEndAdmin, setCollabStageAdmin, type OverrideResult } from "./override-actions";
 
 function useRun() {
   const [pending, start] = useTransition();
@@ -63,6 +63,53 @@ export function ReadmitCreatorAdmin({ applicationId, campaignId, defaultEur }: {
         <label className="label text-xs">
           Precio por vídeo para el artista (€)
           <input className="input w-28 text-xs" inputMode="decimal" value={eur} onChange={(e) => setEur(e.target.value)} />
+        </label>
+      </div>
+    </Override>
+  );
+}
+
+/** Ofrecer otro vídeo (o un pack) a quien ya está dentro: cuántos, precio, formato y días. */
+export function OfferVideosAdmin({ applicationId, campaignId, defaultEur, format, formats, days: defaultDays }: { applicationId: string; campaignId: string; defaultEur: number | null; format: string | null; formats: { value: string; label: string }[]; days: number }) {
+  const [count, setCount] = useState("1");
+  const [eur, setEur] = useState(defaultEur != null ? String(defaultEur) : "");
+  const [fmt, setFmt] = useState(format ?? formats[0]?.value ?? "");
+  const [days, setDays] = useState(String(defaultDays));
+  const num = (v: string) => (v.trim() ? Number(v.replace(",", ".")) : NaN);
+  return (
+    <Override
+      label="Ofrecer otro vídeo"
+      tone="text-brand"
+      title="Ofrecerle más vídeos en esta campaña (los que ya entregó no cambian)"
+      submitLabel="Ofrecer"
+      onSubmit={(reason) => offerVideosAdmin({ application_id: applicationId, campaign_id: campaignId, count: num(count), price_eur: num(eur), format: fmt || null, days: num(days), reason })}
+    >
+      <div>
+        <label className="label text-xs">
+          Vídeos nuevos
+          <input type="number" className="input w-20 text-xs" min={1} max={10} value={count} onChange={(e) => setCount(e.target.value)} required />
+        </label>
+      </div>
+      <div>
+        <label className="label text-xs">
+          Precio por vídeo para el artista (€)
+          <input className="input w-28 text-xs" inputMode="decimal" value={eur} onChange={(e) => setEur(e.target.value)} required />
+        </label>
+      </div>
+      {formats.length > 0 && (
+        <div>
+          <label className="label text-xs">
+            Formato
+            <select className="input text-xs" value={fmt} onChange={(e) => setFmt(e.target.value)}>
+              {formats.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
+            </select>
+          </label>
+        </div>
+      )}
+      <div>
+        <label className="label text-xs">
+          Días para entregar
+          <input type="number" className="input w-20 text-xs" min={1} max={90} value={days} onChange={(e) => setDays(e.target.value)} required />
         </label>
       </div>
     </Override>

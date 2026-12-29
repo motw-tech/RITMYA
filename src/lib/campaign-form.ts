@@ -96,13 +96,15 @@ export function formatsProblem(formats: readonly string[], previous?: readonly s
 }
 
 /**
- * Instrucciones y vídeo de ejemplo por formato (especificación de RITMYA): campaigns.format_briefs =
- * {"dance_trend": {"brief": "…", "video_url": "…"}}. En el formulario, un campo oculto con ese JSON.
+ * Instrucciones, vídeo de ejemplo y sonido propio por formato (especificación de RITMYA; sonido desde el 29/12/2026):
+ * campaigns.format_briefs = {"dance_trend": {"brief": "…", "video_url": "…", "sound_url": "…"}}. Sin sonido propio vale
+ * el general de la campaña (sound_url), que es el que miden los informes. En el formulario, un campo oculto con ese JSON.
  */
-export type FormatBriefs = Partial<Record<Format, { brief?: string; video_url?: string }>>;
+export type FormatBriefs = Partial<Record<Format, { brief?: string; video_url?: string; sound_url?: string }>>;
 const formatBriefEntry = z.object({
   brief: z.string().trim().max(CAMPAIGN_LIMITS.formatBrief, `Instrucciones por formato: máximo ${CAMPAIGN_LIMITS.formatBrief} caracteres`).optional(),
   video_url: z.preprocess(normalizeUrl, z.string().max(CAMPAIGN_LIMITS.url, "Vídeo de ejemplo: enlace demasiado largo").url("Vídeo de ejemplo: enlace no válido").or(z.literal("")).optional()),
+  sound_url: z.preprocess(normalizeUrl, z.string().max(CAMPAIGN_LIMITS.url, "Sonido del formato: enlace demasiado largo").refine((v) => !v || isTikTokUrl(v), "Sonido del formato: pega un enlace de TikTok (tiktok.com/music/…).").refine((v) => !isTikTokPostUrl(v), "Sonido del formato: ese enlace es de una publicación, no del sonido.").optional()),
 });
 export const formatBriefsField = z.preprocess(
   (v) => {
@@ -124,7 +126,8 @@ export function formatBriefsRow(briefs: FormatBriefs, formats: readonly string[]
     const b = briefs[f];
     const brief = b?.brief?.trim() || undefined;
     const video_url = b?.video_url?.trim() || undefined;
-    if (brief || video_url) out[f] = { ...(brief ? { brief } : {}), ...(video_url ? { video_url } : {}) };
+    const sound_url = b?.sound_url?.trim() || undefined;
+    if (brief || video_url || sound_url) out[f] = { ...(brief ? { brief } : {}), ...(video_url ? { video_url } : {}), ...(sound_url ? { sound_url } : {}) };
   }
   return out;
 }
@@ -133,6 +136,11 @@ export function formatBriefsRow(briefs: FormatBriefs, formats: readonly string[]
 export function parseFormatBriefs(v: unknown): FormatBriefs {
   const r = formatBriefsField.safeParse(v ?? {});
   return r.success ? (r.data as FormatBriefs) : {};
+}
+
+/** Sonido que tiene que usar quien hace ese formato: el propio del formato o, si no tiene, el de la campaña. */
+export function soundFor(c: { sound_url: string | null; format_briefs?: unknown }, format: string | null | undefined): string | null {
+  return (format && parseFormatBriefs(c.format_briefs)[format as Format]?.sound_url) || c.sound_url;
 }
 
 /** Quién puede participar (src/lib/campaign-target.ts). Ciudades en el formulario: «Madrid,Bilbao». */

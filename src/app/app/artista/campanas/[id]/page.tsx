@@ -18,8 +18,8 @@ import { getMyOrg, getOrgForCampaign } from "@/lib/orgs";
 import { CAMPAIGN_STATUS } from "@/lib/org-types";
 import { applicationStatusOf, VIDEO_STATUS, campaignBar, campaignSpentShownCents, deliveryLabel, toOrgGross, toOrgPrice, toOrgRange, videoPrice } from "@/lib/economics";
 import { campaignBudget, orgFreeBalance } from "@/lib/campaign-flow";
-import { countsForMax } from "@/lib/creator/rules";
-import { acceptBudgetProblem, bonusPoolLeft, budgetUsedCents, campaignEditMode, campaignOpenForCreators, canApproveVideo, countsForDeadline, canExtendBudget, canRequestChanges, canReverseApproval, fitPhrase, isOverdue, memberCan, overdueExit, upcomingPrizeReserveCents, videosThatFit } from "@/lib/campaign-rules";
+import { countsForMax, maxVideosFor } from "@/lib/creator/rules";
+import { acceptBudgetProblem, bonusPoolLeft, budgetUsedCents, campaignEditMode, campaignOpenForCreators, canApproveVideo, videoDue, canExtendBudget, canRequestChanges, canReverseApproval, fitPhrase, isOverdue, memberCan, overdueExit, upcomingPrizeReserveCents, videosThatFit } from "@/lib/campaign-rules";
 import { bonusCents } from "@/lib/bonus";
 import { campaignPrizeInfo } from "@/lib/prize-data";
 import { PrizeBoard } from "@/components/app/PrizeBoard";
@@ -232,6 +232,8 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   const pendingCount = lite.filter((v) => v.status === "submitted").length;
   // Publicaciones que la verificación automática no pudo confirmar: las revisa la organización (#326).
   const pubReview = approvedFull.filter((v) => v.publication_status === "submitted" && v.verification != null).length;
+  // Máximo de cada creador: el de la campaña o el que Ritmya ha pactado con él (otro vídeo, 29/12/2026).
+  const maxOf = (uid: string) => maxVideosFor(c.max_videos_per_creator, all.find((a) => a.creator_id === uid));
   const approvedOf = (uid: string) => lite.filter((v) => v.creator_id === uid && v.status === "approved").length;
   // Antes de publicarla, «Libre» descuenta ya la parte de premios que se reservará al publicar (#424).
   const upcomingPrizes = upcomingPrizeReserveCents(c.status, budget);
@@ -294,7 +296,6 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
     else otherCharges -= t.amount_cents;
   }
   const legacyCharges = txs.some((t) => t.kind === "charge" && t.budget_used_cents != null && -t.amount_cents !== t.budget_used_cents);
-  const maxVideos = c.max_videos_per_creator;
   const tab: Tab = (["propuestas", "creadores", "videos", "dinero"] as Tab[]).includes(sp.t as Tab) ? (sp.t as Tab) : (pendingCount || pubReview) && !pendingProps.length ? "videos" : "propuestas";
   // App (especificación de RITMYA): en Solicitudes, Pendientes de publicar y Aprobaciones, una tarjeta por creador o vídeo.
   // En la web (sistema Papel), igual: tarjetas sobre el fondo, sin la tarjeta que antes envolvía las pestañas.
@@ -316,7 +317,8 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
   // publicar. Quien ya lo entregó todo no está grabando (pruebas del 01/12/2026).
   const recording = accepted.filter((a) => {
     const mine = lite.filter((v) => v.application_id === a.id);
-    const room = maxVideos == null || mine.filter((v) => countsForMax(v.status)).length < maxVideos;
+    const max = maxOf(a.creator_id);
+    const room = max == null || mine.filter((v) => countsForMax(v.status)).length < max;
     return room || mine.some((v) => v.status === "approved" && ["pending", "failed"].includes(v.publication_status ?? ""));
   });
   const suggested = c.suggested_min_cents != null && c.suggested_max_cents != null ? Math.round((c.suggested_min_cents + c.suggested_max_cents) / 200) * 100 : c.suggested_min_cents ?? c.suggested_max_cents ?? null;
@@ -697,11 +699,11 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                           <div className="text-right text-xs">
                             <p className="font-semibold text-foreground">{a.format ? `${formatLabel(a.format)} · ` : ""}{price$(a.agreed_cents)} / vídeo</p>
                             {range$(a.creator_id, a.platform, a.format) && <p className="text-muted">Su rango: {range$(a.creator_id, a.platform, a.format)}</p>}
-                            <p className="text-muted">{approvedOf(a.creator_id)}{maxVideos ? `/${maxVideos}` : ""} aprobados · {mine.filter((v) => v.status === "submitted").length} en revisión</p>
+                            <p className="text-muted">{approvedOf(a.creator_id)}{maxOf(a.creator_id) ? `/${maxOf(a.creator_id)}` : ""} aprobados · {mine.filter((v) => v.status === "submitted").length} en revisión</p>
                           </div>
                         </div>
                         {a.deadline_at && (() => {
-                          const delivered = mine.some(countsForDeadline);
+                          const delivered = !videoDue(a, mine);
                           // En pausa (campaña u organización) el plazo no corre y se alarga lo que dure: la fecha aún no es la final.
                           if (deadlineFrozen && !delivered) return <p className="mt-2 text-xs text-muted">Plazo para entregar el vídeo congelado: {c.status === "paused" ? "la campaña" : "la organización"} está en pausa y el plazo se alarga lo que dure la pausa.</p>;
                           if (delivered) return <p className="mt-2 text-xs text-muted">Plazo para entregar el vídeo: {formatDateTimeEs(a.deadline_at)} · ya ha subido vídeo</p>;
@@ -753,8 +755,9 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                       // Mismo importe que cobrará la aprobación (propuesta aceptada) o el congelado al aprobar (#42).
                       const price = videoPrice(v, app);
                       const charge = charged.get(v.id);
-                      const reachedMax = maxVideos != null && approvedOf(v.creator_id) >= maxVideos;
-                      const blocked = canApproveVideo(v.status, c.status, app?.status ?? null) ?? (price == null ? "Sin propuesta aceptada: no se puede aprobar." : reachedMax ? `Ya tiene ${maxVideos} vídeos aprobados, el máximo por creador de esta campaña.` : undefined);
+                      const max = maxOf(v.creator_id);
+                      const reachedMax = max != null && approvedOf(v.creator_id) >= max;
+                      const blocked = canApproveVideo(v.status, c.status, app?.status ?? null) ?? (price == null ? "Sin propuesta aceptada: no se puede aprobar." : reachedMax ? `Ya tiene ${max} vídeos aprobados, el máximo por creador de esta campaña.` : undefined);
                       const reverseNo = canReverseApproval(v.status, v.decided_at);
                       // Con pay_on = 'publication' un borrador aprobado no está pagado hasta verificar la publicación (#304).
                       const unpaid = v.status === "approved" && !v.earning_id;
@@ -797,7 +800,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                             ) : (
                               <>Este vídeo no corresponde a un creador aceptado en la campaña: no se puede aprobar.</>
                             )}
-                            {maxVideos ? ` · ${approvedOf(v.creator_id)}/${maxVideos} aprobados de este creador` : ""}
+                            {max ? ` · ${approvedOf(v.creator_id)}/${max} aprobados de este creador` : ""}
                             {v.org_comment ? ` · comentario: ${v.org_comment}` : ""}
                           </p>
                           <PublicationPanel v={v} by="org" servicePct={pct} showStatus={false} readOnly={!!s.viewingAs} canReview={canVideos && !ritmyaReviews} />
@@ -845,7 +848,7 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
                             <tr key={uid}>
                               <td className="py-2 font-medium">{cr(uid)?.display_name ?? "Creador"}</td>
                               <td className="text-right">{price$(app?.agreed_cents ?? null)}</td>
-                              <td className="text-right">{approvedOf(uid)}{maxVideos ? `/${maxVideos}` : ""}</td>
+                              <td className="text-right">{approvedOf(uid)}{maxOf(uid) ? `/${maxOf(uid)}` : ""}</td>
                               <td className="text-right font-semibold text-ok">{formatMoney(g((chargedByCreator.get(uid) ?? 0) + bonus) ?? 0)}{bonus ? <span className="block text-[11px] font-normal text-muted">incl. {formatMoney(g(bonus) ?? 0)} de premios o bonus</span> : null}</td>
                               <td className="text-right text-muted">{c.budget_cents ? `${Math.round((total / c.budget_cents) * 100)} %` : "—"}</td>
                             </tr>
@@ -928,11 +931,12 @@ export default async function ArtistCampaignDetail({ params, searchParams }: { p
             )}
             {c.hashtags?.length ? <p className="mt-3 text-xs text-foreground/80">Hashtags y menciones obligatorias: <strong className="text-foreground [overflow-wrap:anywhere]">{tagsText(c.hashtags)}</strong></p> : null}
             {targetText(c) && <p className="mt-3 text-xs text-foreground/80">Pueden participar: <strong className="text-foreground">{targetText(c)}</strong></p>}
-            {(Object.entries(parseFormatBriefs(c.format_briefs)) as [Format, { brief?: string; video_url?: string }][]).map(([f, b]) => (
+            {(Object.entries(parseFormatBriefs(c.format_briefs)) as [Format, { brief?: string; video_url?: string; sound_url?: string }][]).map(([f, b]) => (
               <div key={f} className="mt-3 rounded-lg bg-foreground/[0.03] px-3 py-2 text-xs">
                 <p className="flex items-center gap-1.5 font-semibold"><FormatIcon format={f} size={14} /> {FORMAT_INFO[f].label}</p>
                 {b.brief && <p className="mt-1 whitespace-pre-wrap text-foreground/80">{b.brief}</p>}
                 {b.video_url && <a href={b.video_url} target="_blank" rel="noreferrer" className="mt-1 inline-flex min-h-11 items-center gap-1 font-semibold text-brand hover:underline"><Icon name="external" size={12} /> Vídeo de ejemplo</a>}
+                {b.sound_url && <a href={b.sound_url} target="_blank" rel="noreferrer" className="ml-3 mt-1 inline-flex min-h-11 items-center gap-1 font-semibold text-brand hover:underline"><Icon name="external" size={12} /> Sonido de este formato</a>}
               </div>
             ))}
           </Panel>
