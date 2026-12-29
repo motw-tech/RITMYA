@@ -4,7 +4,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { EVENTS_ENABLED } from "@/lib/events";
 import { reportError } from "@/lib/db";
 import { availabilityOf } from "@/lib/creator/campaign";
-import { uploadState } from "@/lib/creator/rules";
+import { reservationLeft, uploadState } from "@/lib/creator/rules";
+import { videoDue } from "@/lib/campaign-rules";
 import { creatorShareCents } from "@/lib/economics";
 import { getCampaignFlow } from "@/lib/campaign-settings";
 import { counterDeadline } from "@/lib/campaign-flow-limits";
@@ -37,18 +38,17 @@ const uploadableByKey = cache(async (userId: string, key: string): Promise<Set<s
   const admin = createAdminClient();
   const [{ data: camps, error: e1 }, { data: apps, error: e2 }, { data: creator, error: e3 }, { data: sent, error: e4 }] = await Promise.all([
     admin.from("campaigns").select("id, status, end_date, budget_cents, max_creators").in("id", campaignIds),
-    admin.from("campaign_applications").select("campaign_id, status, agreed_cents").eq("creator_id", userId).in("campaign_id", campaignIds),
+    admin.from("campaign_applications").select("campaign_id, status, agreed_cents, videos_allowed").eq("creator_id", userId).in("campaign_id", campaignIds),
     admin.from("creators").select("review_status").eq("user_id", userId).maybeSingle(),
-    // Con un vídeo en revisión o aprobado, su reserva ya no existe (pasó a ser el vídeo).
-    admin.from("campaign_videos").select("campaign_id").eq("creator_id", userId).in("campaign_id", campaignIds).in("status", ["submitted", "approved"]),
+    // Cada vídeo en revisión o aprobado deja de estar en su reserva (pasó a ser el vídeo).
+    admin.from("campaign_videos").select("campaign_id, status").eq("creator_id", userId).in("campaign_id", campaignIds).in("status", ["submitted", "approved"]),
   ]);
   for (const e of [e1, e2, e3, e4]) if (e) reportError("creatorTodo: campañas", e, { userId });
-  const withVideo = new Set((sent ?? []).map((v) => v.campaign_id));
   const avail = await availabilityOf(camps ?? []);
   for (const c of camps ?? []) {
     const a = avail.get(c.id);
     const app = (apps ?? []).find((x) => x.campaign_id === c.id);
-    const u = uploadState(c, a?.availability ?? "cerrada", a?.free ?? null, app, creator?.review_status === "approved", !withVideo.has(c.id));
+    const u = uploadState(c, a?.availability ?? "cerrada", a?.free ?? null, app, creator?.review_status === "approved", reservationLeft(app, (sent ?? []).filter((v) => v.campaign_id === c.id)));
     if (u.canUpload && !u.budgetShort) out.add(c.id);
   }
   return out;
@@ -78,26 +78,25 @@ const isApproved = cache(async (userId: string): Promise<boolean> => {
 });
 
 /**
- * Primer vídeo pendiente: aceptado con plazo (deadline_at), sin ningún vídeo que cuente para el plazo
- * (countsForDeadline: ni rechazados ni anulados) y en una campaña en la que puede subir ahora. Misma regla para el
+ * Vídeo pendiente (el primero, u otro que le haya ofrecido Ritmya): aceptado con plazo (deadline_at), al que le falta
+ * algún vídeo de los pactados (videoDue) y en una campaña en la que puede subir ahora. Misma regla para el
  * contador de «Mis vídeos» y «Te toca».
  */
 const firstVideoDue = cache(async (userId: string): Promise<{ id: string; campaign_id: string; deadline_at: string | null; decided_at: string | null }[]> => {
   const admin = createAdminClient();
-  const { data: apps, error } = await admin.from("campaign_applications").select("id, campaign_id, deadline_at, decided_at").eq("creator_id", userId).eq("status", "accepted").not("deadline_at", "is", null).limit(200);
+  const { data: apps, error } = await admin.from("campaign_applications").select("id, campaign_id, deadline_at, decided_at, videos_allowed").eq("creator_id", userId).eq("status", "accepted").not("deadline_at", "is", null).limit(200);
   if (error) reportError("creatorTodo: primer vídeo", error, { userId });
   if (!apps?.length) return [];
   const ids = [...new Set(apps.map((a) => a.campaign_id))];
   const [{ data: vids, error: e2 }, open] = await Promise.all([
-    admin.from("campaign_videos").select("campaign_id").eq("creator_id", userId).in("campaign_id", ids).not("status", "in", "(rejected,cancelled)"),
+    admin.from("campaign_videos").select("campaign_id, status").eq("creator_id", userId).in("campaign_id", ids).not("status", "in", "(rejected,cancelled)"),
     uploadableCampaigns(userId, ids),
   ]);
   if (e2) {
     reportError("creatorTodo: primer vídeo (vídeos)", e2, { userId });
     return [];
   }
-  const withVideo = new Set((vids ?? []).map((v) => v.campaign_id));
-  return apps.filter((a) => open.has(a.campaign_id) && !withVideo.has(a.campaign_id));
+  return apps.filter((a) => open.has(a.campaign_id) && videoDue(a, (vids ?? []).filter((v) => v.campaign_id === a.campaign_id)));
 });
 
 export type CreatorTodoKind = "counter" | "changes" | "publish" | "failed" | "first" | "event";

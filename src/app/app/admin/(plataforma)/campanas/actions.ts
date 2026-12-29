@@ -23,7 +23,7 @@ import type { CampaignStatus, Json, VideoStatus } from "@/lib/database.types";
 import { hasPermission, permissionError } from "@/lib/admin-permissions";
 import { briefProblem, campaignRulesProblems, cpmField, durationProblem, firstProblem, formatBriefsField, formatBriefsRow, formatsField, formatsProblem, hashtagsField, isTikTokPostUrl, platformsField, SOUND_IS_POST, targetCitiesField, targetGenderField, type FormatBriefs } from "@/lib/campaign-form";
 import { getCampaignFlow } from "@/lib/campaign-settings";
-import { isShortTikTok, resolveSoundUrl } from "@/lib/scraping/short-links";
+import { isShortTikTok, resolveFormatSounds, resolveSoundUrl } from "@/lib/scraping/short-links";
 import { billingPublishProblem, publishRulesProblem, SOUND_NOT_RESOLVED } from "@/lib/campaign-publish-rules";
 import { servicesFromForm, servicesRow } from "@/lib/campaign-services";
 import { contentTypeForFormats, cpmsForFormats, FORMATS, parseCpmByFormat, type Format } from "@/lib/campaign-formats";
@@ -203,6 +203,9 @@ export async function createCampaign(_prev: ActionState, formData: FormData): Pr
   }
   p.data.sound_url = (await resolveSoundUrl(p.data.sound_url)) || undefined;
   if (isTikTokPostUrl(p.data.sound_url)) return { error: SOUND_IS_POST, fieldErrors: { sound_url: SOUND_IS_POST } };
+  const sounds = await resolveFormatSounds(p.data.format_briefs, isTikTokPostUrl);
+  if (sounds.post) return { error: SOUND_IS_POST, fieldErrors: { format_briefs: SOUND_IS_POST } };
+  p.data.format_briefs = sounds.briefs;
   // El CPM fija lo que cobra cada creador: el mismo permiso que la bolsa. El CPM por formato (13/11/2026) lo pone
   // Ritmya: sin «Mover dinero» se crea con los de Parámetros (el formulario no deja cambiarlos).
   if (p.data.cpm_eur != null && p.data.cpm_mode !== "format") {
@@ -252,6 +255,9 @@ export async function updateCampaign(_prev: ActionState, formData: FormData): Pr
     p.data.sound_url = (await resolveSoundUrl(p.data.sound_url)) || undefined;
     if (isTikTokPostUrl(p.data.sound_url)) return { error: SOUND_IS_POST, fieldErrors: { sound_url: SOUND_IS_POST } };
   }
+  const sounds = await resolveFormatSounds(p.data.format_briefs, isTikTokPostUrl);
+  if (sounds.post) return { error: SOUND_IS_POST, fieldErrors: { format_briefs: SOUND_IS_POST } };
+  p.data.format_briefs = sounds.briefs;
   // A13: enlace corto del sound nuevo que TikTok no ha abierto: se guarda tal cual y se avisa.
   const soundShort = !!p.data.sound_url && p.data.sound_url !== before.sound_url && isShortTikTok(p.data.sound_url);
   let next = clean(p.data, await getPricingParams());
@@ -717,7 +723,7 @@ export async function proposeForCreatorAdmin(_prev: ActionState, formData: FormD
   const admin = createAdminClient();
   const [{ data: camp }, { data: prevApp }, { data: who }] = await Promise.all([
     admin.from("campaigns").select("platforms, organizations(service_pct)").eq("id", p.data.campaign_id).maybeSingle(),
-    admin.from("campaign_applications").select("platform").eq("campaign_id", p.data.campaign_id).eq("creator_id", creator.id).maybeSingle(),
+    admin.from("campaign_applications").select("platform, status").eq("campaign_id", p.data.campaign_id).eq("creator_id", creator.id).maybeSingle(),
     admin.from("creators").select("birth_date").eq("user_id", creator.id).maybeSingle(),
   ]);
   if (!camp) return { error: "Campaña no encontrada." };
@@ -734,6 +740,9 @@ export async function proposeForCreatorAdmin(_prev: ActionState, formData: FormD
   const net = fromOrgPrice(Math.round(p.data.price_eur * 100), await campaignServicePct(p.data.campaign_id, Number(camp.organizations?.service_pct ?? 0)));
   const message = `Propuesta enviada por Ritmya en tu nombre.${p.data.note ? ` ${p.data.note}` : ""}`;
   const { error } = await admin.rpc("apply_to_campaign", { p_creator: creator.id, p_campaign: p.data.campaign_id, p_cents: net, p_message: message, p_format: p.data.format, p_platform: platform as never });
+  // Ya participa o ya participó: se dice qué botón usar en vez de dejarlo en un error (29/12/2026).
+  if (error?.hint === "already_participated") return { error: `${creator.name} ya participó en esta campaña: búscalo en «Propuestas › Cerradas» y usa «Meter en la campaña».` };
+  if (error && prevApp?.status === "accepted") return { error: `${creator.name} ya está dentro: usa «Ofrecer otro vídeo» en su fila de «Creadores».` };
   if (error) return { error: dbErrorMessage(error) };
   await audit(s.userId, "application.created_by_admin", "campaign", p.data.campaign_id, { creator_id: creator.id, price_cents: net, shown_cents: Math.round(p.data.price_eur * 100), platform });
   revalidatePath(`/app/admin/campanas/${p.data.campaign_id}`);

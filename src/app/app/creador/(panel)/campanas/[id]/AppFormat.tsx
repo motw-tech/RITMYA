@@ -39,12 +39,25 @@ export function FormatButtons({ locked = false }: { /** Con propuesta hecha, el 
   );
 }
 
+/** Enlace al sonido del formato elegido (format_briefs) o, si no tiene uno propio, al de la campaña. */
+export function FormatSound({ general, byFormat }: { general: string | null; byFormat: FormatBriefs }) {
+  const f = useAppFormat()?.format;
+  const own = f ? byFormat[f]?.sound_url : undefined;
+  const url = own || general;
+  if (!url) return null;
+  return (
+    <a href={url} target="_blank" rel="noreferrer noopener" className="mt-0.5 inline-flex min-h-8 items-center gap-1 text-[15px] font-semibold text-brand-ink md:text-sm">
+      <Icon name="music" size={15} /> <span className="vz-app-only">Sonido</span><span className="vz-web-only">Abrir el sonido</span>{own && f ? ` de ${FORMAT_INFO[f].label.toLowerCase()}` : ""}
+    </a>
+  );
+}
+
 /**
  * «Requisitos de la campaña» (tarjeta crema, checks azules): empieza por el formato elegido. Las instrucciones y el
  * vídeo de ejemplo de ese formato (campaigns.format_briefs) van antes del brief general; el material de la campaña
  * (campaigns.material_url) va aparte, siempre que lo haya.
  */
-export function Requirements({ brief, emptyBrief, materialUrl, items, byFormat = {} }: { brief: React.ReactNode; /** Texto sin brief general ni del formato. */ emptyBrief?: string; materialUrl: string | null; items: React.ReactNode[]; byFormat?: FormatBriefs }) {
+export function Requirements({ brief, emptyBrief, materialUrl, items, videoItem, photoItem, byFormat = {} }: { brief: React.ReactNode; /** Texto sin brief general ni del formato. */ emptyBrief?: string; materialUrl: string | null; items: React.ReactNode[]; /** Primera condición según el formato elegido: lo de los 15 segundos no vale para fotos. */ videoItem: string; photoItem: string; byFormat?: FormatBriefs }) {
   const ctx = useAppFormat();
   const f = ctx?.format ?? null;
   const label = f ? FORMAT_INFO[f].label : null;
@@ -73,7 +86,7 @@ export function Requirements({ brief, emptyBrief, materialUrl, items, byFormat =
         </div>
       )}
       <ul className="mt-3 space-y-2.5 text-[15px]">
-        {items.map((it, i) => (
+        {[f === "photo_trend" ? photoItem : videoItem, ...items].map((it, i) => (
           <li key={i} className="flex gap-2.5">
             <span className="mt-0.5 flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full bg-navy text-cream" aria-hidden="true"><Icon name="check" size={12} strokeWidth={3} /></span>
             <span className="min-w-0 [overflow-wrap:anywhere]">{it}</span>

@@ -8,9 +8,9 @@ import { isProductPlatform } from "@/lib/platforms";
 import { inChunks } from "@/lib/paginate";
 import { campaignServicePcts } from "@/lib/campaign-service";
 import type { Campaign, CampaignApplication, CampaignVideo, Creator, CreatorAccount, Platform } from "@/lib/database.types";
-import { availabilityReason, campaignAvailability, countsForMax, uploadState, type Availability } from "@/lib/creator/rules";
+import { availabilityReason, campaignAvailability, countsForMax, maxVideosFor, reservationLeft, uploadState, type Availability } from "@/lib/creator/rules";
 import { SUSPENDED_TEXT } from "@/lib/creator/server";
-import { countsForDeadline, isOverdue } from "@/lib/campaign-rules";
+import { videoDue, isOverdue } from "@/lib/campaign-rules";
 import { toCreatorView } from "@/lib/economics";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -140,9 +140,10 @@ export async function creatorCampaignView<T = undefined>(
   const { availability, spent, free, creatorsIn, orgPaused } = avail.get(c.id)!;
   const paused = c.status === "paused" || orgPaused;
   // La reserva de su propio precio la suma uploadState (también en Mis vídeos y en «Te toca»).
-  const { isIn, canUpload, budgetShort } = uploadState(c, availability, free, app, creator?.review_status === "approved", !mine.some((v) => v.status === "submitted" || v.status === "approved"));
+  const { isIn, canUpload, budgetShort } = uploadState(c, availability, free, app, creator?.review_status === "approved", reservationLeft(app, mine));
   const extra = onBase?.(c, isIn || mine.length > 0);
-  const maxReached = c.max_videos_per_creator != null && mine.filter((v) => countsForMax(v.status)).length >= c.max_videos_per_creator;
+  const maxVideos = maxVideosFor(c.max_videos_per_creator, app);
+  const maxReached = maxVideos != null && mine.filter((v) => countsForMax(v.status)).length >= maxVideos;
   // Tope: el máximo por vídeo de la campaña y lo que queda libre en ella (11/11/2026): no se ofrece más de lo que cabe.
   const capped = free != null ? { ...c, suggested_max_cents: Math.min(c.suggested_max_cents ?? Number.MAX_SAFE_INTEGER, Math.max(free, 0)) } : c;
   const ranges: CreatorCampaignView["ranges"] = Object.fromEntries(platforms.map((p) => [p.value, proposalRangeFor(accounts, creator?.audience_country, p.value, capped, creator?.price_cents ?? null, params, creator?.suggested_override_cents ?? null)]));
@@ -166,8 +167,10 @@ export async function creatorCampaignView<T = undefined>(
   else if (paused && !isIn) reason = app ? "En pausa: podrás responder cuando se reanude." : "En pausa: podrás proponer tu precio cuando se reanude.";
   else if (c.status === "finished" && !isIn) reason = "La campaña ha terminado.";
   else if (c.status === "cancelled" && !isIn) reason = "La campaña se ha cancelado.";
+  // Ya hizo su vídeo y salió: no vuelve a proponerse (apply_to_campaign); si gusta, Ritmya le vuelve a meter.
+  else if (!isIn && mine.some((v) => v.status === "approved")) reason = "Ya participaste en esta campaña.";
   else if (availability !== "abierta" && !isIn) reason = availabilityReason(availability, c.end_date);
-  const needsFirstVideo = isIn && !!app?.deadline_at && !mine.some(countsForDeadline);
+  const needsFirstVideo = isIn && !!app?.deadline_at && videoDue(app, mine);
   return {
     c,
     // Importes de la propuesta sin el sobreprecio de Ritmya (lo que ve y cobra el creador).

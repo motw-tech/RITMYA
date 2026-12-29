@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { campaignContentRow, campaignContentSchema, campaignDiff, hashtagsField, parseFormatBriefs, tagsText } from "@/lib/campaign-form";
+import { campaignContentRow, campaignContentSchema, campaignDiff, hashtagsField, parseFormatBriefs, soundFor, tagsText } from "@/lib/campaign-form";
 
 describe("hashtags y/o menciones obligatorias (16/11/2026)", () => {
   it("guarda los hashtags sin # y las menciones con @ en minúsculas, sin repetir", () => {
@@ -31,6 +31,20 @@ describe("instrucciones por formato y quién participa", () => {
     expect(campaignContentSchema.safeParse({ name: "Prueba", formats: "lipsync", target_gender: "nadie" }).success).toBe(false);
   });
 
+  it("sonido por formato: solo sonidos de TikTok y, sin uno propio, el de la campaña (29/12/2026)", () => {
+    const parse = (sound_url: string) => campaignContentSchema.safeParse({ name: "Prueba", formats: "photo_trend,lipsync", format_briefs: JSON.stringify({ photo_trend: { sound_url } }) });
+    const p = parse("tiktok.com/music/x-1");
+    if (!p.success) throw new Error("no válido");
+    const row = campaignContentRow(p.data);
+    expect(row.format_briefs).toEqual({ photo_trend: { sound_url: "https://tiktok.com/music/x-1" } });
+    const c = { sound_url: "https://www.tiktok.com/music/general-2", format_briefs: row.format_briefs };
+    expect(soundFor(c, "photo_trend")).toBe("https://tiktok.com/music/x-1");
+    expect(soundFor(c, "lipsync")).toBe(c.sound_url);
+    expect(soundFor(c, null)).toBe(c.sound_url);
+    expect(parse("").success).toBe(true);
+    expect(parse("https://open.spotify.com/x").success).toBe(false);
+    expect(parse("https://www.tiktok.com/@a/video/7312345678901234567").success).toBe(false);
+  });
   it("parseFormatBriefs tolera basura", () => {
     expect(parseFormatBriefs(null)).toEqual({});
     expect(parseFormatBriefs("no json")).toEqual({});

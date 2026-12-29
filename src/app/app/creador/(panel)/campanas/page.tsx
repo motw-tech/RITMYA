@@ -37,7 +37,7 @@ export default async function CreatorCampaigns({ searchParams }: { searchParams:
     // creator_campaigns_for(): abiertas + en las que tiene o tuvo propuesta, sin notas internas; solo desde el servidor.
     createAdminClient().rpc("creator_campaigns_for", { p_creator: s.userId }).order("created_at", { ascending: false }),
     supabase.from("campaign_applications").select("*").eq("creator_id", s.userId),
-    supabase.from("campaign_videos").select("campaign_id").eq("creator_id", s.userId),
+    supabase.from("campaign_videos").select("campaign_id, status").eq("creator_id", s.userId),
     isAppRequest(),
     creatorTodo(s.userId),
   ]);
@@ -55,7 +55,9 @@ export default async function CreatorCampaigns({ searchParams }: { searchParams:
   const running = (c: Campaign) => c.status === "approved" || c.status === "active";
   const a = (c: Campaign): Availability => avail.get(c.id)?.availability ?? "cerrada";
   const mine = list.filter((c) => running(c) && a(c) !== "terminada" && isLiveApplication(appOf(c.id)?.status));
-  const open = list.filter((c) => !mine.includes(c) && a(c) === "abierta" && !["accepted", "rejected", "removed"].includes(appOf(c.id)?.status ?? ""));
+  // Quien ya hizo su vídeo y salió no puede volver a proponerse: no le sale entre las abiertas (29/12/2026).
+  const done = (id: string) => (videos ?? []).some((v) => v.campaign_id === id && v.status === "approved");
+  const open = list.filter((c) => !mine.includes(c) && !done(c.id) && a(c) === "abierta" && !["accepted", "rejected", "removed"].includes(appOf(c.id)?.status ?? ""));
   // Solo en la web (como antes del rediseño): las propuestas vivas de campañas en pausa o con la fecha de fin pasada, las
   // rechazadas («Esta vez no») y en las que entró. La app no las enseña (lo suyo está en Mis campañas).
   const past = inApp ? [] : list.filter((c) => !mine.includes(c) && !open.includes(c) && (isLiveApplication(appOf(c.id)?.status) || appOf(c.id)?.status === "rejected" || appOf(c.id)?.agreed_cents != null || (videos ?? []).some((v) => v.campaign_id === c.id)));

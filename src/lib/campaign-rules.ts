@@ -218,6 +218,16 @@ export function canRemoveCreator(app: ApplicationStatus): No {
 export const countsForDeadline = (v: { status: string }) => v.status !== "rejected" && v.status !== "cancelled";
 
 /**
+ * ¿Le falta algún vídeo por entregar? (SQL application_video_due.) Casi siempre es uno por creador; con más pactados
+ * (videos_allowed: Ritmya le ha ofrecido otro, 29/12/2026) cuenta los entregados, sin los sustituidos.
+ */
+export function videoDue(app: { videos_allowed?: number | null }, videos: { status: string }[]): boolean {
+  const allowed = app.videos_allowed ?? 1;
+  if (allowed <= 1) return !videos.some(countsForDeadline);
+  return videos.filter((v) => countsForDeadline(v) && v.status !== "replaced").length < allowed;
+}
+
+/**
  * Fuera de plazo: aceptado, con plazo vencido y sin ningún vídeo que cuente (#152). Una sola regla para el panel del
  * artista, la ficha del creador, el aviso de plazo de la tarea diaria y admin_counts (SQL application_overdue) (#330).
  */
@@ -225,11 +235,11 @@ export const countsForDeadline = (v: { status: string }) => v.status !== "reject
  * Plazo vencido sin vídeo que cuente. Solo en campañas aprobadas o en marcha (igual que application_overdue): terminada
  * o cancelada ya no se puede cumplir, y en pausa el plazo no corre (al reanudar se alarga lo que duró la pausa).
  */
-export function isOverdue(app: { status: string; deadline_at: string | null }, videos: { status: string }[], now = new Date(), campaignStatus?: string): boolean {
+export function isOverdue(app: { status: string; deadline_at: string | null; videos_allowed?: number | null }, videos: { status: string }[], now = new Date(), campaignStatus?: string): boolean {
   if (campaignStatus && !["approved", "active"].includes(campaignStatus)) return false;
   if (app.status !== "accepted" || !app.deadline_at) return false;
   if (new Date(app.deadline_at) >= now) return false;
-  return !videos.some(countsForDeadline);
+  return videoDue(app, videos);
 }
 
 /**

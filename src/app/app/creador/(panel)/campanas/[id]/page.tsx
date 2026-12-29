@@ -27,7 +27,9 @@ import { ReportButton } from "@/components/app/ReportButton";
 import { SUSPENDED_TEXT } from "@/lib/creator/server";
 import { LinkifiedText } from "@/components/app/LinkifiedText";
 import { AppCover, daysLeftText } from "../AppCampaigns";
-import { AppFormatProvider, FormatButtons, Requirements } from "./AppFormat";
+import { AppFormatProvider, FormatButtons, FormatSound, Requirements } from "./AppFormat";
+import { ChangeFormat } from "./ChangeFormat";
+import { videoDue } from "@/lib/campaign-rules";
 import { AppPrizePool } from "@/components/app/creator/AppPrizePool";
 import { FormatIcon } from "@/components/app/FormatIcon";
 import { counterDeadline } from "@/lib/campaign-flow-limits";
@@ -119,6 +121,8 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
       emptyBrief="El artista aún no ha publicado el brief."
       materialUrl={c.material_url}
       byFormat={byFormat}
+      videoItem="Vídeo de mínimo 15 segundos, con tu cara"
+      photoItem="Publicación de fotos en TikTok (no un vídeo)"
       items={[
         ...(forWho ? [`Pueden participar: ${forWho}`] : []),
         ...(v.platforms.length ? [`Redes: ${v.platforms.map((p) => platformLabel(p.value)).join(", ")}`] : []),
@@ -126,7 +130,6 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
         // Terminada antes de su fecha de fin: el día en que se cerró, no un «Terminó el» en el futuro.
         ...(c.end_date && c.status !== "cancelled" ? [`${ended ? "Terminó" : "Termina"} el ${formatDateEs(c.status === "finished" && c.finished_at && c.finished_at.slice(0, 10) < c.end_date ? c.finished_at : c.end_date)}`] : []),
         `${deliveryLabel(c.delivery_days)} para publicar desde que te aceptan`,
-        "Vídeo de mínimo 15 segundos, con tu cara",
         "Sound oficial de la campaña, sin cortar ni acelerar",
         ...(tags ? [tags] : []),
         ...rules.map((r, i) => <LinkifiedText key={i} text={r} />),
@@ -140,7 +143,7 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
   ) : null;
   const prizePool = prizeInfo ? <AppPrizePool info={prizeInfo} meId={s.userId} /> : prizes === "error" ? <p className="vz-app-card px-4 py-4 text-sm text-muted">No hemos podido cargar la bolsa de premios. Inténtalo de nuevo en unos minutos.</p> : null;
   return (
-    <AppFormatProvider list={list} initial={isFormat(app?.format) ? app.format : null}>
+    <AppFormatProvider key={app?.format ?? ""} list={list} initial={isFormat(app?.format) ? app.format : null}>
       <div className="vz-head vz-web-only">
         <Link href="/app/creador/campanas" className="inline-flex min-h-11 items-center gap-1.5 text-[15px] font-bold"><Icon name="chevron" size={18} className="rotate-90" /> Volver a campañas</Link>
       </div>
@@ -165,7 +168,7 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
             <div className="min-w-0 flex-1">
               <h1 className="text-2xl font-extrabold leading-tight tracking-tight break-words md:text-[30px]">{c.name}</h1>
               <p className="truncate text-[15px] text-muted md:text-sm">{c.artist_name ?? c.song_title}</p>
-              {c.sound_url && <a href={c.sound_url} target="_blank" rel="noreferrer noopener" className="mt-0.5 inline-flex min-h-8 items-center gap-1 text-[15px] font-semibold text-brand-ink md:text-sm"><Icon name="music" size={15} /> <span className="vz-app-only">Sonido</span><span className="vz-web-only">Abrir el sonido</span></a>}
+              <FormatSound general={c.sound_url} byFormat={byFormat} />
             </div>
             <FormatButtons locked={!!app && app.status !== "rejected"} />
           </div>
@@ -208,6 +211,9 @@ export default async function CreatorCampaignPage({ params }: { params: Promise<
               <Notice tone="info" title="Tu plazo para publicar el vídeo está congelado">{paused ? "La campaña está en pausa: el plazo no corre y se alarga lo que dure la pausa." : "Tu perfil tiene que estar aprobado para enviar vídeos: mientras tanto el plazo no corre y, al aprobarlo, se alarga lo que haya estado parado."}</Notice>
             )}
             {v.budgetShort && <Notice tone="warn" title="El presupuesto de esta campaña está agotado">No puedes enviar más vídeos hasta que el artista amplíe el presupuesto.</Notice>}
+            {v.isIn && app && c.kind !== "macro" && isFormat(app.format) && videoDue(app, v.videos.filter((x) => x.status !== "changes_requested")) && !ended && !s.viewingAs && (
+              <div className="vz-app-card px-4 pb-3"><ChangeFormat campaignId={c.id} current={app.format} formats={list} /></div>
+            )}
             {(v.isIn || v.videos.length > 0) && (
               <section className="vz-app-card order-2 px-4 py-4 md:order-none" aria-labelledby="tus-videos">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">

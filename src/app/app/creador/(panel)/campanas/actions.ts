@@ -167,6 +167,24 @@ export async function acceptCounter(input: { campaign_id: string; expected_cents
   return ok();
 }
 
+/** Cambia el formato con el que participa, antes de enviar el vídeo y al mismo precio (creator_change_format). */
+export async function changeFormat(input: { campaign_id: string; format: string }): Promise<ActionResult<string>> {
+  const s = await requireRole("creator");
+  const p = z.object({ campaign_id: z.uuid(), format: z.enum(FORMATS, { error: "Formato no válido." }) }).safeParse(input);
+  if (!p.success) return fail(p.error.issues[0]?.message ?? "Datos no válidos.");
+  const { data, error } = await createAdminClient().rpc("creator_change_format", { p_creator: s.userId, p_campaign: p.data.campaign_id, p_format: p.data.format });
+  if (error) return fail(toUserError(error, "changeFormat"));
+  const r = data as { campaign_name: string; org_id: string; to: typeof p.data.format };
+  const label = FORMAT_INFO[r.to].label;
+  notifyLater("changeFormat", async () => {
+    const name = await creatorDisplayName(s.userId, s.profile.full_name);
+    await notifyOrg(r.org_id, `${name} cambia de formato · ${r.campaign_name}`, `${name} hará ${label.toLowerCase()} en «${r.campaign_name}», al mismo precio.`, `/app/artista/campanas/${p.data.campaign_id}?t=creadores`, { email: false });
+  });
+  revalidatePath("/app/creador", "layout");
+  revalidatePath("/app/artista", "layout");
+  return ok(`Ahora participas con ${label}. Mira los requisitos: pueden ser distintos.`);
+}
+
 /** Retira la propuesta o deja la campaña (si ya estaba dentro, avisa al artista y al equipo). */
 export async function withdrawApplication(input: { campaign_id: string; reason?: string }): Promise<ActionResult> {
   const s = await requireRole("creator");
